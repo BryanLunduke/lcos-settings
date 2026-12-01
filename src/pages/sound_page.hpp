@@ -93,6 +93,8 @@ class SoundPage : public SettingsPage {
   static void clear_sound_journal();
   static std::string sound_journal_path();
   void touch(SoundField field, std::uint32_t stream = 0);
+  void reconcile_edit();
+  void set_output_controls_sensitive(bool on);
   static std::string combo_key(const std::vector<std::pair<std::string, std::string>>& rows);
   const PaDevice* selected_sink() const;
   const PaDevice* selected_source() const;

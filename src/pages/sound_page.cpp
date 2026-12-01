@@ -20,6 +20,9 @@
 namespace lcos {
 namespace {
 
+constexpr const char* kPulseMissing =
+    "Sound needs PulseAudio, and it is not running. Output controls are turned off.";
+
 // Name in the shared caption column, slider the same width as Output and
 // Input volume, value on the right. The device combo and Mute share one
 // trailing width so every stream row lines up.
@@ -91,8 +94,15 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   };
   tune(output_volume_);
   tune(input_volume_);
+  output_volume_.get_style_context()->add_class("lcos-scale");
+  input_volume_.get_style_context()->add_class("lcos-scale");
+  set_accessible_name(output_volume_, "Output volume");
+  set_accessible_name(input_volume_, "Input volume");
   output_mute_.set_label("Mute");
   input_mute_.set_label("Mute");
+  set_accessible_name(output_mute_, "Mute output");
+  set_accessible_name(input_mute_, "Mute input");
+  set_accessible_name(input_meter_, "Input level");
 
   auto* out = make_vbox(8);
   FormGrid out_form;
@@ -124,7 +134,7 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   meter_row->pack_start(*meter_value_, Gtk::PACK_SHRINK);
   in_form.add("Input level", *meter_row);
   in->pack_start(in_form.grid(), Gtk::PACK_SHRINK);
-  input_note_ = make_note("PulseAudio is not available.");
+  input_note_ = make_note(kPulseMissing);
   input_note_->set_no_show_all(true);
   input_note_->hide();
   in->pack_start(*input_note_, Gtk::PACK_SHRINK);
@@ -328,6 +338,116 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
 void SoundPage::on_page_shown() {
   pulse_.connect();
   refresh();
+}
+
+void SoundPage::set_output_controls_sensitive(bool on) {
+  output_.set_sensitive(on);
+  output_volume_.set_sensitive(on);
+  output_mute_.set_sensitive(on);
+  if (!on) {
+    output_port_.set_sensitive(false);
+  }
+}
+
+void SoundPage::reconcile_edit() {
+  if (!sound_dirty_ || !have_snapshot_) {
+    return;
+  }
+  const std::string sink_id = output_.get_active_id();
+  const bool same_sink = sink_id == output_snapshot_.name;
+  if (edit_.output_device && same_sink) {
+    edit_.output_device = false;
+  }
+  if (edit_.output_port && same_sink &&
+      std::string(output_port_.get_active_id()) == output_snapshot_.port) {
+    edit_.output_port = false;
+  }
+  if (edit_.output_mute && same_sink && output_mute_.get_active() == output_snapshot_.mute) {
+    edit_.output_mute = false;
+  }
+  if (edit_.output_volume && same_sink) {
+    if (const PaDevice* sink = selected_sink()) {
+      if (sink->channel_volumes == output_snapshot_.volumes) {
+        edit_.output_volume = false;
+      }
+    }
+  }
+  const std::string source_id = input_.get_active_id();
+  const bool same_source = source_id == input_snapshot_.name;
+  if (edit_.input_device && same_source) {
+    edit_.input_device = false;
+  }
+  if (edit_.input_port && same_source &&
+      std::string(input_port_.get_active_id()) == input_snapshot_.port) {
+    edit_.input_port = false;
+  }
+  if (edit_.input_mute && same_source && input_mute_.get_active() == input_snapshot_.mute) {
+    edit_.input_mute = false;
+  }
+  if (edit_.input_volume && same_source) {
+    if (const PaDevice* source = selected_source()) {
+      if (source->channel_volumes == input_snapshot_.volumes) {
+        edit_.input_volume = false;
+      }
+    }
+  }
+  if (edit_.profile && have_profile_card_) {
+    if (const PaCard* card = card_for(profile_card_)) {
+      if (card->active_profile == profile_snapshot_) {
+        edit_.profile = false;
+      }
+    }
+  }
+  const PulseState& state = pulse_.state();
+  for (auto it = edit_.streams.begin(); it != edit_.streams.end();) {
+    const StreamSnap* snap = nullptr;
+    for (const auto& item : stream_snapshot_) {
+      if (item.index == *it) {
+        snap = &item;
+        break;
+      }
+    }
+    const PaInput* live = nullptr;
+    for (const auto& input : state.inputs) {
+      if (input.index == *it) {
+        live = &input;
+        break;
+      }
+    }
+    if (snap != nullptr && live != nullptr && live->mute == snap->mute &&
+        live->channel_volumes == snap->volumes && sink_name_for(live->sink) == snap->sink) {
+      it = edit_.streams.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  for (auto it = edit_.captures.begin(); it != edit_.captures.end();) {
+    const StreamSnap* snap = nullptr;
+    for (const auto& item : capture_snapshot_) {
+      if (item.index == *it) {
+        snap = &item;
+        break;
+      }
+    }
+    const PaCapture* live = nullptr;
+    for (const auto& capture : state.captures) {
+      if (capture.index == *it) {
+        live = &capture;
+        break;
+      }
+    }
+    if (snap != nullptr && live != nullptr && live->mute == snap->mute &&
+        live->channel_volumes == snap->volumes) {
+      it = edit_.captures.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  if (!edit_.any()) {
+    sound_dirty_ = false;
+    clear_sound_journal();
+    pending_changed.emit();
+  }
 }
 
 void SoundPage::touch(SoundField field, std::uint32_t stream) {
@@ -860,15 +980,17 @@ void SoundPage::refresh() {
   }
   Freeze freeze(freeze_);
   if (!state.ready) {
-    status_->set_text(state.error.empty() ? "PulseAudio is not available." : state.error);
+    status_->set_text(kPulseMissing);
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
+    set_output_controls_sensitive(false);
   } else {
     status_->set_text("");
     if (auto* banner = status_->get_parent()) {
       banner->hide();
     }
+    set_output_controls_sensitive(!state.sinks.empty());
   }
 
   std::vector<std::pair<std::string, std::string>> sink_rows;
@@ -1029,8 +1151,7 @@ void SoundPage::refresh() {
     if (have_input) {
       input_note_->hide();
     } else {
-      input_note_->set_text(pulse_up ? "No input device is connected."
-                                     : "PulseAudio is not available.");
+      input_note_->set_text(pulse_up ? "No input device is connected." : kPulseMissing);
       input_note_->show();
     }
   }
@@ -1045,6 +1166,7 @@ void SoundPage::refresh() {
   }
   update_apps();
   update_captures();
+  reconcile_edit();
 }
 
 void SoundPage::update_apps() {
@@ -1093,7 +1215,11 @@ void SoundPage::update_apps() {
       row.scale->set_range(0, 150);
       row.scale->set_digits(0);
       row.scale->set_value(input.volume_percent);
+      set_accessible_name(*row.scale, input.application.empty() ? "Application volume"
+                                                                : input.application + " volume");
       row.mute = Gtk::manage(new Gtk::CheckButton("Mute"));
+      set_accessible_name(*row.mute, input.application.empty() ? "Mute application"
+                                                               : "Mute " + input.application);
       row.mute->set_active(input.mute);
       row.device = Gtk::manage(new Gtk::ComboBoxText());
       cap_combo_width(*row.device);
@@ -1200,8 +1326,7 @@ void SoundPage::update_captures() {
   }
   if (captures.empty() && capture_rows_.empty()) {
     if (recording_->get_children().empty()) {
-      auto* note = make_label(pulse_.state().ready ? "No application is recording."
-                                                   : "PulseAudio is not available.");
+      auto* note = make_label(pulse_.state().ready ? "No application is recording." : kPulseMissing);
       recording_->pack_start(*note, Gtk::PACK_SHRINK);
       recording_->show_all();
     }
@@ -1226,7 +1351,11 @@ void SoundPage::update_captures() {
       row.scale->set_range(0, 150);
       row.scale->set_digits(0);
       row.scale->set_value(capture.volume_percent);
+      set_accessible_name(*row.scale, capture.application.empty() ? "Recording volume"
+                                                                  : capture.application + " volume");
       row.mute = Gtk::manage(new Gtk::CheckButton("Mute"));
+      set_accessible_name(*row.mute, capture.application.empty() ? "Mute recording"
+                                                                 : "Mute " + capture.application);
       row.mute->set_active(capture.mute);
       row.row = make_stream_row(stream_tail_, capture.application, *row.scale, nullptr, *row.mute);
       const std::uint32_t index = capture.index;

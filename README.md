@@ -1,7 +1,7 @@
 # LCOS Command Center
 
 Unified settings application for the Lunduke Computer Operating System (LCOS).
-This is the 1.1 release (`1.1.0`, Debian package 1.1.0-1) for LCOS 1.1.
+This is the 1.1 release (`1.1.0`, Debian package 1.1.0-3) for LCOS 1.1.
 It is the settings window for the categories LCOS opens here instead of in a
 separate XFCE dialog: Display, Desktop, Appearance, Window Manager (including
 title-bar button layout), Window Manager Tweaks, Keyboard, Mouse, Accessibility,
@@ -63,7 +63,7 @@ from lcos-live/branding; Command Center lists it as soon as that directory is
 on the theme path. If branding replaces the directory, it needs the `xfwm4`
 subdirectory as well, or title bars stay on the previous border theme.
 
-Runtime pieces LCOS already ships: an X11 session (XLibre or Xorg), `xfconfd`
+Runtime pieces LCOS already ships: an X11 session (XLibre), `xfconfd`
 on the session bus, `xfsettingsd` (so the values take effect), and PulseAudio.
 The program forces the X11 GDK backend.
 

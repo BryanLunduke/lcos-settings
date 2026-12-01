@@ -370,6 +370,17 @@ bool XfconfStore::write(const std::string& channel, const std::string& prop,
       break;
     }
   }
+  // A control put back to the value from open is not a pending change.
+  // Toggling a switch on and off again has to leave the count at zero,
+  // and Cancel then has nothing from that property to restore.
+  if (track) {
+    const auto found = originals_.find(key_of(channel, prop));
+    if (found != originals_.end() && get(channel, prop).same_as(found->second.value)) {
+      originals_.erase(found);
+      sync_journal();
+      changed.emit();
+    }
+  }
   return ok != FALSE;
 }
 

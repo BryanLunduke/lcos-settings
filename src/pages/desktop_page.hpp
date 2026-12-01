@@ -77,8 +77,8 @@ class DesktopPage : public SettingsPage {
   bool monitors_watched_ = false;
   std::shared_ptr<WallpaperThumbs> thumbs_;
   std::uint64_t thumb_generation_ = 1;
-  int thumb_w_ = 124;
-  int thumb_h_ = 70;
+  int thumb_w_ = 80;
+  int thumb_h_ = 48;
   int preview_orig_w_ = 0;
   int preview_orig_h_ = 0;
   std::string preview_path_;

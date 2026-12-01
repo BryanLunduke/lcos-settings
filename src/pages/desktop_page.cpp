@@ -209,7 +209,11 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   auto* left_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*left_scroll);
   left_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
-  left_scroll->set_size_request(300, -1);
+  // Wide enough for a 24-character combo beside the narrow captions, and
+  // still leaves the gallery inside an 1100 px window (and a scale-2
+  // 1920×1200 window, whose content column is about 650 px).
+  left_scroll->set_size_request(320, -1);
+  left_scroll->set_propagate_natural_width(false);
   left_scroll->set_hexpand(false);
   left_scroll->set_vexpand(true);
   left_scroll->set_propagate_natural_height(false);
@@ -262,6 +266,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   swatches->pack_start(color1_, Gtk::PACK_SHRINK);
   swatches->pack_start(color2_, Gtk::PACK_SHRINK);
   FormGrid look(108);
+  look.set_label_width(100);
   auto narrow = [](Gtk::Label* label) {
     if (label == nullptr) {
       return;
@@ -291,17 +296,32 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   cycle_timer_.set_increments(1, 10);
   cycle_timer_.set_digits(0);
   FormGrid cycle_form(108);
+  cycle_form.set_label_width(100);
   cycle_form.add_control(cycle_);
   narrow(cycle_form.add("Every", cycle_period_));
   narrow(cycle_form.add("Amount", cycle_timer_));
   cycle_form.add_control(cycle_random_);
   left->pack_start(*make_frame("Slideshow", cycle_form.grid()), Gtk::PACK_SHRINK);
+  // The shared 24-character cap is the maximum. These sit in the narrow
+  // wallpaper column, so the requested width is a little under that cap.
+  auto tighten = [](Gtk::ComboBox& combo) {
+    for (auto* cell : combo.get_cells()) {
+      if (auto* text = dynamic_cast<Gtk::CellRendererText*>(cell)) {
+        text->property_width_chars() = 16;
+        text->property_max_width_chars() = 24;
+      }
+    }
+  };
+  tighten(style_);
+  tighten(color_style_);
+  tighten(cycle_period_);
+  tighten(monitor_);
   split->pack_start(*left_scroll, Gtk::PACK_SHRINK);
 
   auto* right = make_vbox(6);
   right->set_vexpand(true);
   right->set_hexpand(true);
-  folder_combo_.set_hexpand(true);
+  cap_combo_width(folder_combo_);
   add_picture_.set_label("Add Picture…");
   add_picture_.set_halign(Gtk::ALIGN_START);
   right->pack_start(folder_combo_, Gtk::PACK_SHRINK);
@@ -310,7 +330,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   images_.set_homogeneous(true);
   images_.set_row_spacing(8);
   images_.set_column_spacing(8);
-  images_.set_min_children_per_line(3);
+  images_.set_min_children_per_line(2);
   images_.set_max_children_per_line(3);
   images_.set_vexpand(true);
   images_.get_style_context()->add_class("lcos-gallery");
@@ -328,16 +348,20 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
     if (allocation.get_width() < 80) {
       return;
     }
-    const int cell = std::max(96, (allocation.get_width() - 28) / 3);
-    const int height = std::max(54, cell * 9 / 16);
-    if (std::abs(cell - thumb_w_) < 16 && std::abs(height - thumb_h_) < 12) {
+    const int columns = allocation.get_width() >= 340 ? 3 : 2;
+    const int gaps = 8 * std::max(0, columns - 1);
+    const int cell = std::max(64, (allocation.get_width() - gaps) / std::max(1, columns));
+    const int height = std::max(40, cell * 9 / 16);
+    if (std::abs(cell - thumb_w_) < 12 && std::abs(height - thumb_h_) < 8) {
       return;
     }
     thumb_w_ = cell;
     thumb_h_ = height;
+    // The pixbuf can be the cell size. The widget minimum stays small so a
+    // wide gallery cannot push the fixed window off a scale-2 screen.
     for (auto* image : thumb_images_) {
       if (image != nullptr) {
-        image->set_size_request(thumb_w_, thumb_h_);
+        image->set_size_request(72, 40);
       }
     }
   });
@@ -778,7 +802,7 @@ void DesktopPage::scan_folder() {
     tile->set_margin_start(4);
     tile->set_margin_end(4);
     auto* image = Gtk::manage(new Gtk::Image(placeholder));
-    image->set_size_request(thumb_w_, thumb_h_);
+    image->set_size_request(72, 40);
     image->set_halign(Gtk::ALIGN_CENTER);
     tile->pack_start(*image, Gtk::PACK_SHRINK);
     thumb_images_.push_back(image);
@@ -946,6 +970,7 @@ void DesktopPage::apply_decoded() {
     for (std::size_t i = 0; i < image_paths_.size() && i < thumb_images_.size(); ++i) {
       if (image_paths_[i] == item.path && thumb_images_[i] != nullptr) {
         thumb_images_[i]->set(item.pix);
+        thumb_images_[i]->set_size_request(72, 40);
       }
     }
   }

@@ -24,6 +24,7 @@
 #include "pages/users_page.hpp"
 #include "pages/window_page.hpp"
 #include "pages/window_tweaks_page.hpp"
+#include "logic/window_fit.hpp"
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
@@ -42,8 +43,10 @@
 #include <gtkmm/image.h>
 #include <gtkmm/messagedialog.h>
 #include <gtkmm/separator.h>
+#include <gtkmm/viewport.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <iostream>
 #include <vector>
@@ -74,18 +77,30 @@ class MainSplit : public Gtk::Box {
 
  protected:
   void on_size_allocate(Gtk::Allocation& allocation) override {
-    set_allocation(allocation);
+    // Let the box record a non-negative gadget size, then pin the sidebar.
+    Gtk::Box::on_size_allocate(allocation);
     const auto kids = get_children();
     if (kids.size() != 2) {
-      Gtk::Box::on_size_allocate(allocation);
       return;
     }
-    const int side_w = std::min(allocation.get_width(), wide_ ? kSidebarWidth : kSidebarMinWidth);
+    for (auto* kid : kids) {
+      int minimum = 0;
+      int natural = 0;
+      kid->get_preferred_width(minimum, natural);
+    }
+    const int side_w = std::min(std::max(0, allocation.get_width()),
+                                wide_ ? kSidebarWidth : kSidebarMinWidth);
     Gtk::Allocation side = allocation;
     side.set_width(side_w);
     Gtk::Allocation main = allocation;
     main.set_x(allocation.get_x() + side_w);
     main.set_width(std::max(0, allocation.get_width() - side_w));
+    if (side.get_height() < 0) {
+      side.set_height(0);
+    }
+    if (main.get_height() < 0) {
+      main.set_height(0);
+    }
     kids[0]->size_allocate(side);
     kids[1]->size_allocate(main);
   }
@@ -122,6 +137,38 @@ class SideChrome : public Gtk::Box {
 
 std::string state_path() {
   return Glib::build_filename(Glib::get_user_config_dir(), "lcos-settings", "state.ini");
+}
+
+void reveal_scrolled_row(Gtk::ScrolledWindow& scroll, Gtk::Widget& row) {
+  Gtk::Widget* origin = row.get_parent();
+  while (origin != nullptr && origin->get_parent() != nullptr &&
+         dynamic_cast<Gtk::Viewport*>(origin->get_parent()) == nullptr &&
+         origin->get_parent() != &scroll) {
+    origin = origin->get_parent();
+  }
+  if (origin == nullptr) {
+    return;
+  }
+  int x = 0;
+  int y = 0;
+  if (!row.translate_coordinates(*origin, 0, 0, x, y)) {
+    return;
+  }
+  auto adjustment = scroll.get_vadjustment();
+  if (!adjustment) {
+    return;
+  }
+  const int height = std::max(1, row.get_allocated_height());
+  const double top = adjustment->get_value();
+  const double page = adjustment->get_page_size();
+  if (page <= 1) {
+    return;
+  }
+  if (y < top) {
+    adjustment->set_value(std::max(0.0, static_cast<double>(y)));
+  } else if (static_cast<double>(y + height) > top + page) {
+    adjustment->set_value(std::max(0.0, static_cast<double>(y + height) - page));
+  }
 }
 
 bool animations_enabled() {
@@ -252,6 +299,7 @@ MainWindow::MainWindow(XfconfStore& store)
   search_.get_style_context()->add_class("lcos-search");
   search_.set_placeholder_text("Search settings");
   search_.set_hexpand(true);
+  set_accessible_name(search_, "Search settings");
   auto* side_box = Gtk::manage(new SideChrome());
   side_box->get_style_context()->add_class("lcos-sidebar");
   side_box->pack_start(search_, Gtk::PACK_SHRINK);
@@ -342,6 +390,7 @@ MainWindow::MainWindow(XfconfStore& store)
   status_.set_halign(Gtk::ALIGN_START);
   status_.set_valign(Gtk::ALIGN_CENTER);
   status_.set_hexpand(true);
+  status_.set_ellipsize(Pango::ELLIPSIZE_END);
   status_.get_style_context()->add_class("lcos-faint");
   ok_.get_style_context()->add_class("lcos-primary");
   ok_.set_can_default(true);
@@ -414,20 +463,16 @@ MainWindow::MainWindow(XfconfStore& store)
   update_apply();
   load_icons();
   signal_realize().connect(sigc::mem_fun(*this, &MainWindow::load_icons));
-  property_scale_factor().signal_changed().connect(sigc::mem_fun(*this, &MainWindow::load_icons));
+  property_scale_factor().signal_changed().connect([this] {
+    load_icons();
+    fit_to_screen();
+  });
   Glib::signal_idle().connect([this]() {
     guard_scroll_tree(*this);
     queue_draw();
-    auto screen = get_screen();
-    if (screen) {
-      const Gdk::Rectangle work = screen->get_monitor_workarea(screen->get_primary_monitor());
-      const int max_w = std::max(320, work.get_width() - 8);
-      const int max_h = std::max(240, work.get_height() - 8);
-      if (get_allocated_width() > max_w || get_allocated_height() > max_h) {
-        resize(std::min(std::max(1, get_allocated_width()), max_w),
-               std::min(std::max(1, get_allocated_height()), max_h));
-      }
-    }
+    // Scale is reliable after realize. Refit so a 1920×1200 screen at
+    // scale 2 does not keep the 1100 px hints from the first call.
+    fit_to_screen();
     return false;
   });
 }
@@ -463,8 +508,11 @@ void MainWindow::build_sidebar() {
     }
     auto* row = Gtk::manage(new Gtk::ListBoxRow());
     row->get_style_context()->add_class("lcos-nav");
-    row->set_can_focus(true);
-    row->set_focus_on_click(true);
+    // The sidebar is one Tab stop. Rows are not stops of their own, or Tab
+    // walks every section and never reaches the page.
+    row->set_can_focus(false);
+    row->set_focus_on_click(false);
+    set_accessible_name(*row, item.title);
     auto* line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 9));
     line->set_margin_top(0);
     line->set_margin_bottom(0);
@@ -501,12 +549,17 @@ void MainWindow::build_sidebar() {
         row->set_tooltip_text(tip);
       }
     });
-    row->signal_key_press_event().connect(
-        [this](GdkEventKey* event) { return on_nav_key(event); }, false);
+    row->signal_button_press_event().connect(
+        [this](GdkEventButton*) {
+          sidebar_.grab_focus();
+          return false;
+        },
+        false);
     sidebar_.append(*row);
     rows_.push_back(row);
   }
   sidebar_.set_can_focus(true);
+  set_accessible_name(sidebar_, "Settings");
   sidebar_.signal_key_press_event().connect(
       [this](GdkEventKey* event) { return on_nav_key(event); }, false);
   search_empty_ = Gtk::manage(new Gtk::Label("No matching settings"));
@@ -554,7 +607,10 @@ bool MainWindow::on_nav_key(GdkEventKey* event) {
     auto* candidate = rows_[static_cast<std::size_t>(index)];
     if (candidate != nullptr && candidate->get_visible() && candidate->get_selectable()) {
       sidebar_.select_row(*candidate);
-      candidate->grab_focus();
+      reveal_scrolled_row(side_scroll_, *candidate);
+      // Keep focus on the list. Focusing the row would make Tab walk the
+      // rest of the sidebar instead of moving into the page.
+      sidebar_.grab_focus();
       break;
     }
   }
@@ -751,6 +807,7 @@ void MainWindow::apply_filter() {
 void MainWindow::set_compact(bool compact) {
   compact_ = compact;
   side_scroll_.set_size_request(-1, -1);
+  side_scroll_.set_min_content_width(compact ? kSidebarMinWidth : kSidebarWidth);
   if (auto* chrome = dynamic_cast<SideChrome*>(side_chrome_)) {
     chrome->set_wide(!compact);
   }
@@ -773,33 +830,42 @@ void MainWindow::set_compact(bool compact) {
 
 void MainWindow::fit_to_screen() {
   auto screen = get_screen();
-  int max_w = 1100;
-  int max_h = 720;
+  if (!screen) {
+    screen = Gdk::Screen::get_default();
+  }
+  int reported_w = 1920;
+  int reported_h = 1200;
   if (screen) {
-    const int monitor = screen->get_primary_monitor();
-    const Gdk::Rectangle work = screen->get_monitor_workarea(monitor);
-    max_w = std::max(320, work.get_width() - 8);
-    max_h = std::max(240, work.get_height() - 8);
+    const Gdk::Rectangle work = screen->get_monitor_workarea(screen->get_primary_monitor());
+    if (work.get_width() > 0 && work.get_height() > 0) {
+      reported_w = work.get_width();
+      reported_h = work.get_height();
+    }
   }
-  // Preferred size on a normal display. A screen of 800x600 (work area
-  // 800 or narrower) uses the 760px width that already fits there, leaving
-  // room for the frame. Anything smaller shrinks to the work area. Height
-  // can still shrink to 480. The width itself is not user-resizable.
-  int width = std::min(1100, max_w);
-  if (max_w + 8 <= 800) {
-    width = std::min(kWindowMinWidth, max_w);
+  int scale = std::max(1, get_scale_factor());
+  if (scale <= 1) {
+    if (const char* env = g_getenv("GDK_SCALE")) {
+      scale = std::max(1, std::atoi(env));
+    }
   }
-  const int height = std::min(720, max_h);
+  const ScreenFit fit = fit_command_center(reported_w, reported_h, scale);
+  int work_h = reported_h;
+  if (scale > 1 && work_h >= 1600 && work_h / scale >= 240) {
+    work_h /= scale;
+  }
   const bool dump = g_getenv("LCOS_SETTINGS_DUMP_PAGES") != nullptr;
   Gdk::Geometry hints;
-  hints.min_width = dump ? std::min(kWindowMinWidth, max_w) : width;
-  hints.max_width = dump ? 8192 : width;
-  hints.min_height = std::min(kWindowMinHeight, max_h);
-  hints.max_height = std::max(max_h, height);
+  hints.min_width = dump ? std::min(kWindowMinWidth, fit.width) : fit.width;
+  hints.max_width = dump ? 8192 : fit.width;
+  hints.min_height = std::min(kWindowMinHeight, fit.height);
+  hints.max_height = std::max(fit.height, std::max(kWindowMinHeight, work_h - 8));
   set_geometry_hints(*this, hints, Gdk::HINT_MIN_SIZE | Gdk::HINT_MAX_SIZE);
-  set_default_size(width, height);
-  if (width < 860) {
-    set_compact(true);
+  set_default_size(fit.width, fit.height);
+  if (get_realized()) {
+    resize(fit.width, fit.height);
+  }
+  if (fit.compact != compact_) {
+    set_compact(fit.compact);
   }
 }
 
@@ -940,24 +1006,16 @@ void MainWindow::update_apply() {
   }
   const bool overview = current_index_ >= 0 && nav_[static_cast<std::size_t>(current_index_)].id == "overview";
   const int changes = pending_total();
+  status_.set_text(visit_status_text(changes, overview));
+  status_.get_style_context()->add_class("lcos-faint");
   if (changes <= 0 && overview) {
-    status_.set_text("Quick settings apply right away.");
     ok_.hide();
     apply_.hide();
     cancel_.set_label("Close");
   } else {
-    if (changes <= 0) {
-      status_.set_text("Cancel restores changes. OK and Apply keep them.");
-    } else if (changes == 1) {
-      status_.set_text("●  1 unsaved change. Cancel restores it. OK and Apply keep it.");
-    } else {
-      status_.set_text("●  " + std::to_string(changes) +
-                       " unsaved changes. Cancel restores them. OK and Apply keep them.");
-    }
-    status_.get_style_context()->add_class("lcos-faint");
     ok_.show();
     apply_.show();
-    cancel_.set_label(changes <= 0 && overview ? "Close" : "Cancel");
+    cancel_.set_label("Cancel");
   }
   bool pending = privileged_.dirty() || store_.session_dirty() || count > 0;
   for (const auto& item : nav_) {

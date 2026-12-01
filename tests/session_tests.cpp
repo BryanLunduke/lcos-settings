@@ -130,6 +130,35 @@ void test_xfconf(lcos::XfconfStore& store) {
   EXPECT(store.get_string("xsettings", "/Net/ThemeName", "missing") != "LcosTestTheme");
 }
 
+void test_net_zero(lcos::XfconfStore& store) {
+  store.drop_originals();
+  EXPECT(store.set_bool("xsettings", "/Net/EnableEventSounds", false));
+  store.drop_originals();
+  EXPECT(store.pending_count() == 0);
+  EXPECT(store.set_bool("xsettings", "/Net/EnableEventSounds", true));
+  EXPECT(store.pending_count() == 1);
+  EXPECT(store.set_bool("xsettings", "/Net/EnableEventSounds", false));
+  EXPECT(store.pending_count() == 0);
+
+  EXPECT(store.set_string("xsettings", "/Net/ThemeName", "LcosBaseline"));
+  store.drop_originals();
+  EXPECT(store.pending_count() == 0);
+  const std::string border = store.get_string("xfwm4", "/general/theme", "Default");
+  const std::string next_border = border == "LcosBorderTmp" ? "Default" : "LcosBorderTmp";
+  EXPECT(store.set_string("xsettings", "/Net/ThemeName", "LCOS Clearlooks Dark"));
+  EXPECT(store.set_string("xfwm4", "/general/theme", next_border));
+  EXPECT(store.pending_count() == 2);
+  store.revert_session();
+  EXPECT(store.pending_count() == 0);
+  EXPECT(store.get_string("xsettings", "/Net/ThemeName", "") == "LcosBaseline");
+  EXPECT(store.get_string("xfwm4", "/general/theme", "Default") == border);
+
+  EXPECT(store.set_string("xsettings", "/Net/ThemeName", "LCOS Clearlooks Dark"));
+  EXPECT(store.pending_count() == 1);
+  EXPECT(store.set_string("xsettings", "/Net/ThemeName", "LcosBaseline"));
+  EXPECT(store.pending_count() == 0);
+}
+
 void test_persistence(lcos::XfconfStore& store) {
   const char* config = g_getenv("XDG_CONFIG_HOME");
   EXPECT(config != nullptr);
@@ -272,6 +301,7 @@ int main() {
   }
   test_persistence(store);
   test_xfconf(store);
+  test_net_zero(store);
   test_xrandr();
   if (g_getenv("LCOS_SKIP_PULSE") == nullptr) {
     test_pulse();

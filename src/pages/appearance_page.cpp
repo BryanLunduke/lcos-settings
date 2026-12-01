@@ -529,6 +529,11 @@ void AppearancePage::set_dark_style(bool on) {
   if (on == dark_style_on()) {
     return;
   }
+  // The Overview switch writes the GTK theme and the matching xfwm4 border
+  // together. Both stay in the visit snapshot. Commiting only ThemeName
+  // left Cancel restoring the border and keeping the GTK theme.
+  const std::string previous_page = store_.edit_page();
+  store_.set_edit_page("appearance");
   if (on) {
     const std::string current = gtk_theme_.get_active_id();
     if (!name_is_dark(current)) {
@@ -561,31 +566,30 @@ void AppearancePage::set_dark_style(bool on) {
     if (!chosen.empty()) {
       gtk_theme_.set_active_id(chosen);
     }
-    store_.commit_property("xsettings", "/Net/ThemeName");
-    return;
-  }
-  std::string back = light_theme_;
-  if (back.empty() || back == "Clearlooks" || name_is_dark(back)) {
-    back.clear();
-    for (const auto& theme : gtk_themes_) {
-      if (theme.id == "Clearlooks-Phenix") {
-        back = theme.id;
-        break;
-      }
-    }
-    if (back.empty()) {
+  } else {
+    std::string back = light_theme_;
+    if (back.empty() || back == "Clearlooks" || name_is_dark(back)) {
+      back.clear();
       for (const auto& theme : gtk_themes_) {
-        if (!name_is_dark(theme.id) && !name_is_dark(theme.name)) {
+        if (theme.id == "Clearlooks-Phenix") {
           back = theme.id;
           break;
         }
       }
+      if (back.empty()) {
+        for (const auto& theme : gtk_themes_) {
+          if (!name_is_dark(theme.id) && !name_is_dark(theme.name)) {
+            back = theme.id;
+            break;
+          }
+        }
+      }
+    }
+    if (!back.empty()) {
+      gtk_theme_.set_active_id(back);
     }
   }
-  if (!back.empty()) {
-    gtk_theme_.set_active_id(back);
-  }
-  store_.commit_property("xsettings", "/Net/ThemeName");
+  store_.set_edit_page(previous_page);
 }
 
 void AppearancePage::schedule_cards() {

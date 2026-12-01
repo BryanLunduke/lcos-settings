@@ -277,6 +277,7 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   arrange_tools->set_margin_top(12);
   auto* hint = make_label("Drag the displays to match how they sit on your desk.");
   hint->set_hexpand(true);
+  hint->set_ellipsize(Pango::ELLIPSIZE_END);
   hint->set_halign(Gtk::ALIGN_START);
   hint->get_style_context()->add_class("lcos-faint");
   auto* identify = Gtk::manage(new Gtk::Button("Identify"));

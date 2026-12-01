@@ -384,11 +384,13 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   volume_mute_->set_relief(Gtk::RELIEF_NONE);
   volume_mute_->set_tooltip_text("Mute");
   volume_mute_->set_valign(Gtk::ALIGN_CENTER);
+  set_accessible_name(*volume_mute_, "Mute");
   vol->pack_start(*volume_mute_, Gtk::PACK_SHRINK);
   volume_.set_range(0, 100);
   volume_.set_digits(0);
   volume_.set_draw_value(false);
   volume_.set_hexpand(true);
+  set_accessible_name(volume_, "Volume");
   volume_.set_valign(Gtk::ALIGN_CENTER);
   volume_value_ = Gtk::manage(new Gtk::Label("0%"));
   volume_value_->set_width_chars(4);

@@ -15,7 +15,9 @@
 #include <gtkmm/frame.h>
 #include <gtkmm/grid.h>
 #include <gtkmm/label.h>
+#include <gtkmm/levelbar.h>
 #include <gtkmm/scale.h>
+#include <gtkmm/togglebutton.h>
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/separator.h>
 #include <gtkmm/spinbutton.h>
@@ -48,6 +50,30 @@ inline Gtk::Label* make_label(const Glib::ustring& text) {
   label->set_valign(Gtk::ALIGN_CENTER);
   label->set_xalign(0);
   return label;
+}
+
+inline void set_accessible_name(Gtk::Widget& widget, const Glib::ustring& name) {
+  if (name.empty()) {
+    return;
+  }
+  if (auto accessible = widget.get_accessible()) {
+    accessible->set_name(name);
+  }
+}
+
+// The caption is the accessible name. A slider packed in a box, and a mute
+// toggle that only has an icon, still need the name on the control itself.
+inline void name_control(Gtk::Widget& widget, const Glib::ustring& name) {
+  set_accessible_name(widget, name);
+  if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+    container->foreach ([&](Gtk::Widget& child) {
+      if (dynamic_cast<Gtk::Scale*>(&child) != nullptr ||
+          dynamic_cast<Gtk::ToggleButton*>(&child) != nullptr ||
+          dynamic_cast<Gtk::LevelBar*>(&child) != nullptr) {
+        set_accessible_name(child, name);
+      }
+    });
+  }
 }
 
 // Help text indented with the group body. It wraps inside the page instead
@@ -426,6 +452,14 @@ class FormGrid {
 
   Gtk::Grid& grid() { return *grid_; }
 
+  // The wallpaper column is narrower than the shared caption column. Call
+  // this before add() so the spacer and the captions use the same width.
+  void set_label_width(int width) {
+    if (width >= 64) {
+      label_width_ = width;
+    }
+  }
+
   Gtk::Label* add(const Glib::ustring& caption, Gtk::Widget& widget) {
     auto* label = Gtk::manage(new Gtk::Label(caption));
     label->set_halign(Gtk::ALIGN_START);
@@ -490,12 +524,7 @@ class FormGrid {
       value->set_xalign(0);
       value->set_halign(Gtk::ALIGN_START);
     }
-    if (widget.get_accessible()) {
-      const Glib::ustring caption_text = label->get_text();
-      if (!caption_text.empty()) {
-        widget.get_accessible()->set_name(caption_text);
-      }
-    }
+    name_control(widget, label->get_text());
     guard_scroll_unless_focused(widget);
     grid_->attach(*label, 0, row_, 1, 1);
     grid_->attach(widget, 1, row_, 1, 1);
@@ -521,6 +550,11 @@ class FormGrid {
     grid_->attach(*spacer, 0, row_, 1, 1);
     widget.set_hexpand(true);
     widget.set_halign(Gtk::ALIGN_START);
+    if (auto* button = dynamic_cast<Gtk::Button*>(&widget)) {
+      name_control(widget, button->get_label());
+    } else {
+      name_control(widget, {});
+    }
     guard_scroll_unless_focused(widget);
     grid_->attach(widget, 1, row_, 1, 1);
     ++row_;
