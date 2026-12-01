@@ -26,20 +26,32 @@ constexpr const char* kPulseMissing =
 // Name in the shared caption column, slider the same width as Output and
 // Input volume, value on the right. The device combo and Mute share one
 // trailing width so every stream row lines up.
-Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails, const Glib::ustring& name,
+void show_percent(Gtk::Scale& scale) {
+  scale.signal_format_value().connect([](double value) {
+    return std::to_string(static_cast<int>(value + (value >= 0 ? 0.5 : -0.5))) + "%";
+  });
+}
+
+Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails,
+                             const Glib::RefPtr<Gtk::SizeGroup>& names, const Glib::ustring& name,
                              Gtk::Scale& scale, Gtk::ComboBoxText* device, Gtk::CheckButton& mute) {
   configure_scale(scale);
+  show_percent(scale);
   guard_scroll_unless_focused(scale);
   scale.set_valign(Gtk::ALIGN_CENTER);
+  scale.set_hexpand(true);
   auto* grid = Gtk::manage(new Gtk::Grid());
   grid->set_column_spacing(12);
   grid->set_hexpand(true);
   auto* label = make_label(name);
   label->set_size_request(kFormLabelWidth, -1);
+  label->set_width_chars(22);
+  label->set_max_width_chars(22);
   label->set_ellipsize(Pango::ELLIPSIZE_END);
   label->set_halign(Gtk::ALIGN_START);
   label->set_valign(Gtk::ALIGN_CENTER);
   label->set_xalign(0);
+  names->add_widget(*label);
   auto* tail = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
   tail->set_halign(Gtk::ALIGN_END);
   tail->set_valign(Gtk::ALIGN_CENTER);
@@ -74,6 +86,7 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
       pulse_(pulse),
       output_volume_(Gtk::ORIENTATION_HORIZONTAL),
       input_volume_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   stream_tail_ = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
@@ -91,7 +104,9 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
     scale.set_increments(1, 10);
     scale.set_digits(0);
     scale.set_value(100);
+    show_percent(scale);
   };
+  stream_names_ = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
   tune(output_volume_);
   tune(input_volume_);
   output_volume_.get_style_context()->add_class("lcos-scale");
@@ -1223,7 +1238,8 @@ void SoundPage::update_apps() {
       row.mute->set_active(input.mute);
       row.device = Gtk::manage(new Gtk::ComboBoxText());
       cap_combo_width(*row.device);
-      row.row = make_stream_row(stream_tail_, input.application, *row.scale, row.device, *row.mute);
+      row.row = make_stream_row(stream_tail_, stream_names_, input.application, *row.scale, row.device,
+                               *row.mute);
       const std::uint32_t index = input.index;
       row.scale->signal_value_changed().connect([this, index] {
         if (freeze_ > 0) {
@@ -1357,7 +1373,8 @@ void SoundPage::update_captures() {
       set_accessible_name(*row.mute, capture.application.empty() ? "Mute recording"
                                                                  : "Mute " + capture.application);
       row.mute->set_active(capture.mute);
-      row.row = make_stream_row(stream_tail_, capture.application, *row.scale, nullptr, *row.mute);
+      row.row = make_stream_row(stream_tail_, stream_names_, capture.application, *row.scale, nullptr,
+                               *row.mute);
       const std::uint32_t index = capture.index;
       row.scale->signal_value_changed().connect([this, index] {
         if (freeze_ > 0) {
@@ -1474,7 +1491,8 @@ void SoundPage::show_sample() {
     device->set_active(std::stoi(app[2]));
     cap_combo_width(*device);
     auto* mute = Gtk::manage(new Gtk::CheckButton("Mute"));
-    apps_->pack_start(*make_stream_row(stream_tail_, app[0], *scale, device, *mute), Gtk::PACK_SHRINK);
+    apps_->pack_start(*make_stream_row(stream_tail_, stream_names_, app[0], *scale, device, *mute),
+                      Gtk::PACK_SHRINK);
   }
   apps_->show_all();
   for (auto* child : recording_->get_children()) {
@@ -1486,8 +1504,9 @@ void SoundPage::show_sample() {
   record_scale->set_digits(0);
   record_scale->set_value(60);
   auto* record_mute = Gtk::manage(new Gtk::CheckButton("Mute"));
-  recording_->pack_start(*make_stream_row(stream_tail_, "Voice", *record_scale, nullptr, *record_mute),
-                         Gtk::PACK_SHRINK);
+  recording_->pack_start(
+      *make_stream_row(stream_tail_, stream_names_, "Voice", *record_scale, nullptr, *record_mute),
+      Gtk::PACK_SHRINK);
   recording_->show_all();
 }
 

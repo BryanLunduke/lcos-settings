@@ -172,6 +172,7 @@ Glib::RefPtr<Gdk::Pixbuf> avatar_pixbuf(const Account& account, int size) {
 }  // namespace
 
 UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(session), parent_(parent) {
+  begin_mnemonic_page();
   if (const passwd* entry = getpwuid(getuid())) {
     current_user_ = entry->pw_name != nullptr ? entry->pw_name : "";
   }
@@ -231,6 +232,9 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   auto* hero_text = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 2));
   heading_name_ = Gtk::manage(new Gtk::Label());
   heading_name_->set_halign(Gtk::ALIGN_START);
+  heading_name_->set_ellipsize(Pango::ELLIPSIZE_END);
+  heading_name_->set_max_width_chars(32);
+  tip_when_ellipsized(*heading_name_);
   heading_name_->get_style_context()->add_class("lcos-user-name");
   heading_meta_ = Gtk::manage(new Gtk::Label());
   heading_meta_->set_halign(Gtk::ALIGN_START);
@@ -443,8 +447,12 @@ void UsersPage::reload() {
     auto* text = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 1));
     const std::string shown = staged_names_.count(account.name) ? staged_names_.at(account.name)
                                                                 : account.real_name;
-    auto* name = Gtk::manage(new Gtk::Label(shown.empty() ? account.name : shown));
+    const std::string name_text = shown.empty() ? account.name : shown;
+    auto* name = Gtk::manage(new Gtk::Label(name_text));
     name->set_halign(Gtk::ALIGN_START);
+    name->set_ellipsize(Pango::ELLIPSIZE_END);
+    name->set_max_width_chars(24);
+    name->set_tooltip_text(name_text);
     name->get_style_context()->add_class("lcos-strong");
     std::string kind = account.administrator ? "Administrator" : "Standard";
     if (account.name == current_user_) {
@@ -572,17 +580,24 @@ void UsersPage::on_name_changed() {
 
 void UsersPage::add_user() {
   Gtk::Dialog dialog("Add user", parent_, true);
+  dialog.set_resizable(false);
+  dialog.set_default_size(480, -1);
   auto* grid = Gtk::manage(new Gtk::Grid());
   grid->set_row_spacing(6);
   grid->set_column_spacing(12);
   grid->set_margin_top(12);
-  grid->set_margin_bottom(12);
+  grid->set_margin_bottom(4);
   grid->set_margin_start(12);
   grid->set_margin_end(12);
   auto* username = Gtk::manage(new Gtk::Entry());
   auto* real = Gtk::manage(new Gtk::Entry());
   auto* password = Gtk::manage(new Gtk::Entry());
   auto* confirm = Gtk::manage(new Gtk::Entry());
+  for (Gtk::Entry* entry : {username, real, password, confirm}) {
+    entry->set_width_chars(28);
+    entry->set_hexpand(true);
+    entry->set_activates_default(true);
+  }
   password->set_visibility(false);
   confirm->set_visibility(false);
   auto* kind = Gtk::manage(new Gtk::ComboBoxText());
@@ -603,45 +618,56 @@ void UsersPage::add_user() {
   error->set_halign(Gtk::ALIGN_START);
   error->set_xalign(0);
   error->set_line_wrap(true);
+  error->set_max_width_chars(48);
+  error->set_size_request(420, 36);
+  error->set_margin_start(12);
+  error->set_margin_end(12);
+  error->set_margin_bottom(8);
   error->get_style_context()->add_class("lcos-faint");
-  username->set_activates_default(true);
-  real->set_activates_default(true);
-  password->set_activates_default(true);
-  confirm->set_activates_default(true);
   dialog.get_content_area()->pack_start(*grid, Gtk::PACK_SHRINK);
   dialog.get_content_area()->pack_start(*error, Gtk::PACK_SHRINK);
   dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Add", Gtk::RESPONSE_OK);
+  auto* add = dialog.add_button("Add", Gtk::RESPONSE_OK);
+  add->set_can_default(true);
   dialog.set_default_response(Gtk::RESPONSE_OK);
-  dialog.show_all();
-  std::string name;
-  std::string full;
-  std::string secret;
-  while (true) {
-    if (dialog.run() != Gtk::RESPONSE_OK) {
-      return;
+  auto refresh = [&] {
+    const std::string name = username->get_text();
+    const std::string full = real->get_text();
+    const std::string secret = password->get_text();
+    const std::string again = confirm->get_text();
+    const bool name_ok = valid_username(name);
+    const bool full_ok = valid_real_name(full);
+    const bool pass_ok = valid_password(secret);
+    const bool match = !secret.empty() && secret == again;
+    Glib::ustring hint = "Usernames are lowercase letters, digits, _ or -.";
+    if (!name.empty() && !name_ok) {
+      hint = "Username must be lowercase letters, digits, _ or -, and cannot be root.";
+    } else if (!full_ok) {
+      hint = full.size() > 128 ? "Full name can be at most 128 characters."
+                               : "Full name cannot contain a colon, comma, or line break.";
+    } else if (!secret.empty() && !pass_ok) {
+      hint = "Password cannot contain a line break.";
+    } else if (!again.empty() && secret != again) {
+      hint = "Password and Confirm do not match.";
+    } else if (name_ok && full_ok && !pass_ok) {
+      hint = "Enter the password in both fields.";
+    } else if (name_ok && full_ok && pass_ok && match) {
+      hint = "";
     }
-    name = username->get_text();
-    full = real->get_text();
-    secret = password->get_text();
-    if (!valid_username(name)) {
-      error->set_text("Username must be lowercase letters, digits, _ or -, and cannot be root.");
-      continue;
-    }
-    if (!valid_real_name(full)) {
-      error->set_text("Full name cannot contain a colon, comma, or line break.");
-      continue;
-    }
-    if (!valid_password(secret)) {
-      error->set_text("Password cannot be empty or contain a line break.");
-      continue;
-    }
-    if (secret != confirm->get_text()) {
-      error->set_text("Password and Confirm do not match.");
-      continue;
-    }
-    break;
+    error->set_text(hint);
+    dialog.set_response_sensitive(Gtk::RESPONSE_OK, name_ok && full_ok && pass_ok && match);
+  };
+  for (Gtk::Entry* entry : {username, real, password, confirm}) {
+    entry->signal_changed().connect(refresh);
   }
+  dialog.show_all();
+  refresh();
+  if (dialog.run() != Gtk::RESPONSE_OK) {
+    return;
+  }
+  const std::string name = username->get_text();
+  const std::string full = real->get_text();
+  const std::string secret = password->get_text();
   dialog.hide();
   const PrivResult result =
       session_.run({"add-user", name, full, kind->get_active_id()}, secret + "\n");

@@ -30,6 +30,7 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
       left_handed_("Left-handed"),
       acceleration_(Gtk::ORIENTATION_HORIZONTAL),
       threshold_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   left_handed_.join_group(right_handed_);
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
@@ -101,13 +102,15 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
   touch_form.add("Click method", click_method_);
   touch_form.add_control(middle_);
   touch->pack_start(touch_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Touchpad", *touch), Gtk::PACK_SHRINK);
+  touch_group_ = make_frame("Touchpad", *touch);
+  page->pack_start(*touch_group_, Gtk::PACK_SHRINK);
   auto* typing = make_vbox(8);
   FormGrid typing_form;
   typing_form.add_control(disable_typing_global_);
   typing_form.add("Typing pause (seconds)", typing_duration_);
   typing->pack_start(typing_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("While typing", *typing), Gtk::PACK_SHRINK);
+  typing_group_ = make_frame("While typing", *typing);
+  page->pack_start(*typing_group_, Gtk::PACK_SHRINK);
 
   auto* behavior = make_vbox(8);
   double_time_.set_range(100, 2000);
@@ -315,6 +318,19 @@ void MousePage::show_device() {
   acceleration_.set_sensitive(have);
   threshold_.set_sensitive(have);
   reverse_.set_sensitive(have);
+  bool any_touchpad = false;
+  for (const auto& item : devices_) {
+    if (item.touchpad) {
+      any_touchpad = true;
+      break;
+    }
+  }
+  if (touch_group_ != nullptr) {
+    touch_group_->set_visible(any_touchpad);
+  }
+  if (typing_group_ != nullptr) {
+    typing_group_->set_visible(any_touchpad);
+  }
   const bool touch = have && device->touchpad;
   tap_.set_sensitive(touch);
   natural_.set_sensitive(touch);
@@ -326,8 +342,12 @@ void MousePage::show_device() {
     device_note_->set_text("No pointer devices were found.");
     return;
   }
-  device_note_->set_text(device->touchpad ? "Touchpad options below are stored for this device."
-                                          : "This device is not a touchpad. Touchpad options stay off.");
+  if (!any_touchpad) {
+    device_note_->set_text("");
+  } else {
+    device_note_->set_text(device->touchpad ? "Touchpad options below are stored for this device."
+                                            : "This device is not a touchpad. Touchpad options stay off.");
+  }
   const std::string id = device->xfconf_name;
   if (device->has_atom(kDeviceEnabled)) {
     const int on = store_.get_int("pointers", pointer_xinput_prop(id, kDeviceEnabled), 1);

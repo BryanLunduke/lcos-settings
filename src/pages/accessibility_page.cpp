@@ -24,6 +24,7 @@ void prepare_spin(Gtk::SpinButton& spin, double lower, double upper, double step
 }  // namespace
 
 AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
+  begin_mnemonic_page();
   assistive_.set_label("Enable assistive technologies");
   sticky_.set_label("Use sticky keys");
   sticky_lock_.set_label("Lock sticky keys");

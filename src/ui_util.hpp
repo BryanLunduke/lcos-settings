@@ -7,6 +7,7 @@
 #include <gtkmm/button.h>
 #include <gtkmm/colorbutton.h>
 #include <gtkmm/combobox.h>
+#include <gtkmm/comboboxtext.h>
 #include <gtkmm/container.h>
 #include <gtkmm/dialog.h>
 #include <gtkmm/messagedialog.h>
@@ -27,6 +28,7 @@
 #include <gtkmm/window.h>
 
 #include <algorithm>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -50,6 +52,71 @@ inline Gtk::Label* make_label(const Glib::ustring& text) {
   label->set_valign(Gtk::ALIGN_CENTER);
   label->set_xalign(0);
   return label;
+}
+
+// Letters already used by the window footer (Apply, Cancel, OK, Revert, Keep).
+// begin_mnemonic_page() resets the rest so each page can reuse letters.
+inline std::set<gunichar>& page_mnemonic_letters() {
+  static std::set<gunichar> letters;
+  return letters;
+}
+
+inline void begin_mnemonic_page() {
+  auto& used = page_mnemonic_letters();
+  used.clear();
+  const gunichar reserved[] = {'a', 'c', 'k', 'o', 'p', 'r'};
+  for (gunichar letter : reserved) {
+    used.insert(letter);
+  }
+}
+
+// Underline the first unused letter. Captions that already contain '_' are left alone.
+inline Glib::ustring mnemonic_label(const Glib::ustring& caption) {
+  if (caption.empty() || caption.find('_') != Glib::ustring::npos) {
+    return caption;
+  }
+  auto& used = page_mnemonic_letters();
+  gunichar chosen = 0;
+  for (auto it = caption.begin(); it != caption.end(); ++it) {
+    const gunichar ch = *it;
+    if (!g_unichar_isalnum(ch)) {
+      continue;
+    }
+    const gunichar lower = g_unichar_tolower(ch);
+    if (used.count(lower) == 0) {
+      chosen = lower;
+      break;
+    }
+  }
+  if (chosen == 0) {
+    return caption;
+  }
+  used.insert(chosen);
+  Glib::ustring marked;
+  bool placed = false;
+  for (auto it = caption.begin(); it != caption.end(); ++it) {
+    if (!placed && g_unichar_tolower(*it) == chosen) {
+      marked.push_back('_');
+      placed = true;
+    }
+    marked.push_back(*it);
+  }
+  return marked;
+}
+
+inline void tip_when_ellipsized(Gtk::Label& label) {
+  label.signal_size_allocate().connect([&label](Gtk::Allocation&) {
+    bool ellipsized = false;
+    if (auto layout = label.get_layout()) {
+      ellipsized = layout->is_ellipsized();
+    }
+    const Glib::ustring text = label.get_text();
+    if (ellipsized && !text.empty()) {
+      label.set_tooltip_text(text);
+    } else if (label.get_tooltip_text() == text) {
+      label.set_tooltip_text("");
+    }
+  });
 }
 
 inline void set_accessible_name(Gtk::Widget& widget, const Glib::ustring& name) {
@@ -226,6 +293,16 @@ inline void cap_combo_width(Gtk::ComboBox& combo) {
       text->property_max_width_chars() = 24;
     }
   }
+  // The button shows at most 24 characters. The tooltip is the full item.
+  combo.signal_changed().connect([&combo] {
+    Glib::ustring full;
+    if (auto* labeled = dynamic_cast<Gtk::ComboBoxText*>(&combo)) {
+      full = labeled->get_active_text();
+    }
+    if (full.length() > 24) {
+      combo.set_tooltip_text(full);
+    }
+  });
 }
 
 inline void fit_tree_view(Gtk::TreeView& view) {
@@ -461,11 +538,12 @@ class FormGrid {
   }
 
   Gtk::Label* add(const Glib::ustring& caption, Gtk::Widget& widget) {
-    auto* label = Gtk::manage(new Gtk::Label(caption));
+    const Glib::ustring marked = mnemonic_label(caption);
+    auto* label = Gtk::manage(new Gtk::Label(marked));
     label->set_halign(Gtk::ALIGN_START);
     label->set_valign(Gtk::ALIGN_CENTER);
     label->set_xalign(0);
-    if (caption.find('_') != Glib::ustring::npos) {
+    if (marked.find('_') != Glib::ustring::npos) {
       label->set_use_underline(true);
     }
     label->set_mnemonic_widget(widget);
@@ -524,7 +602,7 @@ class FormGrid {
       value->set_xalign(0);
       value->set_halign(Gtk::ALIGN_START);
     }
-    name_control(widget, label->get_text());
+    name_control(widget, caption);
     guard_scroll_unless_focused(widget);
     grid_->attach(*label, 0, row_, 1, 1);
     grid_->attach(widget, 1, row_, 1, 1);

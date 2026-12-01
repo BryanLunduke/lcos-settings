@@ -139,6 +139,7 @@ class SoundPage : public SettingsPage {
   Gtk::CheckButton input_mute_;
   Gtk::ComboBoxText profile_;
   Glib::RefPtr<Gtk::SizeGroup> stream_tail_;
+  Glib::RefPtr<Gtk::SizeGroup> stream_names_;
   Gtk::Box* apps_ = nullptr;
   Gtk::Box* recording_ = nullptr;
   Gtk::LevelBar input_meter_;

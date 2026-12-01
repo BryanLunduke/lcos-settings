@@ -40,6 +40,7 @@ Gtk::ListBoxRow* device_row(const BtDevice& device) {
 }  // namespace
 
 BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* page = make_vbox(8);

@@ -3,6 +3,7 @@
 #include "logic/panel_model.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 
 namespace lcos {
@@ -127,6 +128,7 @@ const std::vector<std::pair<std::string, std::string>>& panel_plugin_choices() {
   static const std::vector<std::pair<std::string, std::string>> choices = {
       {"separator", "Separator"},
       {"launcher", "Launcher"},
+      {"applicationsmenu", "Applications Menu"},
       {"tasklist", "Window Buttons"},
       {"systray", "Status Tray"},
       {"clock", "Clock"},
@@ -143,12 +145,16 @@ const std::vector<std::pair<std::string, std::string>>& panel_plugin_choices() {
 }
 
 std::string panel_plugin_title(const std::string& name) {
+  std::string folded = name;
+  for (char& c : folded) {
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
   for (const auto& choice : panel_plugin_choices()) {
-    if (choice.first == name) {
+    if (choice.first == folded || choice.first == name) {
       return choice.second;
     }
   }
-  if (name == "pager") {
+  if (folded == "pager") {
     return "Pager";
   }
   if (name.empty()) {

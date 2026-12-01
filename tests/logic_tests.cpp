@@ -1178,6 +1178,12 @@ void test_command_center_pages() {
   }
   EXPECT(!offered_pager);
   EXPECT(lcos::panel_plugin_title("tasklist") == "Window Buttons");
+  EXPECT(lcos::panel_plugin_title("applicationsmenu") == "Applications Menu");
+  EXPECT(lcos::panel_plugin_title("Separator") == "Separator");
+  EXPECT(lcos::panel_plugin_title("Launcher") == "Launcher");
+  EXPECT(lcos::xlibre_rejected_scale(1.25, "eDP-1") ==
+         "XLibre couldn't use 125% scaling on eDP-1.");
+  EXPECT(lcos::xlibre_rejected_scale(2.0, "HDMI-1").find("200%") != std::string::npos);
 
   EXPECT(lcos::ipv4_host_ok("192.168.1.20"));
   EXPECT(!lcos::ipv4_host_ok("192.168.1.256"));

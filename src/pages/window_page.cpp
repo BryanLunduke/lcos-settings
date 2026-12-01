@@ -76,6 +76,7 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
       focus_delay_(Gtk::ORIENTATION_HORIZONTAL),
       raise_delay_(Gtk::ORIENTATION_HORIZONTAL),
       snap_width_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   follow_focus_.join_group(click_focus_);
   prepare_scale(focus_delay_, 5, 2000, 10);
   prepare_scale(raise_delay_, 5, 2000, 10);

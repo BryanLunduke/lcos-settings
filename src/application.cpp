@@ -89,7 +89,17 @@ void install_css() {
       "  min-height: 12px;"
       "}"
       "button.lcos-tile { min-height: 64px; padding: 4px 4px 2px; }"
-      "box.lcos-card { padding: 10px 16px 8px 12px; }");
+      "box.lcos-card { padding: 10px 16px 8px 12px; }"
+      "flowbox, flowboxchild { background-color: transparent; background-image: none; border-style: none; }"
+      ".lcos-group flowbox { background-color: transparent; }"
+      "scrolledwindow.lcos-list, scrolledwindow.lcos-list viewport, scrolledwindow.lcos-list list,"
+      " scrolledwindow.lcos-list list row {"
+      "  background-color: @theme_base_color; background-image: none; color: @theme_text_color; }"
+      "scrolledwindow.lcos-list list row:insensitive, scrolledwindow.lcos-list list row:disabled {"
+      "  background-color: @theme_base_color; color: alpha(@theme_fg_color, 0.45); }"
+      ".lcos-volume label { min-width: 3.2em; margin-left: 8px; }"
+      "scale.lcos-scale label { margin-left: 10px; min-width: 3em; }"
+      "entry.lcos-search image { color: @theme_fg_color; }");
   Gtk::StyleContext::add_provider_for_screen(screen, extra,
                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }

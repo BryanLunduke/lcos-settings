@@ -63,6 +63,7 @@ std::string command_output(const char* program) {
 
 LanguagePage::LanguagePage(PrivSession& session, Gtk::Window& parent)
     : session_(session), parent_(parent) {
+  begin_mnemonic_page();
   auto* page = make_vbox(8);
   page->set_border_width(0);
   FormGrid form(160);
@@ -78,7 +79,6 @@ LanguagePage::LanguagePage(PrivSession& session, Gtk::Window& parent)
   auto* locale_box = make_vbox(8);
   locale_box->pack_start(*find, Gtk::PACK_SHRINK);
   locale_box->pack_start(form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Locale", *locale_box), Gtk::PACK_SHRINK);
   auto* busy_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
   spinner_ = Gtk::manage(new Gtk::Spinner());
   spinner_->set_size_request(16, 16);
@@ -98,13 +98,15 @@ LanguagePage::LanguagePage(PrivSession& session, Gtk::Window& parent)
   });
   auto* preview = make_label("");
   preview->set_line_wrap(true);
-  preview->set_margin_start(12);
+  preview->set_hexpand(true);
+  preview->set_halign(Gtk::ALIGN_START);
+  preview->set_xalign(0);
   preview->get_style_context()->add_class("lcos-dim");
-  page->pack_start(*preview, Gtk::PACK_SHRINK);
+  form.add("Sample", *preview);
   auto* apply_button = Gtk::manage(new Gtk::Button("Set language"));
   apply_button->set_halign(Gtk::ALIGN_START);
-  apply_button->set_margin_start(12);
-  page->pack_start(*apply_button, Gtk::PACK_SHRINK);
+  form.add_control(*apply_button);
+  page->pack_start(*make_frame("Locale", *locale_box), Gtk::PACK_SHRINK);
   auto* note = make_note(
       "Pick a language by its name. Set language turns on a locale that is not generated yet. "
       "Keyboard layouts are on the Keyboard page.");

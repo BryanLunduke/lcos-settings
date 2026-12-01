@@ -240,6 +240,7 @@ void rounded_rect(const Cairo::RefPtr<Cairo::Context>& context, double x, double
 
 DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& parent)
     : store_(store), randr_(randr), parent_(parent) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* right = make_vbox(0);

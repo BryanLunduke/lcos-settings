@@ -247,6 +247,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
       open_page_(open_page),
       mark_page_(mark_page),
       volume_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   auto* page = make_vbox(0);
   page->set_border_width(0);
 
@@ -278,6 +279,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   kicker_->set_hexpand(true);
   kicker_->set_line_wrap(false);
   kicker_->set_ellipsize(Pango::ELLIPSIZE_END);
+  tip_when_ellipsized(*kicker_);
   kicker_->set_xalign(0);
   kicker_->get_style_context()->add_class("lcos-kicker");
   version_ = Gtk::manage(new Gtk::Label());
@@ -285,6 +287,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   version_->set_hexpand(true);
   version_->set_line_wrap(false);
   version_->set_ellipsize(Pango::ELLIPSIZE_END);
+  tip_when_ellipsized(*version_);
   version_->set_xalign(0);
   version_->get_style_context()->add_class("lcos-version");
   auto* host_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
@@ -326,6 +329,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     (*values[i])->set_hexpand(true);
     (*values[i])->set_line_wrap(false);
     (*values[i])->set_ellipsize(Pango::ELLIPSIZE_END);
+    tip_when_ellipsized(**values[i]);
     (*values[i])->set_xalign(0);
     (*values[i])->get_style_context()->add_class("lcos-fact");
     facts->attach(*cap, 0, i, 1, 1);
@@ -393,7 +397,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   set_accessible_name(volume_, "Volume");
   volume_.set_valign(Gtk::ALIGN_CENTER);
   volume_value_ = Gtk::manage(new Gtk::Label("0%"));
-  volume_value_->set_width_chars(4);
+  volume_value_->set_width_chars(5);
+  volume_value_->set_margin_start(8);
   volume_value_->set_xalign(1);
   volume_value_->get_style_context()->add_class("lcos-fact");
   vol->pack_start(volume_, Gtk::PACK_EXPAND_WIDGET);

@@ -174,6 +174,7 @@ std::string lower_copy(const std::string& text) {
 }  // namespace
 
 SoftwarePage::SoftwarePage() {
+  begin_mnemonic_page();
   helpers_path_ = Glib::build_filename(Glib::get_user_config_dir(), "xfce4/helpers.rc");
   mime_path_ = Glib::build_filename(Glib::get_user_config_dir(), "mimeapps.list");
   helpers_text_ = read_optional(helpers_path_, &helpers_existed_);

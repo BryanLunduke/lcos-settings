@@ -87,6 +87,7 @@ void add_check(XfconfStore& store, FormGrid& form, int& freeze_, std::vector<Rel
 }  // namespace
 
 MediaPage::MediaPage(XfconfStore& store) : store_(store) {
+  begin_mnemonic_page();
   pack_start(notebook_, Gtk::PACK_EXPAND_WIDGET);
 
   auto* storage = make_vbox(8);

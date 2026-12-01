@@ -63,6 +63,7 @@ NetworkPage::NetworkPage()
     : autoconnect_("Connect _automatically", true),
       prefix_(Gtk::Adjustment::create(24, 0, 32, 1, 4)),
       show_password_("_Show password", true) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* page = make_vbox(8);

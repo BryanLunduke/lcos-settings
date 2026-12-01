@@ -143,7 +143,7 @@ XrandrBackend::XrandrBackend(Display* display) : display_(display) {
   }
   int error_base = 0;
   if (!XRRQueryExtension(display_, &event_base_, &error_base)) {
-    error_ = "This X server has no RandR extension";
+    error_ = "XLibre has no RandR extension on this display";
     return;
   }
   ready_ = true;
@@ -495,8 +495,7 @@ std::string XrandrBackend::apply(const std::vector<OutputConfig>& desired) {
       if (scale_differs(current_matrix, matrix)) {
         set_crtc_matrix(display_, assignment.crtc, matrix);
         if (g_x_error != 0 && failure.empty()) {
-          failure = "The X server rejected scale " + std::to_string(ui_scale) + " for " +
-                    assignment.config->name;
+          failure = xlibre_rejected_scale(ui_scale, assignment.config->name);
         }
         g_x_error = 0;
       }
@@ -509,10 +508,9 @@ std::string XrandrBackend::apply(const std::vector<OutputConfig>& desired) {
           display_, resources, assignment.crtc, CurrentTime, assignment.config->x,
           assignment.config->y, assignment.mode, rotation, &output_id, 1);
       if (status != RRSetConfigSuccess && failure.empty()) {
-        failure = "The X server rejected the layout for " + assignment.config->name +
-                  " (status " + std::to_string(static_cast<int>(status)) + ")";
+        failure = "XLibre couldn't use that layout on " + assignment.config->name + ".";
       }
-      take_x_error("The X server reported an error while applying the layout");
+      take_x_error("XLibre couldn't apply that layout.");
     }
   };
 
@@ -523,7 +521,7 @@ std::string XrandrBackend::apply(const std::vector<OutputConfig>& desired) {
   const int high = std::max(old_height, bounds.height);
   if (wide != old_width || high != old_height) {
     set_screen(wide, high);
-    take_x_error("The X server reported an error while sizing the screen");
+    take_x_error("XLibre couldn't resize the screen.");
   }
   if (failure.empty()) {
     program_outputs();
@@ -544,7 +542,7 @@ std::string XrandrBackend::apply(const std::vector<OutputConfig>& desired) {
       XSync(display_, False);
       g_x_error = 0;
       set_screen(bounds.width, bounds.height);
-      take_x_error("The X server reported an error while sizing the screen");
+      take_x_error("XLibre couldn't resize the screen.");
       if (failure.empty()) {
         transforms_cleared = true;
         program_outputs();
@@ -570,7 +568,7 @@ std::string XrandrBackend::apply(const std::vector<OutputConfig>& desired) {
       }
     }
     XRRSetOutputPrimary(display_, root, primary);
-    take_x_error("The X server reported an error while applying the layout");
+    take_x_error("XLibre couldn't apply that layout.");
   }
   if (!failure.empty()) {
     g_x_error = 0;
@@ -580,8 +578,7 @@ std::string XrandrBackend::apply(const std::vector<OutputConfig>& desired) {
   XUngrabServer(display_);
   XSync(display_, False);
   if (g_x_error != 0 && failure.empty()) {
-    failure = "The X server reported error " + std::to_string(g_x_error) +
-              " while applying the layout";
+    failure = "XLibre couldn't apply that layout.";
     g_x_error = 0;
     restore();
     g_x_error = 0;

@@ -127,6 +127,7 @@ bool command_exists(const char* path) { return g_file_test(path, G_FILE_TEST_EXI
 
 StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& parent)
     : store_(store), session_(session), parent_(parent) {
+  begin_mnemonic_page();
   prompt_.set_label("Prompt on logout");
   save_.set_label("Automatically save session on logout");
   chooser_.set_label("Display the session chooser on login");

@@ -4,6 +4,11 @@ lcos-settings (1.1.0-3) unstable; urgency=medium
     Dark style. A switch put back to its original value is not a change.
   * The sidebar is one Tab stop. Arrow keys move inside it.
   * Add a manual page for lcos-settings.
+  * Low findings: Overview tooltips and volume readout, aligned recording
+    sliders, page changes without a crossfade, language sample inside the
+    card, unique mnemonics, Esc as Cancel, live Add-user checks, friendly
+    XLibre display errors, shared list styling, panel item names, a taller
+    time-zone list, icon colour chips, and dark-theme tile and search contrast.
   * Keep the Desktop page inside the fixed window, including scale 2 on a
     1920x1200 screen. Sound explains a missing PulseAudio server and turns
     the output controls off. Sliders, mute, and the sidebar have names.

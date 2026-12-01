@@ -215,7 +215,7 @@ MainWindow::MainWindow(XfconfStore& store)
       pointers_(gdk_x11_display_get_xdisplay(gdk_display_get_default())),
       infobar_reveal_(),
       infobar_revert_("_Revert", true),
-      infobar_apply_("_Apply", true),
+      infobar_apply_("A_pply", true),
       ok_("_OK", true),
       apply_("_Apply", true),
       cancel_("_Cancel", true) {
@@ -318,8 +318,10 @@ MainWindow::MainWindow(XfconfStore& store)
   body->pack_start(*side_box, Gtk::PACK_SHRINK);
 
   const int duration = animations_enabled() ? 180 : 0;
-  stack_.set_transition_type(Gtk::STACK_TRANSITION_TYPE_CROSSFADE);
-  stack_.set_transition_duration(duration);
+  // No crossfade. The header is updated in the same call as the page, and a
+  // fade left the previous page's body under the new header.
+  stack_.set_transition_type(Gtk::STACK_TRANSITION_TYPE_NONE);
+  stack_.set_transition_duration(0);
   stack_.set_homogeneous(false);
   stack_.set_vexpand(true);
   for (const auto& item : nav_) {
@@ -627,7 +629,42 @@ void MainWindow::load_icons() {
     }
   }
   if (auto find = load_named_icon("edit-find", 16, scale)) {
-    search_.set_icon_from_pixbuf(find, Gtk::ENTRY_ICON_PRIMARY);
+    auto pix = find->copy();
+    Gdk::RGBA ink;
+    ink.set_rgba(0.12, 0.12, 0.14, 1);
+    if (auto style = search_.get_style_context()) {
+      style->lookup_color("theme_fg_color", ink);
+    }
+    if (pix && pix->get_n_channels() >= 3) {
+      const bool alpha = pix->get_has_alpha() && pix->get_n_channels() == 4;
+      guint8* pixels = pix->get_pixels();
+      const int stride = pix->get_rowstride();
+      const int channels = pix->get_n_channels();
+      const guint8 red = static_cast<guint8>(ink.get_red() * 255.0);
+      const guint8 green = static_cast<guint8>(ink.get_green() * 255.0);
+      const guint8 blue = static_cast<guint8>(ink.get_blue() * 255.0);
+      for (int y = 0; y < pix->get_height(); ++y) {
+        guint8* row = pixels + y * stride;
+        for (int x = 0; x < pix->get_width(); ++x) {
+          guint8* p = row + x * channels;
+          const int coverage = alpha ? p[3] : 255;
+          const int lum = (static_cast<int>(p[0]) + p[1] + p[2]) / 3;
+          if (coverage > 24 && lum < 160) {
+            p[0] = red;
+            p[1] = green;
+            p[2] = blue;
+            if (alpha) {
+              p[3] = static_cast<guint8>(std::max(coverage, 180));
+            }
+          } else if (alpha && lum >= 160) {
+            p[3] = 0;
+          }
+        }
+      }
+      search_.set_icon_from_pixbuf(pix, Gtk::ENTRY_ICON_PRIMARY);
+    } else {
+      search_.set_icon_from_pixbuf(find, Gtk::ENTRY_ICON_PRIMARY);
+    }
   }
   if (current_index_ >= 0 && current_index_ < static_cast<int>(nav_.size())) {
     if (auto pixbuf = load_named_icon(nav_[static_cast<std::size_t>(current_index_)].icon, 48, scale)) {
@@ -966,6 +1003,10 @@ bool MainWindow::on_key_press_event(GdkEventKey* event) {
       search_.grab_focus();
       return true;
     }
+  }
+  if (event != nullptr && event->keyval == GDK_KEY_Escape && !control) {
+    close_revert();
+    return true;
   }
   return Gtk::ApplicationWindow::on_key_press_event(event);
 }

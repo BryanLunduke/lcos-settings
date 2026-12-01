@@ -64,6 +64,7 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
       parent_(parent),
       hour24_("24-hour clock"),
       hour12_("12-hour clock") {
+  begin_mnemonic_page();
   hour12_.join_group(hour24_);
   hour_.set_range(0, 23);
   minute_.set_range(0, 59);
@@ -96,7 +97,7 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   prepare_page_scroll(*zone_scroll);
   zone_scroll->set_shadow_type(Gtk::SHADOW_IN);
   zone_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
-  zone_scroll->set_size_request(-1, 108);
+  zone_scroll->set_size_request(-1, 240);
   zone_scroll->add(zones_view_);
   zone_box->pack_start(*zone_scroll, Gtk::PACK_SHRINK);
   auto* set_zone = Gtk::manage(new Gtk::Button("_Set time zone", true));
@@ -199,9 +200,16 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
         const std::time_t now = std::time(nullptr);
         const std::tm local = *std::localtime(&now);
         char pretty[128];
-        std::strftime(pretty, sizeof(pretty), "%A %e %B %Y, %H:%M:%S", &local);
+        std::strftime(pretty, sizeof(pretty), "%A", &local);
+        const std::string weekday = pretty;
+        std::strftime(pretty, sizeof(pretty), "%B", &local);
+        const std::string month = pretty;
+        std::strftime(pretty, sizeof(pretty), "%H:%M:%S", &local);
+        const std::string clock = pretty;
+        const std::string line = weekday + " " + std::to_string(local.tm_mday) + " " + month + " " +
+                                 std::to_string(local.tm_year + 1900) + ", " + clock;
         if (now_ != nullptr) {
-          now_->set_text(pretty);
+          now_->set_text(line);
         }
         return true;
       },
@@ -298,9 +306,15 @@ void DateTimePage::load_clock() {
   const std::time_t now = std::time(nullptr);
   const std::tm local = *std::localtime(&now);
   char pretty[128];
-  std::strftime(pretty, sizeof(pretty), "%A %e %B %Y, %H:%M:%S", &local);
+  std::strftime(pretty, sizeof(pretty), "%A", &local);
+  const std::string weekday = pretty;
+  std::strftime(pretty, sizeof(pretty), "%B", &local);
+  const std::string month = pretty;
+  std::strftime(pretty, sizeof(pretty), "%H:%M:%S", &local);
+  const std::string line = weekday + " " + std::to_string(local.tm_mday) + " " + month + " " +
+                           std::to_string(local.tm_year + 1900) + ", " + pretty;
   if (now_ != nullptr) {
-    now_->set_text(pretty);
+    now_->set_text(line);
   }
   const bool automatic = chrony_is_enabled();
   ntp_.set_active(automatic);

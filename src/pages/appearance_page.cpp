@@ -139,6 +139,7 @@ void clear_flow(Gtk::FlowBox& flow) {
 
 AppearancePage::AppearancePage(XfconfStore& store)
     : store_(store), size_buttons_(Gtk::ORIENTATION_HORIZONTAL, 0) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* page = make_vbox(4);
@@ -423,7 +424,13 @@ void AppearancePage::pair_clearlooks_border() {
     }
     xfwm_theme_.set_active_id("LCOS Clearlooks Dark");
     if (xfwm_theme_.get_active_id() == "LCOS Clearlooks Dark") {
-      store_.set_string("xfwm4", "/general/theme", "LCOS Clearlooks Dark");
+      // A launch that finds the GTK theme already dark pairs the border
+      // without counting that pairing as a change the user made.
+      if (freeze_ > 0) {
+        store_.set_string_untracked("xfwm4", "/general/theme", "LCOS Clearlooks Dark");
+      } else {
+        store_.set_string("xfwm4", "/general/theme", "LCOS Clearlooks Dark");
+      }
     }
     return;
   }
@@ -442,7 +449,12 @@ void AppearancePage::pair_clearlooks_border() {
     xfwm_theme_.set_active(0);
   }
   if (!xfwm_theme_.get_active_id().empty() && xfwm_theme_.get_active_id() != "LCOS Clearlooks Dark") {
-    store_.set_string("xfwm4", "/general/theme", std::string(xfwm_theme_.get_active_id()));
+    const std::string theme = xfwm_theme_.get_active_id();
+    if (freeze_ > 0) {
+      store_.set_string_untracked("xfwm4", "/general/theme", theme);
+    } else {
+      store_.set_string("xfwm4", "/general/theme", theme);
+    }
   }
 }
 

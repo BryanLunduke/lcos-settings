@@ -47,6 +47,7 @@ WindowTweaksPage::WindowTweaksPage(XfconfStore& store)
       move_opacity_(Gtk::ORIENTATION_HORIZONTAL),
       resize_opacity_(Gtk::ORIENTATION_HORIZONTAL),
       popup_opacity_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   activate_switch_.join_group(activate_bring_);
   activate_none_.join_group(activate_bring_);
   place_mouse_.join_group(place_center_);

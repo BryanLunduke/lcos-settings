@@ -136,6 +136,7 @@ void hide_without_show_all(Gtk::Widget& widget) {
 }  // namespace
 
 PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
+  begin_mnemonic_page();
   const SleepCaps caps = query_sleep_caps();
   const bool battery = machine_has_battery();
   const bool lid = machine_has_lid();

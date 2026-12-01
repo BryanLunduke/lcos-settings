@@ -49,6 +49,7 @@ void collect_themes(const std::string& root, std::set<std::string>& names) {
 
 NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
     : store_(store), parent_(parent), opacity_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   display_fields_.append("full", "Icon, summary, and body");
   display_fields_.append("icon-summary", "Icon and summary");
   display_fields_.append("icon-appname", "Icon and application name");

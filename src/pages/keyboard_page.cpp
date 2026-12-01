@@ -147,6 +147,7 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
       delay_(Gtk::ORIENTATION_HORIZONTAL),
       rate_(Gtk::ORIENTATION_HORIZONTAL),
       blink_time_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* page = make_vbox(4);

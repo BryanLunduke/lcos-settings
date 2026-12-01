@@ -196,6 +196,8 @@ void DesktopPage::thumb_loop(const std::shared_ptr<WallpaperThumbs>& box) {
 
 DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
     : store_(store), randr_(randr) {
+  begin_mnemonic_page();
+  notebook_.set_margin_top(10);
   pack_start(notebook_, Gtk::PACK_EXPAND_WIDGET);
   thumbs_ = std::make_shared<WallpaperThumbs>();
   thumbs_->page = this;
@@ -1276,6 +1278,10 @@ void DesktopPage::build_icons() {
   tooltip_size_.set_digits(0);
   font_color_.set_use_alpha(true);
   label_bg_.set_use_alpha(true);
+  font_color_.set_size_request(72, 28);
+  label_bg_.set_size_request(72, 28);
+  font_color_.set_valign(Gtk::ALIGN_CENTER);
+  label_bg_.set_valign(Gtk::ALIGN_CENTER);
   custom_font_.set_label("Use a custom font size");
   custom_font_color_.set_label("Use a custom label color");
   custom_label_bg_.set_label("Use a custom label background");
