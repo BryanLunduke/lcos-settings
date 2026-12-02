@@ -259,7 +259,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
         return false;
       },
       false);
-  auto* hero_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 18));
+  auto* hero_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 12));
   hero_row->set_hexpand(true);
   hero_row->set_halign(Gtk::ALIGN_FILL);
 
@@ -280,8 +280,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   kicker_->set_line_wrap(true);
   kicker_->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
   kicker_->set_ellipsize(Pango::ELLIPSIZE_NONE);
-  kicker_->set_width_chars(18);
-  kicker_->set_max_width_chars(32);
+  kicker_->set_width_chars(12);
+  kicker_->set_max_width_chars(28);
   tip_when_ellipsized(*kicker_);
   kicker_->set_xalign(0);
   kicker_->get_style_context()->add_class("lcos-kicker");
@@ -291,8 +291,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   version_->set_line_wrap(true);
   version_->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
   version_->set_ellipsize(Pango::ELLIPSIZE_NONE);
-  version_->set_width_chars(18);
-  version_->set_max_width_chars(32);
+  version_->set_width_chars(12);
+  version_->set_max_width_chars(28);
   tip_when_ellipsized(*version_);
   version_->set_xalign(0);
   version_->get_style_context()->add_class("lcos-version");
@@ -336,8 +336,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     (*values[i])->set_line_wrap(true);
     (*values[i])->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
     (*values[i])->set_ellipsize(Pango::ELLIPSIZE_NONE);
-    (*values[i])->set_width_chars(16);
-    (*values[i])->set_max_width_chars(36);
+    (*values[i])->set_width_chars(10);
+    (*values[i])->set_max_width_chars(28);
     tip_when_ellipsized(**values[i]);
     (*values[i])->set_xalign(0);
     (*values[i])->get_style_context()->add_class("lcos-fact");
@@ -358,9 +358,10 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   auto* quick = Gtk::manage(new Gtk::Grid());
   quick->set_column_spacing(10);
   quick->set_row_spacing(8);
-  quick->set_valign(Gtk::ALIGN_CENTER);
-  quick->set_halign(Gtk::ALIGN_END);
-  quick->set_hexpand(false);
+  quick->set_valign(Gtk::ALIGN_START);
+  quick->set_halign(Gtk::ALIGN_FILL);
+  quick->set_hexpand(true);
+  quick->get_style_context()->add_class("lcos-quick-below");
   quick->set_size_request(180, -1);
   quick->get_style_context()->add_class("lcos-quick");
   auto* qh = Gtk::manage(new Gtk::Label());
@@ -417,6 +418,27 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   vol->pack_start(*volume_value_, Gtk::PACK_SHRINK);
   quick->attach(*vol, 0, 3, 2, 1);
   hero_row->pack_start(*quick, Gtk::PACK_SHRINK);
+  // Side by side at the default width. Below the system card when the page
+  // is narrow, so the switches are not cut off at scale 2.
+  hero_row->signal_size_allocate().connect([hero_row, quick](Gtk::Allocation& allocation) {
+    // Side by side only when both columns fit. Below this, Quick settings
+    // moves under the system details so the card edge stays on screen.
+    const bool narrow = allocation.get_width() > 0 && allocation.get_width() < 760;
+    const auto want = narrow ? Gtk::ORIENTATION_VERTICAL : Gtk::ORIENTATION_HORIZONTAL;
+    if (hero_row->get_orientation() == want) {
+      return;
+    }
+    hero_row->set_orientation(want);
+    if (narrow) {
+      quick->set_halign(Gtk::ALIGN_FILL);
+      quick->set_hexpand(true);
+      quick->get_style_context()->add_class("lcos-quick-below");
+    } else {
+      quick->set_halign(Gtk::ALIGN_END);
+      quick->set_hexpand(false);
+      quick->get_style_context()->remove_class("lcos-quick-below");
+    }
+  });
   hero->pack_start(*hero_row, Gtk::PACK_SHRINK);
   page->pack_start(*hero, Gtk::PACK_SHRINK);
 
@@ -426,7 +448,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     tiles->set_hexpand(true);
     tiles->set_homogeneous(true);
     tiles->set_selection_mode(Gtk::SELECTION_NONE);
-    tiles->set_min_children_per_line(2);
+    tiles->set_min_children_per_line(1);
+    set_accessible_name(*tiles, section);
     tiles->set_max_children_per_line(6);
     tiles->set_column_spacing(8);
     tiles->set_row_spacing(4);
@@ -473,7 +496,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   tools->set_hexpand(true);
   tools->set_homogeneous(true);
   tools->set_selection_mode(Gtk::SELECTION_NONE);
-  tools->set_min_children_per_line(2);
+  tools->set_min_children_per_line(1);
+  set_accessible_name(*tools, "Other settings");
   tools->set_max_children_per_line(6);
   tools->set_column_spacing(6);
   tools->set_row_spacing(6);
@@ -515,7 +539,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   }
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
-  scroll->set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
+  scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   scroll->add(*page);
   pack_start(*scroll, Gtk::PACK_EXPAND_WIDGET);
 

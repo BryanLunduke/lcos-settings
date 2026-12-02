@@ -149,6 +149,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
 
   auto* style = make_vbox(8);
   style_cards_.set_selection_mode(Gtk::SELECTION_NONE);
+  set_accessible_name(style_cards_, "Styles");
   style_cards_.set_homogeneous(true);
   style_cards_.set_column_spacing(12);
   style_cards_.set_row_spacing(12);
@@ -159,6 +160,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
 
   auto* icons = make_vbox(8);
   icon_cards_.set_selection_mode(Gtk::SELECTION_NONE);
+  set_accessible_name(icon_cards_, "Icon themes");
   icon_cards_.set_homogeneous(true);
   icon_cards_.set_column_spacing(12);
   icon_cards_.set_row_spacing(12);
@@ -169,6 +171,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
 
   auto* fonts = make_vbox(8);
   font_cards_.set_selection_mode(Gtk::SELECTION_NONE);
+  set_accessible_name(font_cards_, "Fonts");
   font_cards_.set_homogeneous(true);
   font_cards_.set_column_spacing(12);
   font_cards_.set_row_spacing(12);

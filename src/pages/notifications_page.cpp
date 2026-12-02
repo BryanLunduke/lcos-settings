@@ -163,6 +163,7 @@ NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
   applications->pack_start(*app_caption, Gtk::PACK_SHRINK);
   apps_ = Gtk::ListStore::create(app_columns_);
   apps_view_.set_model(apps_);
+  set_accessible_name(apps_view_, "Notification applications");
   apps_view_.append_column("Application", app_columns_.name);
   auto add_toggle = [this](const char* title, Gtk::TreeModelColumn<bool>& column, int kind) {
     auto* renderer = Gtk::manage(new Gtk::CellRendererToggle());

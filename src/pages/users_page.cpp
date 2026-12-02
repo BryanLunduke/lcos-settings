@@ -190,6 +190,7 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   columns->set_column_spacing(24);
   columns->set_row_spacing(16);
   columns->set_hexpand(true);
+  set_accessible_name(*columns, "User accounts");
   columns->set_halign(Gtk::ALIGN_FILL);
 
   auto* list_col = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));

@@ -349,6 +349,7 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   linked->set_column_spacing(4);
   linked->set_row_spacing(4);
   linked->set_halign(Gtk::ALIGN_START);
+  set_accessible_name(*linked, "Scale");
   const double presets[] = {1.0, 1.25, 1.5, 1.75, 2.0};
   const char* preset_labels[] = {"100%", "125%", "150%", "175%", "200%"};
   for (int i = 0; i < 5; ++i) {

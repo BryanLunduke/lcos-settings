@@ -139,6 +139,7 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
   tcp_.set_label("Manage remote applications");
   apps_ = Gtk::ListStore::create(columns_);
   apps_view_.set_model(apps_);
+  set_accessible_name(apps_view_, "Startup applications");
   auto* toggle = Gtk::manage(new Gtk::CellRendererToggle());
   toggle->set_activatable(true);
   apps_view_.append_column("On", *toggle);
@@ -217,6 +218,7 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
   static NameColumns name_columns;
   sessions_ = Gtk::ListStore::create(name_columns);
   sessions_view_.set_model(sessions_);
+  set_accessible_name(sessions_view_, "Saved sessions");
   sessions_view_.append_column("Saved session", name_columns.name);
   auto* saved = make_vbox(6);
   auto* saved_scroll = Gtk::manage(new Gtk::ScrolledWindow());

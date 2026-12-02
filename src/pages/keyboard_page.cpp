@@ -193,6 +193,7 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   layout->pack_start(model_form.grid(), Gtk::PACK_SHRINK);
   layouts_ = Gtk::ListStore::create(layout_columns_);
   layouts_view_.set_model(layouts_);
+  set_accessible_name(layouts_view_, "Keyboard layouts");
   layouts_view_.append_column("Layout", layout_columns_.layout);
   layouts_view_.append_column("Variant", layout_columns_.variant);
   layouts_view_.set_headers_visible(true);
@@ -224,6 +225,7 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   auto* shortcuts = make_vbox(8);
   shortcuts_ = Gtk::ListStore::create(shortcut_columns_);
   shortcuts_view_.set_model(shortcuts_);
+  set_accessible_name(shortcuts_view_, "Application shortcuts");
   shortcuts_view_.append_column("Shortcut", shortcut_columns_.accel);
   shortcuts_view_.append_column("Command", shortcut_columns_.command);
   shortcuts_view_.append_column("From", shortcut_columns_.origin);

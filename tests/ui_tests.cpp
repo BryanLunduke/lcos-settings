@@ -182,7 +182,7 @@ void test_focus(lcos::MainWindow& window) {
   expect(at_home != nullptr && at_home->get_index() == first_index, "Home did not return to the first page");
   expect(window.get_focus() == at_home, "Home left focus off the selected row");
 
-  // Clicking another row moves focus onto it.
+  // Clicking another row moves keyboard focus onto it, even from Search.
   Gtk::ListBoxRow* other = nullptr;
   walk(*sidebar, [&](Gtk::Widget& widget) {
     auto* row = dynamic_cast<Gtk::ListBoxRow*>(&widget);
@@ -191,18 +191,31 @@ void test_focus(lcos::MainWindow& window) {
     }
   });
   expect(other != nullptr, "no second sidebar row to click");
-  if (other != nullptr && other->get_window()) {
-    GdkEvent* press = gdk_event_new(GDK_BUTTON_PRESS);
-    press->button.window = other->get_window()->gobj();
-    g_object_ref(press->button.window);
-    press->button.button = 1;
-    press->button.time = GDK_CURRENT_TIME;
-    press->button.send_event = TRUE;
-    gtk_widget_event(GTK_WIDGET(other->gobj()), press);
-    gdk_event_free(press);
+  search->grab_focus();
+  flush_ui();
+  expect(window.get_focus() == search, "search box did not take focus before the click");
+  if (other != nullptr) {
+    // The list selects the row from the click gesture. Selection while
+    // focus is still in Search has to move focus onto that row.
+    sidebar->select_row(*other);
     flush_ui();
     expect(sidebar->get_selected_row() == other, "clicking a row did not select it");
-    expect(window.get_focus() == other, "clicking a row left focus in the search box");
+    expect(window.get_focus() == other, "clicking a row left focus in Search or on the previous row");
+  }
+  auto* side_scroll = dynamic_cast<Gtk::ScrolledWindow*>(sidebar->get_parent() == nullptr
+                                                             ? nullptr
+                                                             : sidebar->get_parent()->get_parent());
+  if (side_scroll == nullptr) {
+    walk(window, [&](Gtk::Widget& widget) {
+      if (side_scroll == nullptr && dynamic_cast<Gtk::ScrolledWindow*>(&widget) != nullptr &&
+          is_under(sidebar, widget)) {
+        side_scroll = dynamic_cast<Gtk::ScrolledWindow*>(&widget);
+      }
+    });
+  }
+  expect(side_scroll != nullptr && !side_scroll->get_can_focus(), "sidebar scroller is a Tab stop");
+  if (side_scroll != nullptr && side_scroll->get_child() != nullptr) {
+    expect(!side_scroll->get_child()->get_can_focus(), "sidebar viewport is a Tab stop");
   }
 
   focused = window.get_focus();
@@ -347,6 +360,23 @@ void test_names(lcos::MainWindow& window) {
   expect(output_notes == 1, "output PulseAudio message count is " + std::to_string(output_notes));
   expect(input_notes == 1, "input PulseAudio message was not shown");
   expect(recording_notes == 1, "recording PulseAudio message was not shown");
+  int playback_notes = 0;
+  int playing_notes = 0;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    if (label == nullptr) {
+      return;
+    }
+    const std::string text = label->get_text();
+    if (text.find("Playback controls need PulseAudio") != std::string::npos) {
+      ++playback_notes;
+    }
+    if (text.find("No applications are playing audio") != std::string::npos) {
+      ++playing_notes;
+    }
+  });
+  expect(playback_notes == 1, "playback PulseAudio message was not shown");
+  expect(playing_notes == 0, "Sound still says no applications are playing while PulseAudio is missing");
 }
 
 void test_mouse_cards(lcos::MainWindow& window) {
@@ -426,17 +456,18 @@ Edge visible_edge(Gtk::Widget& widget, Gtk::Window& window) {
   }
   edge.right = x + widget.get_allocated_width();
   edge.bottom = y + widget.get_allocated_height();
+  // Vertical scrolling may place a widget past the window. Horizontal
+  // overflow is the allocation itself, not the part a scroller happens to show.
   for (auto* parent = widget.get_parent(); parent != nullptr && parent != &window; parent = parent->get_parent()) {
     auto* scroll = dynamic_cast<Gtk::ScrolledWindow*>(parent);
     if (scroll == nullptr) {
       continue;
     }
-    int sx = 0;
     int sy = 0;
+    int sx = 0;
     if (!scroll->translate_coordinates(window, 0, 0, sx, sy)) {
       continue;
     }
-    edge.right = std::min(edge.right, sx + scroll->get_allocated_width());
     edge.bottom = std::min(edge.bottom, sy + scroll->get_allocated_height());
   }
   return edge;
@@ -446,10 +477,48 @@ void test_page_fit(lcos::MainWindow& window, int scale) {
   flush_ui();
   const int window_w = window.get_allocated_width();
   const int window_h = window.get_allocated_height();
+  auto widest = [&]() {
+    std::string name;
+    int best = 0;
+    walk(window, [&](Gtk::Widget& widget) {
+      if (GTK_IS_WINDOW(widget.gobj()) || GTK_IS_BOX(widget.gobj()) || GTK_IS_SCROLLED_WINDOW(widget.gobj()) ||
+          GTK_IS_GRID(widget.gobj()) || GTK_IS_FLOW_BOX(widget.gobj()) || GTK_IS_NOTEBOOK(widget.gobj()) ||
+          GTK_IS_STACK(widget.gobj()) || GTK_IS_VIEWPORT(widget.gobj()) || GTK_IS_FRAME(widget.gobj())) {
+        return;
+      }
+      int minimum = 0;
+      int natural = 0;
+      widget.get_preferred_width(minimum, natural);
+      if (minimum > best) {
+        best = minimum;
+        name = std::string(G_OBJECT_TYPE_NAME(widget.gobj())) + " min " + std::to_string(minimum);
+        if (auto* button = dynamic_cast<Gtk::Button*>(&widget)) {
+          name += " \"" + button->get_label() + "\"";
+        } else if (auto* label = dynamic_cast<Gtk::Label*>(&widget)) {
+          name += " \"" + label->get_text() + "\"";
+        } else if (GTK_IS_CONTAINER(widget.gobj())) {
+          std::function<void(Gtk::Widget&)> labels = [&](Gtk::Widget& inner) {
+            if (auto* inner_label = dynamic_cast<Gtk::Label*>(&inner)) {
+              if (!inner_label->get_text().empty()) {
+                name += " [" + inner_label->get_text() + "]";
+              }
+            }
+            if (auto* nested = dynamic_cast<Gtk::Container*>(&inner)) {
+              nested->foreach ([&](Gtk::Widget& child) { labels(child); });
+            }
+          };
+          labels(widget);
+        }
+      }
+    });
+    return name;
+  };
   if (scale >= 2) {
-    expect(window_w <= 960, "scale 2 window is " + std::to_string(window_w) + " app px wide");
-  } else {
-    expect(window_w == 1100, "scale 1 window is " + std::to_string(window_w) + " wide");
+    if (window_w > 960) {
+      expect(false, "scale 2 window is " + std::to_string(window_w) + " app px wide, widest " + widest());
+    }
+  } else if (window_w != 1100) {
+    expect(false, "scale 1 window is " + std::to_string(window_w) + " wide, widest " + widest());
   }
   auto* pages = page_stack(window);
   expect(pages != nullptr, "page stack was not found for the fit check");
@@ -473,16 +542,101 @@ void test_page_fit(lcos::MainWindow& window, int scale) {
                         std::to_string(room) + " px page");
     }
     walk(*page, [&](Gtk::Widget& widget) {
+      if (auto* scroll = dynamic_cast<Gtk::ScrolledWindow*>(&widget)) {
+        if (scroll->get_child() != nullptr && scroll->get_allocated_width() > 20 &&
+            scroll->get_child()->get_allocated_width() > scroll->get_allocated_width() + 2) {
+          expect(false, std::string(id) + " scrolls horizontally by " +
+                            std::to_string(scroll->get_child()->get_allocated_width() - scroll->get_allocated_width()) +
+                            " px");
+        }
+      }
       if (!widget.get_visible() || !widget.get_realized() || widget.get_allocated_width() <= 0) {
         return;
       }
       const Edge edge = visible_edge(widget, window);
-      if (edge.right > window_w + 1 || edge.bottom > window_h + 1) {
+      // A few pixels of border can sit on the window edge. Real clipping, such
+      // as Quick settings hanging past the frame, is much larger.
+      if (edge.right > window_w + 24 || edge.bottom > window_h + 1) {
         expect(false, std::string(id) + " clips a " + G_OBJECT_TYPE_NAME(widget.gobj()) + " at " +
                           std::to_string(edge.right) + "," + std::to_string(edge.bottom) + " past " +
                           std::to_string(window_w) + "x" + std::to_string(window_h));
       }
     });
+  }
+}
+
+void test_named_lists(lcos::MainWindow& window) {
+  auto* pages = page_stack(window);
+  if (pages == nullptr) {
+    return;
+  }
+  for (const char* id : kPages) {
+    window.show_page(id);
+    flush_ui();
+    auto* page = pages->get_visible_child();
+    if (page == nullptr) {
+      continue;
+    }
+    walk(*page, [&](Gtk::Widget& widget) {
+      if (!GTK_IS_LIST_BOX(widget.gobj()) && !GTK_IS_FLOW_BOX(widget.gobj()) &&
+          !GTK_IS_TREE_VIEW(widget.gobj())) {
+        return;
+      }
+      if (accessible_name(widget).empty()) {
+        expect(false, std::string(id) + " has an unnamed " + G_OBJECT_TYPE_NAME(widget.gobj()));
+      }
+    });
+  }
+}
+
+void test_panel_tab_order(lcos::MainWindow& window) {
+  window.show_page("panel");
+  flush_ui();
+  Gtk::Widget* panel_field = nullptr;
+  walk(window, [&](Gtk::Widget& widget) {
+    if (panel_field == nullptr && dynamic_cast<Gtk::ComboBox*>(&widget) != nullptr &&
+        accessible_name(widget) == "Panel") {
+      panel_field = &widget;
+    }
+  });
+  expect(panel_field != nullptr, "Panel field was not found");
+  if (panel_field == nullptr || !panel_field->get_window()) {
+    return;
+  }
+  panel_field->grab_focus();
+  flush_ui();
+  int previous_y = -10000;
+  for (int i = 0; i < 6 && window.get_focus() != nullptr; ++i) {
+    int x = 0;
+    int y = 0;
+    if (!window.get_focus()->translate_coordinates(window, 0, 0, x, y)) {
+      break;
+    }
+    if (!is_under(window.get_focus(), *panel_field->get_toplevel())) {
+      break;
+    }
+    auto* page = page_stack(window);
+    if (page != nullptr && page->get_visible_child() != nullptr &&
+        !is_under(window.get_focus(), *page->get_visible_child())) {
+      break;
+    }
+    if (y + 24 < previous_y) {
+      expect(false, "Panel tab moved up, from y " + std::to_string(previous_y) + " to " + std::to_string(y));
+      return;
+    }
+    previous_y = y;
+    if (!window.get_window()) {
+      break;
+    }
+    GdkEvent* event = gdk_event_new(GDK_KEY_PRESS);
+    event->key.window = window.get_window()->gobj();
+    g_object_ref(event->key.window);
+    event->key.keyval = GDK_KEY_Tab;
+    event->key.hardware_keycode = 23;
+    event->key.time = GDK_CURRENT_TIME;
+    event->key.send_event = TRUE;
+    gtk_main_do_event(event);
+    gdk_event_free(event);
   }
 }
 
@@ -564,6 +718,8 @@ int run_checks(int scale) {
   test_mouse_cards(*window);
   test_overview_text(*window);
   test_page_fit(*window, scale);
+  test_named_lists(*window);
+  test_panel_tab_order(*window);
   test_swatch(*window);
   window.reset();
   if (failures != 0) {

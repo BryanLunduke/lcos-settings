@@ -29,6 +29,7 @@
 
 #include <gdk/gdkkeysyms.h>
 
+#include <algorithm>
 #include <functional>
 #include <gdk/gdkx.h>
 #include <gdkmm/display.h>
@@ -311,6 +312,18 @@ MainWindow::MainWindow(XfconfStore& store)
     side->pack_start(*search_empty_, Gtk::PACK_SHRINK);
   }
   side_scroll_.add(*side);
+  // The scroller and its viewport are not tab stops. The selected row is
+  // the sidebar's only stop.
+  side_scroll_.set_can_focus(false);
+  if (auto* viewport = side_scroll_.get_child()) {
+    viewport->set_can_focus(false);
+  }
+  side_scroll_.signal_map().connect([this] {
+    side_scroll_.set_can_focus(false);
+    if (auto* viewport = side_scroll_.get_child()) {
+      viewport->set_can_focus(false);
+    }
+  });
   side_box->pack_start(side_scroll_, Gtk::PACK_EXPAND_WIDGET);
   side_box->set_halign(Gtk::ALIGN_START);
   side_box->set_valign(Gtk::ALIGN_FILL);
@@ -428,8 +441,28 @@ MainWindow::MainWindow(XfconfStore& store)
     for (std::size_t i = 0; i < rows_.size(); ++i) {
       if (rows_[i] == row) {
         select_nav(static_cast<int>(i));
-        return;
+        break;
       }
+    }
+    // A click selects the row through the list's gesture, which does not
+    // move focus when the row was not yet a tab stop. If focus is still in
+    // Search or on another sidebar row, put it on the row that was clicked.
+    Gtk::Widget* focus = get_focus();
+    bool in_sidebar = false;
+    for (auto* node = focus; node != nullptr; node = node->get_parent()) {
+      if (node == &sidebar_ || node == &search_ || node == &side_scroll_) {
+        in_sidebar = true;
+        break;
+      }
+    }
+    if (focus == nullptr || in_sidebar) {
+      adopt_nav_focus(row, true);
+      Glib::signal_idle().connect([this, row]() {
+        if (sidebar_.get_selected_row() == row && get_focus() != row) {
+          adopt_nav_focus(row, true);
+        }
+        return false;
+      });
     }
   });
   ok_.signal_clicked().connect(sigc::mem_fun(*this, &MainWindow::close_keep));
@@ -536,7 +569,32 @@ bool MainWindow::focus_next_stop(bool backward) {
       stops.push_back(&widget);
     }
     if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
-      container->foreach ([&](Gtk::Widget& child) { walk(child); });
+      std::vector<Gtk::Widget*> kids;
+      container->foreach ([&](Gtk::Widget& child) { kids.push_back(&child); });
+      // A grid's child list is the reverse of the order rows were added, so
+      // Tab walked Panel from the bottom. Visit rows from top to bottom.
+      if (GTK_IS_GRID(widget.gobj())) {
+        auto attach = [](Gtk::Widget* child, const char* property) {
+          GValue value = G_VALUE_INIT;
+          g_value_init(&value, G_TYPE_INT);
+          gtk_container_child_get_property(GTK_CONTAINER(child->get_parent()->gobj()), child->gobj(),
+                                           property, &value);
+          const int number = g_value_get_int(&value);
+          g_value_unset(&value);
+          return number;
+        };
+        std::sort(kids.begin(), kids.end(), [&](Gtk::Widget* a, Gtk::Widget* b) {
+          const int a_top = attach(a, "top-attach");
+          const int b_top = attach(b, "top-attach");
+          if (a_top != b_top) {
+            return a_top < b_top;
+          }
+          return attach(a, "left-attach") < attach(b, "left-attach");
+        });
+      }
+      for (auto* kid : kids) {
+        walk(*kid);
+      }
     }
   };
   walk(*this);

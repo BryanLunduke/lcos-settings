@@ -203,35 +203,27 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   thumbs_->page = this;
   thumbs_->thread = std::thread(&DesktopPage::thumb_loop, thumbs_);
 
-  // The background page does not scroll as a whole. The left column scrolls
-  // only when the window is short. The gallery scrolls on its own.
-  auto* split = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
-  split->set_vexpand(true);
-  split->set_hexpand(true);
-  auto* left_scroll = Gtk::manage(new Gtk::ScrolledWindow());
-  prepare_page_scroll(*left_scroll);
-  left_scroll->set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
-  // Wide enough for a 24-character combo beside the narrow captions, and
-  // still leaves the gallery inside an 1100 px window (and a scale-2
-  // 1920×1200 window, whose content column is about 650 px).
-  left_scroll->set_size_request(320, -1);
-  left_scroll->set_propagate_natural_width(false);
-  left_scroll->set_hexpand(false);
-  left_scroll->set_vexpand(true);
-  left_scroll->set_propagate_natural_height(false);
-  auto* left = make_vbox(8);
-  left->set_margin_end(2);
-  left_scroll->add(*left);
+  // One vertical page, no horizontal scroller. The preview, the settings,
+  // and the gallery stack, so a 1100 px window and a scale-2 window both
+  // show every control.
+  auto* page_box = make_vbox(12);
+  page_box->set_hexpand(true);
+  auto* top = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 12));
+  top->set_hexpand(true);
+  auto* preview_col = make_vbox(6);
+  preview_col->set_hexpand(false);
+  auto* settings = make_vbox(8);
+  settings->set_hexpand(true);
 
   // The drawing area is the column. The monitor itself is centered in paint.
   preview_.set_hexpand(true);
   preview_.set_halign(Gtk::ALIGN_FILL);
-  preview_.set_size_request(276, 186);
+  preview_.set_size_request(200, 140);
   preview_.signal_draw().connect([this](const Cairo::RefPtr<Cairo::Context>& context) {
     paint_preview(context);
     return true;
   });
-  left->pack_start(preview_, Gtk::PACK_SHRINK);
+  preview_col->pack_start(preview_, Gtk::PACK_SHRINK);
   image_caption_ = make_label("No image selected.");
   image_caption_->set_line_wrap(false);
   image_caption_->set_ellipsize(Pango::ELLIPSIZE_END);
@@ -240,7 +232,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   image_caption_->set_halign(Gtk::ALIGN_CENTER);
   image_caption_->set_xalign(0.5);
   image_caption_->get_style_context()->add_class("lcos-dim");
-  left->pack_start(*image_caption_, Gtk::PACK_SHRINK);
+  preview_col->pack_start(*image_caption_, Gtk::PACK_SHRINK);
 
   workspace_.set_range(1, 1);
   workspace_.set_increments(1, 1);
@@ -283,7 +275,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   narrow(look.add("Background", *swatches));
   monitor_caption_ = look.add("Monitor", monitor_);
   narrow(monitor_caption_);
-  left->pack_start(look.grid(), Gtk::PACK_SHRINK);
+  settings->pack_start(look.grid(), Gtk::PACK_SHRINK);
 
   cycle_.set_label("Change the background on a timer");
   cycle_random_.set_label("Random order");
@@ -303,7 +295,10 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   narrow(cycle_form.add("Every", cycle_period_));
   narrow(cycle_form.add("Amount", cycle_timer_));
   cycle_form.add_control(cycle_random_);
-  left->pack_start(*make_frame("Slideshow", cycle_form.grid()), Gtk::PACK_SHRINK);
+  settings->pack_start(*make_frame("Slideshow", cycle_form.grid()), Gtk::PACK_SHRINK);
+  top->pack_start(*preview_col, Gtk::PACK_SHRINK);
+  top->pack_start(*settings, Gtk::PACK_SHRINK);
+  page_box->pack_start(*top, Gtk::PACK_SHRINK);
   // The shared 24-character cap is the maximum. These sit in the narrow
   // wallpaper column, so the requested width is a little under that cap.
   auto tighten = [](Gtk::ComboBox& combo) {
@@ -318,7 +313,6 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   tighten(color_style_);
   tighten(cycle_period_);
   tighten(monitor_);
-  split->pack_start(*left_scroll, Gtk::PACK_SHRINK);
 
   auto* right = make_vbox(6);
   right->set_vexpand(true);
@@ -332,20 +326,21 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   images_.set_homogeneous(true);
   images_.set_row_spacing(8);
   images_.set_column_spacing(8);
-  images_.set_min_children_per_line(2);
+  images_.set_min_children_per_line(1);
   images_.set_max_children_per_line(3);
+  set_accessible_name(images_, "Wallpaper images");
   images_.set_vexpand(true);
   images_.get_style_context()->add_class("lcos-gallery");
   auto* image_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*image_scroll);
-  image_scroll->set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
+  image_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   image_scroll->set_shadow_type(Gtk::SHADOW_IN);
   image_scroll->set_vexpand(true);
   image_scroll->set_propagate_natural_height(false);
   image_scroll->set_min_content_height(0);
   image_scroll->add(images_);
   right->pack_start(*image_scroll, Gtk::PACK_EXPAND_WIDGET);
-  split->pack_start(*right, Gtk::PACK_EXPAND_WIDGET);
+  page_box->pack_start(*right, Gtk::PACK_EXPAND_WIDGET);
   images_.signal_size_allocate().connect([this](Gtk::Allocation& allocation) {
     if (allocation.get_width() < 80) {
       return;
@@ -495,7 +490,9 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
 
   add_picture_.signal_clicked().connect(sigc::mem_fun(*this, &DesktopPage::add_picture));
   images_.signal_selected_children_changed().connect([this] { mark_selection(); });
-  notebook_.append_page(*split, "Background");
+  auto* background_scroll = make_page_scroll(*page_box);
+  background_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  notebook_.append_page(*background_scroll, "Background");
   build_icons();
   build_menus();
 

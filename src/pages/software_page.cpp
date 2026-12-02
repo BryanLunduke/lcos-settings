@@ -230,6 +230,7 @@ SoftwarePage::SoftwarePage() {
   static Columns columns;
   mime_store_ = Gtk::ListStore::create(columns);
   mime_view_.set_model(mime_store_);
+  set_accessible_name(mime_view_, "File types");
   auto* icon_column = Gtk::manage(new Gtk::TreeViewColumn());
   auto* icon_cell = Gtk::manage(new Gtk::CellRendererPixbuf());
   icon_column->pack_start(*icon_cell, false);

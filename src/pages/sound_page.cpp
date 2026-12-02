@@ -24,6 +24,7 @@ constexpr const char* kPulseOutput =
     "Sound needs PulseAudio, and it is not running. Output controls are turned off.";
 constexpr const char* kPulseInput = "Input controls need PulseAudio, and it is not running.";
 constexpr const char* kPulseRecording = "Recording controls need PulseAudio, and it is not running.";
+constexpr const char* kPulsePlayback = "Playback controls need PulseAudio, and it is not running.";
 
 // Name in the shared caption column, slider the same width as Output and
 // Input volume, value on the right. The device combo and Mute share one
@@ -1207,9 +1208,14 @@ void SoundPage::update_apps() {
     app_rows_.erase(found);
   }
   if (inputs.empty() && app_rows_.empty()) {
+    const char* text = pulse_.state().ready ? "No applications are playing audio." : kPulsePlayback;
     if (apps_->get_children().empty()) {
-      apps_->pack_start(*make_label("No applications are playing audio."), Gtk::PACK_SHRINK);
+      apps_->pack_start(*make_label(text), Gtk::PACK_SHRINK);
       apps_->show_all();
+    } else if (apps_->get_children().size() == 1) {
+      if (auto* label = dynamic_cast<Gtk::Label*>(apps_->get_children().front())) {
+        label->set_text(text);
+      }
     }
     return;
   }

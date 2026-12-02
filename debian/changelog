@@ -22,6 +22,12 @@ lcos-settings (1.1.0-3) unstable; urgency=medium
     Input and recording say so when PulseAudio is missing, instead of the
     output message. Overview headlines wrap and keep a tooltip. Icon colour
     chips keep their colour when the control is off.
+  * Desktop Background fits the window with no horizontal scrolling, at
+    1100 px and at scale 2. Overview moves Quick settings below the system
+    card when the page is narrow. Clicking a sidebar row focuses that row.
+    The sidebar scroller is not a second Tab stop. Panel fields tab from
+    top to bottom. List and table containers have names. Playback says
+    PulseAudio is missing instead of claiming nothing is playing.
 
  -- LCOS <lcos@lunduke.com>  Tue, 01 Dec 2026 17:00:00 -0600
 
