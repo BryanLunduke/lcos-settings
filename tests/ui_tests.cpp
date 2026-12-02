@@ -9,6 +9,7 @@
 #include <gdk/gdkkeysyms.h>
 #include <gtk/gtk.h>
 #include <gtkmm/application.h>
+#include <gtkmm/label.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -529,6 +530,75 @@ Edge visible_edge(Gtk::Widget& widget, Gtk::Window& window) {
   return edge;
 }
 
+void check_card_labels(Gtk::Widget& page, Gtk::Window& window, int window_w) {
+  std::vector<Gtk::Label*> titles;
+  walk(page, [&](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    if (label == nullptr || !label->get_visible() || !label->get_line_wrap()) {
+      return;
+    }
+    for (auto* node = label->get_parent(); node != nullptr; node = node->get_parent()) {
+      if (node->get_style_context()->has_class("lcos-tcard")) {
+        titles.push_back(label);
+        break;
+      }
+    }
+  });
+  expect(!titles.empty(), "Appearance has no theme card labels");
+  auto fits = [&](Gtk::Label& label, const std::string& note) {
+    auto layout = label.create_pango_layout(label.get_text());
+    const int width = std::max(1, label.get_allocated_width());
+    layout->set_width(width * PANGO_SCALE);
+    layout->set_wrap(Pango::WRAP_WORD_CHAR);
+    int text_w = 0;
+    int text_h = 0;
+    layout->get_pixel_size(text_w, text_h);
+    expect(!layout->is_ellipsized(), note + " ellipsizes \"" + label.get_text() + "\"");
+    expect(text_h <= label.get_allocated_height() + 1,
+           note + " clips \"" + label.get_text() + "\" (" + std::to_string(text_h) + " px in " +
+               std::to_string(label.get_allocated_height()) + ")");
+    Gtk::Widget* card = &label;
+    while (card->get_parent() != nullptr && !card->get_style_context()->has_class("lcos-tcard")) {
+      card = card->get_parent();
+    }
+    int x = 0;
+    int y = 0;
+    if (label.translate_coordinates(*card, 0, 0, x, y)) {
+      expect(y + label.get_allocated_height() <= card->get_allocated_height() + 1,
+             note + " label hangs out of the card \"" + label.get_text() + "\"");
+    }
+    int wx = 0;
+    int wy = 0;
+    if (card->translate_coordinates(window, 0, 0, wx, wy)) {
+      expect(wx + card->get_allocated_width() <= window_w + 2,
+             note + " card overflows the window");
+    }
+  };
+  for (auto* label : titles) {
+    fits(*label, "card");
+  }
+  std::vector<Glib::ustring> saved;
+  saved.reserve(titles.size());
+  for (auto* label : titles) {
+    saved.push_back(label->get_text());
+  }
+  const char* samples[] = {"elementary Xfce (HiDPI)",
+                           "elementary Xfce dark variant (HiDPI)"};
+  for (const char* sample : samples) {
+    for (auto* label : titles) {
+      label->set_text(sample);
+    }
+    flush_ui();
+    for (auto* label : titles) {
+      fits(*label, sample);
+    }
+  }
+  for (std::size_t i = 0; i < titles.size(); ++i) {
+    titles[i]->set_text(saved[i]);
+  }
+  flush_ui();
+}
+
 void test_page_fit(lcos::MainWindow& window, int scale) {
   flush_ui();
   const int window_w = window.get_allocated_width();
@@ -620,6 +690,9 @@ void test_page_fit(lcos::MainWindow& window, int scale) {
       continue;
     }
     check_view(id, *page);
+    if (std::string(id) == "appearance") {
+      check_card_labels(*page, window, window_w);
+    }
     ++views;
     std::vector<lcos::SectionNotebook*> books;
     walk(*page, [&](Gtk::Widget& widget) {

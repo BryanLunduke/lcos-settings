@@ -32,6 +32,8 @@ lcos-settings (1.1.0-3) unstable; urgency=medium
     keep their right border at scale 2. A sidebar click keeps focus on the
     row after the page switch. Gallery thumbnails are centred, and the
     sidebar opens scrolled to the top.
+  * Appearance theme and icon cards grow to fit a wrapped title, including
+    two or more lines, at 1100 px and at scale 2.
 
  -- LCOS <lcos@lunduke.com>  Tue, 01 Dec 2026 17:00:00 -0600
 

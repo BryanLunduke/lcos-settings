@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <memory>
 
 namespace lcos {
 namespace {
@@ -100,13 +101,64 @@ Gtk::Button* make_card(Gtk::Widget& body, const Glib::ustring& title, const Glib
   cap->set_margin_top(6);
   auto* name = Gtk::manage(new Gtk::Label(title));
   name->set_halign(Gtk::ALIGN_START);
+  name->set_valign(Gtk::ALIGN_START);
+  name->set_xalign(0);
   name->set_line_wrap(true);
   name->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
   name->set_width_chars(12);
   name->set_max_width_chars(18);
   name->set_ellipsize(Pango::ELLIPSIZE_NONE);
+  // A wrapped caption has no natural height until this is set. Two lines
+  // cover the narrow scale-2 cards; a longer name grows past that below.
+  name->set_lines(2);
   name->set_hexpand(true);
+  auto pending = std::make_shared<bool>(false);
+  name->signal_size_allocate().connect([name, pending](Gtk::Allocation&) {
+    if (*pending || name->get_allocated_width() < 8) {
+      return;
+    }
+    *pending = true;
+    Glib::signal_idle().connect(sigc::track_object([name, pending]() {
+      *pending = false;
+      if (name->get_allocated_width() < 8) {
+        return false;
+      }
+      // Measure a fresh layout. The label's own layout is capped at the
+      // line count already set, so it cannot tell us that another line is needed.
+      auto layout = name->create_pango_layout(name->get_text());
+      layout->set_width(name->get_allocated_width() * PANGO_SCALE);
+      layout->set_wrap(Pango::WRAP_WORD_CHAR);
+      const int counted = std::max(1, layout->get_line_count());
+      const int lines = std::max(2, counted);
+      int text_w = 0;
+      int text_h = 0;
+      layout->get_pixel_size(text_w, text_h);
+      int line_h = text_h;
+      if (counted > 0) {
+        if (auto line = layout->get_line(0)) {
+          Pango::Rectangle ink;
+          Pango::Rectangle logical;
+          line->get_pixel_extents(ink, logical);
+          if (logical.get_height() > 0) {
+            line_h = logical.get_height();
+          }
+        }
+      }
+      const int need = std::max(text_h, line_h * lines);
+      if (name->get_lines() != lines) {
+        name->set_lines(lines);
+      }
+      int req_w = 0;
+      int req_h = 0;
+      name->get_size_request(req_w, req_h);
+      if (need > 0 && req_h < need) {
+        name->set_size_request(-1, need);
+      }
+      return false;
+    }, *name));
+  });
   cap->pack_start(*name, Gtk::PACK_EXPAND_WIDGET);
+  cap->set_margin_bottom(2);
   if (!meta.empty()) {
     auto* note = Gtk::manage(new Gtk::Label(meta));
     note->get_style_context()->add_class("lcos-faint");
