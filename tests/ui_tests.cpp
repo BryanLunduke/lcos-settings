@@ -128,6 +128,25 @@ const char* kPages[] = {
     "default-software", "accessibility"};
 
 void test_focus(lcos::MainWindow& window) {
+  Gtk::ScrolledWindow* launch_scroll = nullptr;
+  // The list must open at the top, with Overview clear of the Search box.
+  walk(window, [&](Gtk::Widget& widget) {
+    if (launch_scroll == nullptr && dynamic_cast<Gtk::ListBox*>(&widget) != nullptr &&
+        accessible_name(widget) == "Settings") {
+      for (auto* parent = widget.get_parent(); parent != nullptr; parent = parent->get_parent()) {
+        if (auto* scroll = dynamic_cast<Gtk::ScrolledWindow*>(parent)) {
+          launch_scroll = scroll;
+          break;
+        }
+      }
+    }
+  });
+  if (launch_scroll != nullptr && launch_scroll->get_vadjustment()) {
+    expect(launch_scroll->get_vadjustment()->get_value() <= 1.0,
+           "sidebar opened scrolled to " +
+               std::to_string(launch_scroll->get_vadjustment()->get_value()));
+  }
+
   auto* search = dynamic_cast<Gtk::SearchEntry*>(
       find_if(window, [](Gtk::Widget& widget) { return dynamic_cast<Gtk::SearchEntry*>(&widget) != nullptr; }));
   auto* sidebar = dynamic_cast<Gtk::ListBox*>(find_if(window, [](Gtk::Widget& widget) {
@@ -212,6 +231,43 @@ void test_focus(lcos::MainWindow& window) {
         side_scroll = dynamic_cast<Gtk::ScrolledWindow*>(&widget);
       }
     });
+  }
+  const char* from_pages[] = {"sound", "keyboard", "date-time"};
+  const char* to_titles[] = {"Keyboard", "Date and Time", "Sound"};
+  for (int sample = 0; sample < 3; ++sample) {
+    window.show_page(from_pages[sample]);
+    flush_ui();
+    auto* shown = page_stack(window) != nullptr ? page_stack(window)->get_visible_child() : nullptr;
+    Gtk::Widget* field = nullptr;
+    if (shown != nullptr) {
+      walk(*shown, [&](Gtk::Widget& widget) {
+        if (field == nullptr && widget.get_can_focus() && widget.get_visible() && widget.get_sensitive() &&
+            widget.get_realized() && !GTK_IS_LABEL(widget.gobj())) {
+          field = &widget;
+        }
+      });
+    }
+    expect(field != nullptr, std::string(from_pages[sample]) + " has no control to focus");
+    if (field != nullptr) {
+      field->grab_focus();
+      flush_ui();
+    }
+    Gtk::ListBoxRow* target = nullptr;
+    walk(*sidebar, [&](Gtk::Widget& widget) {
+      auto* row = dynamic_cast<Gtk::ListBoxRow*>(&widget);
+      if (target == nullptr && row != nullptr && accessible_name(*row) == to_titles[sample]) {
+        target = row;
+      }
+    });
+    expect(target != nullptr, std::string("sidebar row ") + to_titles[sample] + " was not found");
+    if (target != nullptr) {
+      sidebar->select_row(*target);
+      flush_ui();
+      expect(window.get_focus() == target,
+             std::string("clicking ") + to_titles[sample] + " from " + from_pages[sample] +
+                 " left focus on " +
+                 (window.get_focus() != nullptr ? G_OBJECT_TYPE_NAME(window.get_focus()->gobj()) : "nothing"));
+    }
   }
   expect(side_scroll != nullptr && !side_scroll->get_can_focus(), "sidebar scroller is a Tab stop");
   if (side_scroll != nullptr && side_scroll->get_child() != nullptr) {
@@ -525,27 +581,20 @@ void test_page_fit(lcos::MainWindow& window, int scale) {
   if (pages == nullptr) {
     return;
   }
-  for (const char* id : kPages) {
-    window.show_page(id);
-    flush_ui();
-    auto* page = pages->get_visible_child();
-    if (page == nullptr) {
-      expect(false, std::string(id) + " did not show");
-      continue;
-    }
+  auto check_view = [&](const std::string& id, Gtk::Widget& page) {
     int minimum = 0;
     int natural = 0;
-    page->get_preferred_width(minimum, natural);
-    const int room = page->get_allocated_width();
+    page.get_preferred_width(minimum, natural);
+    const int room = page.get_allocated_width();
     if (natural > room + 2) {
-      expect(false, std::string(id) + " natural width " + std::to_string(natural) + " exceeds the " +
+      expect(false, id + " natural width " + std::to_string(natural) + " exceeds the " +
                         std::to_string(room) + " px page");
     }
-    walk(*page, [&](Gtk::Widget& widget) {
+    walk(page, [&](Gtk::Widget& widget) {
       if (auto* scroll = dynamic_cast<Gtk::ScrolledWindow*>(&widget)) {
         if (scroll->get_child() != nullptr && scroll->get_allocated_width() > 20 &&
             scroll->get_child()->get_allocated_width() > scroll->get_allocated_width() + 2) {
-          expect(false, std::string(id) + " scrolls horizontally by " +
+          expect(false, id + " scrolls horizontally by " +
                             std::to_string(scroll->get_child()->get_allocated_width() - scroll->get_allocated_width()) +
                             " px");
         }
@@ -554,15 +603,41 @@ void test_page_fit(lcos::MainWindow& window, int scale) {
         return;
       }
       const Edge edge = visible_edge(widget, window);
-      // A few pixels of border can sit on the window edge. Real clipping, such
-      // as Quick settings hanging past the frame, is much larger.
-      if (edge.right > window_w + 24 || edge.bottom > window_h + 1) {
-        expect(false, std::string(id) + " clips a " + G_OBJECT_TYPE_NAME(widget.gobj()) + " at " +
+      if (edge.right > window_w + 2 || edge.bottom > window_h + 1) {
+        expect(false, id + " clips a " + G_OBJECT_TYPE_NAME(widget.gobj()) + " at " +
                           std::to_string(edge.right) + "," + std::to_string(edge.bottom) + " past " +
                           std::to_string(window_w) + "x" + std::to_string(window_h));
       }
     });
+  };
+  int views = 0;
+  for (const char* id : kPages) {
+    window.show_page(id);
+    flush_ui();
+    auto* page = pages->get_visible_child();
+    if (page == nullptr) {
+      expect(false, std::string(id) + " did not show");
+      continue;
+    }
+    check_view(id, *page);
+    ++views;
+    std::vector<lcos::SectionNotebook*> books;
+    walk(*page, [&](Gtk::Widget& widget) {
+      if (auto* book = dynamic_cast<lcos::SectionNotebook*>(&widget)) {
+        books.push_back(book);
+      }
+    });
+    for (auto* book : books) {
+      const int count = book->get_n_pages();
+      for (int index = 0; index < count; ++index) {
+        book->set_current_page(index);
+        flush_ui();
+        check_view(std::string(id) + " / " + book->page_title(index), *page);
+        ++views;
+      }
+    }
   }
+  expect(views == 53, "overflow check covered " + std::to_string(views) + " views, expected 53");
 }
 
 void test_named_lists(lcos::MainWindow& window) {

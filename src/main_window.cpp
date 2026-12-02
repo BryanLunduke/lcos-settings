@@ -444,26 +444,16 @@ MainWindow::MainWindow(XfconfStore& store)
         break;
       }
     }
-    // A click selects the row through the list's gesture, which does not
-    // move focus when the row was not yet a tab stop. If focus is still in
-    // Search or on another sidebar row, put it on the row that was clicked.
-    Gtk::Widget* focus = get_focus();
-    bool in_sidebar = false;
-    for (auto* node = focus; node != nullptr; node = node->get_parent()) {
-      if (node == &sidebar_ || node == &search_ || node == &side_scroll_) {
-        in_sidebar = true;
-        break;
+    // Showing the new page hides whatever was focused, and GTK then moves
+    // focus onto the first control of that page. Put it back on the row,
+    // including after a page that focuses itself from an idle.
+    adopt_nav_focus(row, true);
+    Glib::signal_idle().connect([this, row]() {
+      if (sidebar_.get_selected_row() == row) {
+        adopt_nav_focus(row, true);
       }
-    }
-    if (focus == nullptr || in_sidebar) {
-      adopt_nav_focus(row, true);
-      Glib::signal_idle().connect([this, row]() {
-        if (sidebar_.get_selected_row() == row && get_focus() != row) {
-          adopt_nav_focus(row, true);
-        }
-        return false;
-      });
-    }
+      return false;
+    });
   });
   ok_.signal_clicked().connect(sigc::mem_fun(*this, &MainWindow::close_keep));
   apply_.signal_clicked().connect([this] { keep_changes(false); });
@@ -514,6 +504,14 @@ MainWindow::MainWindow(XfconfStore& store)
     // Scale is reliable after realize. Refit so a 1920×1200 screen at
     // scale 2 does not keep the 1100 px hints from the first call.
     fit_to_screen();
+    // The first allocation can leave the list a row below Search, with
+    // Overview half hidden. Start at the top, then keep the selection shown.
+    if (auto adjustment = side_scroll_.get_vadjustment()) {
+      adjustment->set_value(adjustment->get_lower());
+    }
+    if (auto* row = sidebar_.get_selected_row()) {
+      reveal_scrolled_row(side_scroll_, *row);
+    }
     return false;
   });
   // GTK 3 delivers Tab to whichever widget is focused, and that widget's

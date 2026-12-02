@@ -5,6 +5,7 @@
 #include <gtkmm/cellrenderertext.h>
 #include <gtkmm/box.h>
 #include <gtkmm/button.h>
+#include <gtkmm/checkbutton.h>
 #include <gtkmm/colorbutton.h>
 #include <gtkmm/combobox.h>
 #include <gtkmm/comboboxtext.h>
@@ -532,6 +533,13 @@ class SectionNotebook : public Gtk::Box {
 
   int get_n_pages() const { return static_cast<int>(pages_.size()); }
 
+  Glib::ustring page_title(int index) const {
+    if (index < 0 || index >= get_n_pages()) {
+      return {};
+    }
+    return buttons_[static_cast<std::size_t>(index)]->get_label();
+  }
+
   int get_current_page() const { return current_; }
 
   void set_current_page(int index) {
@@ -780,6 +788,18 @@ class FormGrid {
     grid_->attach(*spacer, 0, row_, 1, 1);
     widget.set_hexpand(true);
     widget.set_halign(Gtk::ALIGN_START);
+    if (auto* check = dynamic_cast<Gtk::CheckButton*>(&widget)) {
+      // A long sentence must wrap inside the card. The natural width of an
+      // unwrapped checkbox is what cuts the right border off a narrow page.
+      if (auto* label = dynamic_cast<Gtk::Label*>(check->get_child())) {
+        label->set_line_wrap(true);
+        label->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+        label->set_width_chars(20);
+        label->set_max_width_chars(40);
+        label->set_xalign(0);
+        label->set_halign(Gtk::ALIGN_START);
+      }
+    }
     if (auto* button = dynamic_cast<Gtk::Button*>(&widget)) {
       name_control(widget, button->get_label());
     } else {

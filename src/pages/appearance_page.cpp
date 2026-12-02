@@ -100,7 +100,11 @@ Gtk::Button* make_card(Gtk::Widget& body, const Glib::ustring& title, const Glib
   cap->set_margin_top(6);
   auto* name = Gtk::manage(new Gtk::Label(title));
   name->set_halign(Gtk::ALIGN_START);
-  name->set_ellipsize(Pango::ELLIPSIZE_END);
+  name->set_line_wrap(true);
+  name->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+  name->set_width_chars(12);
+  name->set_max_width_chars(18);
+  name->set_ellipsize(Pango::ELLIPSIZE_NONE);
   name->set_hexpand(true);
   cap->pack_start(*name, Gtk::PACK_EXPAND_WIDGET);
   if (!meta.empty()) {
@@ -142,6 +146,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
   begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
+  scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   auto* page = make_vbox(4);
   page->set_border_width(0);
   scroll->add(*page);

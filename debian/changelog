@@ -28,6 +28,10 @@ lcos-settings (1.1.0-3) unstable; urgency=medium
     The sidebar scroller is not a second Tab stop. Panel fields tab from
     top to bottom. List and table containers have names. Playback says
     PulseAudio is missing instead of claiming nothing is playing.
+  * Appearance labels and removable-media checkboxes wrap, so those cards
+    keep their right border at scale 2. A sidebar click keeps focus on the
+    row after the page switch. Gallery thumbnails are centred, and the
+    sidebar opens scrolled to the top.
 
  -- LCOS <lcos@lunduke.com>  Tue, 01 Dec 2026 17:00:00 -0600
 

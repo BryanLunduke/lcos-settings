@@ -329,7 +329,9 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   images_.set_min_children_per_line(1);
   images_.set_max_children_per_line(3);
   set_accessible_name(images_, "Wallpaper images");
-  images_.set_vexpand(true);
+  images_.set_vexpand(false);
+  images_.set_halign(Gtk::ALIGN_CENTER);
+  images_.set_hexpand(true);
   images_.get_style_context()->add_class("lcos-gallery");
   auto* image_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*image_scroll);
@@ -796,6 +798,8 @@ void DesktopPage::scan_folder() {
   int queued = 0;
   for (const auto& path : image_paths_) {
     auto* tile = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4));
+    tile->set_halign(Gtk::ALIGN_CENTER);
+    tile->set_valign(Gtk::ALIGN_CENTER);
     tile->set_margin_top(4);
     tile->set_margin_bottom(4);
     tile->set_margin_start(4);
@@ -810,8 +814,8 @@ void DesktopPage::scan_folder() {
     auto* name = make_label(filename);
     name->set_ellipsize(Pango::ELLIPSIZE_END);
     name->set_justify(Gtk::JUSTIFY_CENTER);
-    name->set_hexpand(true);
-    name->set_halign(Gtk::ALIGN_FILL);
+    name->set_hexpand(false);
+    name->set_halign(Gtk::ALIGN_CENTER);
     name->set_max_width_chars(14);
     name->set_tooltip_text(filename);
     name->get_style_context()->add_class("lcos-thumb-name");

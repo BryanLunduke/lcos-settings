@@ -211,7 +211,9 @@ MediaPage::MediaPage(XfconfStore& store) : store_(store) {
               "/autotablet/command");
   tablets->pack_start(tablet_form.grid(), Gtk::PACK_SHRINK);
   input->pack_start(*make_frame("Tablets", *tablets), Gtk::PACK_SHRINK);
-  notebook_.append_page(*make_page_scroll(*input), "Input Devices");
+  auto* input_scroll = make_page_scroll(*input);
+  input_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  notebook_.append_page(*input_scroll, "Input Devices");
 }
 
 void MediaPage::reload_from_store() {
