@@ -28,6 +28,7 @@ namespace lcos {
 class MainWindow : public Gtk::ApplicationWindow {
  public:
   explicit MainWindow(XfconfStore& store);
+  ~MainWindow() override;
   void dump_pages(const std::string& directory);
   void show_page(const std::string& id);
   void mark_page(const std::string& id);
@@ -70,6 +71,12 @@ class MainWindow : public Gtk::ApplicationWindow {
   CloseChoice confirm_close();
   bool on_key_press_event(GdkEventKey* event) override;
   bool on_nav_key(GdkEventKey* event);
+  // Tab order is the visible, sensitive, focusable widgets in tree order:
+  // Search, the selected sidebar row, the page, then the footer.
+  bool focus_next_stop(bool backward);
+  guint tab_snooper_ = 0;
+  // One sidebar Tab stop: only the selected row can take focus.
+  void adopt_nav_focus(Gtk::ListBoxRow* row, bool grab);
   bool page_marked(const NavItem& item) const;
   bool page_privileged(const NavItem& item) const;
   int nav_index(const std::string& id) const;

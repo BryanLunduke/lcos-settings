@@ -247,6 +247,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
       open_page_(open_page),
       mark_page_(mark_page),
       volume_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   auto* page = make_vbox(0);
   page->set_border_width(0);
 
@@ -258,7 +259,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
         return false;
       },
       false);
-  auto* hero_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 18));
+  auto* hero_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 12));
   hero_row->set_hexpand(true);
   hero_row->set_halign(Gtk::ALIGN_FILL);
 
@@ -276,15 +277,23 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   kicker_ = Gtk::manage(new Gtk::Label());
   kicker_->set_halign(Gtk::ALIGN_FILL);
   kicker_->set_hexpand(true);
-  kicker_->set_line_wrap(false);
-  kicker_->set_ellipsize(Pango::ELLIPSIZE_END);
+  kicker_->set_line_wrap(true);
+  kicker_->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+  kicker_->set_ellipsize(Pango::ELLIPSIZE_NONE);
+  kicker_->set_width_chars(12);
+  kicker_->set_max_width_chars(28);
+  tip_when_ellipsized(*kicker_);
   kicker_->set_xalign(0);
   kicker_->get_style_context()->add_class("lcos-kicker");
   version_ = Gtk::manage(new Gtk::Label());
   version_->set_halign(Gtk::ALIGN_FILL);
   version_->set_hexpand(true);
-  version_->set_line_wrap(false);
-  version_->set_ellipsize(Pango::ELLIPSIZE_END);
+  version_->set_line_wrap(true);
+  version_->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+  version_->set_ellipsize(Pango::ELLIPSIZE_NONE);
+  version_->set_width_chars(12);
+  version_->set_max_width_chars(28);
+  tip_when_ellipsized(*version_);
   version_->set_xalign(0);
   version_->get_style_context()->add_class("lcos-version");
   auto* host_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
@@ -324,8 +333,12 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     *values[i] = Gtk::manage(new Gtk::Label());
     (*values[i])->set_halign(Gtk::ALIGN_FILL);
     (*values[i])->set_hexpand(true);
-    (*values[i])->set_line_wrap(false);
-    (*values[i])->set_ellipsize(Pango::ELLIPSIZE_END);
+    (*values[i])->set_line_wrap(true);
+    (*values[i])->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+    (*values[i])->set_ellipsize(Pango::ELLIPSIZE_NONE);
+    (*values[i])->set_width_chars(10);
+    (*values[i])->set_max_width_chars(28);
+    tip_when_ellipsized(**values[i]);
     (*values[i])->set_xalign(0);
     (*values[i])->get_style_context()->add_class("lcos-fact");
     facts->attach(*cap, 0, i, 1, 1);
@@ -345,9 +358,10 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   auto* quick = Gtk::manage(new Gtk::Grid());
   quick->set_column_spacing(10);
   quick->set_row_spacing(8);
-  quick->set_valign(Gtk::ALIGN_CENTER);
-  quick->set_halign(Gtk::ALIGN_END);
-  quick->set_hexpand(false);
+  quick->set_valign(Gtk::ALIGN_START);
+  quick->set_halign(Gtk::ALIGN_FILL);
+  quick->set_hexpand(true);
+  quick->get_style_context()->add_class("lcos-quick-below");
   quick->set_size_request(180, -1);
   quick->get_style_context()->add_class("lcos-quick");
   auto* qh = Gtk::manage(new Gtk::Label());
@@ -359,6 +373,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   auto* dark_label = make_label("Dark style");
   dark_label->set_halign(Gtk::ALIGN_START);
   dark_label->set_hexpand(true);
+  dark_label->set_ellipsize(Pango::ELLIPSIZE_END);
   dark_.set_halign(Gtk::ALIGN_END);
   dark_.set_valign(Gtk::ALIGN_CENTER);
   quick->attach(*dark_label, 0, 1, 1, 1);
@@ -372,6 +387,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   auto* login_label = make_label("Automatic login");
   login_label->set_halign(Gtk::ALIGN_START);
   login_label->set_hexpand(true);
+  login_label->set_ellipsize(Pango::ELLIPSIZE_END);
+  login_label->set_max_width_chars(16);
   autologin_.set_halign(Gtk::ALIGN_END);
   autologin_.set_valign(Gtk::ALIGN_CENTER);
   quick->attach(*login_label, 0, 2, 1, 1);
@@ -384,20 +401,44 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   volume_mute_->set_relief(Gtk::RELIEF_NONE);
   volume_mute_->set_tooltip_text("Mute");
   volume_mute_->set_valign(Gtk::ALIGN_CENTER);
+  set_accessible_name(*volume_mute_, "Mute");
   vol->pack_start(*volume_mute_, Gtk::PACK_SHRINK);
   volume_.set_range(0, 100);
   volume_.set_digits(0);
   volume_.set_draw_value(false);
   volume_.set_hexpand(true);
+  set_accessible_name(volume_, "Volume");
   volume_.set_valign(Gtk::ALIGN_CENTER);
   volume_value_ = Gtk::manage(new Gtk::Label("0%"));
-  volume_value_->set_width_chars(4);
+  volume_value_->set_width_chars(5);
+  volume_value_->set_margin_start(8);
   volume_value_->set_xalign(1);
   volume_value_->get_style_context()->add_class("lcos-fact");
   vol->pack_start(volume_, Gtk::PACK_EXPAND_WIDGET);
   vol->pack_start(*volume_value_, Gtk::PACK_SHRINK);
   quick->attach(*vol, 0, 3, 2, 1);
   hero_row->pack_start(*quick, Gtk::PACK_SHRINK);
+  // Side by side at the default width. Below the system card when the page
+  // is narrow, so the switches are not cut off at scale 2.
+  hero_row->signal_size_allocate().connect([hero_row, quick](Gtk::Allocation& allocation) {
+    // Side by side only when both columns fit. Below this, Quick settings
+    // moves under the system details so the card edge stays on screen.
+    const bool narrow = allocation.get_width() > 0 && allocation.get_width() < 760;
+    const auto want = narrow ? Gtk::ORIENTATION_VERTICAL : Gtk::ORIENTATION_HORIZONTAL;
+    if (hero_row->get_orientation() == want) {
+      return;
+    }
+    hero_row->set_orientation(want);
+    if (narrow) {
+      quick->set_halign(Gtk::ALIGN_FILL);
+      quick->set_hexpand(true);
+      quick->get_style_context()->add_class("lcos-quick-below");
+    } else {
+      quick->set_halign(Gtk::ALIGN_END);
+      quick->set_hexpand(false);
+      quick->get_style_context()->remove_class("lcos-quick-below");
+    }
+  });
   hero->pack_start(*hero_row, Gtk::PACK_SHRINK);
   page->pack_start(*hero, Gtk::PACK_SHRINK);
 
@@ -407,7 +448,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     tiles->set_hexpand(true);
     tiles->set_homogeneous(true);
     tiles->set_selection_mode(Gtk::SELECTION_NONE);
-    tiles->set_min_children_per_line(2);
+    tiles->set_min_children_per_line(1);
+    set_accessible_name(*tiles, section);
     tiles->set_max_children_per_line(6);
     tiles->set_column_spacing(8);
     tiles->set_row_spacing(4);
@@ -454,7 +496,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   tools->set_hexpand(true);
   tools->set_homogeneous(true);
   tools->set_selection_mode(Gtk::SELECTION_NONE);
-  tools->set_min_children_per_line(2);
+  tools->set_min_children_per_line(1);
+  set_accessible_name(*tools, "Other settings");
   tools->set_max_children_per_line(6);
   tools->set_column_spacing(6);
   tools->set_row_spacing(6);
@@ -496,7 +539,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   }
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
-  scroll->set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
+  scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   scroll->add(*page);
   pack_start(*scroll, Gtk::PACK_EXPAND_WIDGET);
 
@@ -705,9 +748,11 @@ void OverviewPage::refresh_host() {
   if (kicker_ != nullptr) {
     if (facts.lcos) {
       set_small_caps(*kicker_, "The Lunduke Computer Operating System");
+      kicker_->set_tooltip_text("The Lunduke Computer Operating System");
       kicker_->show();
     } else if (!facts.kicker.empty()) {
       set_small_caps(*kicker_, facts.kicker);
+      kicker_->set_tooltip_text(facts.kicker);
       kicker_->show();
     } else {
       kicker_->hide();
@@ -715,12 +760,14 @@ void OverviewPage::refresh_host() {
   }
   if (version_ != nullptr) {
     version_->set_text(facts.version_line);
+    version_->set_tooltip_text(facts.version_line);
   }
   if (hostname_ != nullptr) {
     hostname_->set_text(facts.hostname);
   }
   if (processor_ != nullptr) {
     processor_->set_text(facts.processor);
+    processor_->set_tooltip_text(facts.processor);
   }
   if (memory_ != nullptr) {
     memory_->set_text(facts.memory);
@@ -732,9 +779,12 @@ void OverviewPage::refresh_host() {
     storage_->set_text(facts.storage);
   }
   auto show_fact = [](Gtk::Label* label, const std::string& value) {
-    if (label != nullptr) {
-      label->set_text(value.empty() ? "Unavailable" : value);
+    if (label == nullptr) {
+      return;
     }
+    const std::string shown = value.empty() ? "Unavailable" : value;
+    label->set_text(shown);
+    label->set_tooltip_text(shown);
   };
   show_fact(kernel_, facts.kernel);
   show_fact(xserver_, facts.xserver);

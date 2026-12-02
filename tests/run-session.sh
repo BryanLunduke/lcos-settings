@@ -17,6 +17,7 @@ fi
 # Always use a private X server. The ambient DISPLAY may be a real session.
 if [ -z "${LCOS_SESSION_DISPLAY:-}" ]; then
   export LCOS_SESSION_DISPLAY=1
-  exec xvfb-run -a -s "-screen 0 1280x800x24" "$0" "$@"
+  screen="${LCOS_XVFB_SCREEN:-1280x800x24}"
+  exec xvfb-run -a -s "-screen 0 ${screen}" "$0" "$@"
 fi
 exec "$@"

@@ -76,6 +76,7 @@ Gtk::ScrolledWindow* list_scroll(Gtk::ListBox& list) {
 }  // namespace
 
 PrintersPage::PrintersPage() : pause_("_Pause", true), remove_("_Remove", true), cancel_job_("_Cancel job", true) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* page = make_vbox(8);
@@ -88,6 +89,8 @@ PrintersPage::PrintersPage() : pause_("_Pause", true), remove_("_Remove", true),
   body_ = make_vbox(8);
   printers_.set_selection_mode(Gtk::SELECTION_SINGLE);
   jobs_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  set_accessible_name(printers_, "Printers");
+  set_accessible_name(jobs_, "Print jobs");
   auto* queues = make_vbox(8);
   queues->pack_start(*list_scroll(printers_), Gtk::PACK_SHRINK);
   auto* actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));

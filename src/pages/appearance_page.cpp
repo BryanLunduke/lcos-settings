@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <memory>
 
 namespace lcos {
 namespace {
@@ -100,9 +101,64 @@ Gtk::Button* make_card(Gtk::Widget& body, const Glib::ustring& title, const Glib
   cap->set_margin_top(6);
   auto* name = Gtk::manage(new Gtk::Label(title));
   name->set_halign(Gtk::ALIGN_START);
-  name->set_ellipsize(Pango::ELLIPSIZE_END);
+  name->set_valign(Gtk::ALIGN_START);
+  name->set_xalign(0);
+  name->set_line_wrap(true);
+  name->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+  name->set_width_chars(12);
+  name->set_max_width_chars(18);
+  name->set_ellipsize(Pango::ELLIPSIZE_NONE);
+  // A wrapped caption has no natural height until this is set. Two lines
+  // cover the narrow scale-2 cards; a longer name grows past that below.
+  name->set_lines(2);
   name->set_hexpand(true);
+  auto pending = std::make_shared<bool>(false);
+  name->signal_size_allocate().connect([name, pending](Gtk::Allocation&) {
+    if (*pending || name->get_allocated_width() < 8) {
+      return;
+    }
+    *pending = true;
+    Glib::signal_idle().connect(sigc::track_object([name, pending]() {
+      *pending = false;
+      if (name->get_allocated_width() < 8) {
+        return false;
+      }
+      // Measure a fresh layout. The label's own layout is capped at the
+      // line count already set, so it cannot tell us that another line is needed.
+      auto layout = name->create_pango_layout(name->get_text());
+      layout->set_width(name->get_allocated_width() * PANGO_SCALE);
+      layout->set_wrap(Pango::WRAP_WORD_CHAR);
+      const int counted = std::max(1, layout->get_line_count());
+      const int lines = std::max(2, counted);
+      int text_w = 0;
+      int text_h = 0;
+      layout->get_pixel_size(text_w, text_h);
+      int line_h = text_h;
+      if (counted > 0) {
+        if (auto line = layout->get_line(0)) {
+          Pango::Rectangle ink;
+          Pango::Rectangle logical;
+          line->get_pixel_extents(ink, logical);
+          if (logical.get_height() > 0) {
+            line_h = logical.get_height();
+          }
+        }
+      }
+      const int need = std::max(text_h, line_h * lines);
+      if (name->get_lines() != lines) {
+        name->set_lines(lines);
+      }
+      int req_w = 0;
+      int req_h = 0;
+      name->get_size_request(req_w, req_h);
+      if (need > 0 && req_h < need) {
+        name->set_size_request(-1, need);
+      }
+      return false;
+    }, *name));
+  });
   cap->pack_start(*name, Gtk::PACK_EXPAND_WIDGET);
+  cap->set_margin_bottom(2);
   if (!meta.empty()) {
     auto* note = Gtk::manage(new Gtk::Label(meta));
     note->get_style_context()->add_class("lcos-faint");
@@ -139,8 +195,10 @@ void clear_flow(Gtk::FlowBox& flow) {
 
 AppearancePage::AppearancePage(XfconfStore& store)
     : store_(store), size_buttons_(Gtk::ORIENTATION_HORIZONTAL, 0) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
+  scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   auto* page = make_vbox(4);
   page->set_border_width(0);
   scroll->add(*page);
@@ -148,6 +206,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
 
   auto* style = make_vbox(8);
   style_cards_.set_selection_mode(Gtk::SELECTION_NONE);
+  set_accessible_name(style_cards_, "Styles");
   style_cards_.set_homogeneous(true);
   style_cards_.set_column_spacing(12);
   style_cards_.set_row_spacing(12);
@@ -158,6 +217,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
 
   auto* icons = make_vbox(8);
   icon_cards_.set_selection_mode(Gtk::SELECTION_NONE);
+  set_accessible_name(icon_cards_, "Icon themes");
   icon_cards_.set_homogeneous(true);
   icon_cards_.set_column_spacing(12);
   icon_cards_.set_row_spacing(12);
@@ -168,6 +228,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
 
   auto* fonts = make_vbox(8);
   font_cards_.set_selection_mode(Gtk::SELECTION_NONE);
+  set_accessible_name(font_cards_, "Fonts");
   font_cards_.set_homogeneous(true);
   font_cards_.set_column_spacing(12);
   font_cards_.set_row_spacing(12);
@@ -423,7 +484,13 @@ void AppearancePage::pair_clearlooks_border() {
     }
     xfwm_theme_.set_active_id("LCOS Clearlooks Dark");
     if (xfwm_theme_.get_active_id() == "LCOS Clearlooks Dark") {
-      store_.set_string("xfwm4", "/general/theme", "LCOS Clearlooks Dark");
+      // A launch that finds the GTK theme already dark pairs the border
+      // without counting that pairing as a change the user made.
+      if (freeze_ > 0) {
+        store_.set_string_untracked("xfwm4", "/general/theme", "LCOS Clearlooks Dark");
+      } else {
+        store_.set_string("xfwm4", "/general/theme", "LCOS Clearlooks Dark");
+      }
     }
     return;
   }
@@ -442,7 +509,12 @@ void AppearancePage::pair_clearlooks_border() {
     xfwm_theme_.set_active(0);
   }
   if (!xfwm_theme_.get_active_id().empty() && xfwm_theme_.get_active_id() != "LCOS Clearlooks Dark") {
-    store_.set_string("xfwm4", "/general/theme", std::string(xfwm_theme_.get_active_id()));
+    const std::string theme = xfwm_theme_.get_active_id();
+    if (freeze_ > 0) {
+      store_.set_string_untracked("xfwm4", "/general/theme", theme);
+    } else {
+      store_.set_string("xfwm4", "/general/theme", theme);
+    }
   }
 }
 
@@ -529,6 +601,11 @@ void AppearancePage::set_dark_style(bool on) {
   if (on == dark_style_on()) {
     return;
   }
+  // The Overview switch writes the GTK theme and the matching xfwm4 border
+  // together. Both stay in the visit snapshot. Commiting only ThemeName
+  // left Cancel restoring the border and keeping the GTK theme.
+  const std::string previous_page = store_.edit_page();
+  store_.set_edit_page("appearance");
   if (on) {
     const std::string current = gtk_theme_.get_active_id();
     if (!name_is_dark(current)) {
@@ -561,31 +638,30 @@ void AppearancePage::set_dark_style(bool on) {
     if (!chosen.empty()) {
       gtk_theme_.set_active_id(chosen);
     }
-    store_.commit_property("xsettings", "/Net/ThemeName");
-    return;
-  }
-  std::string back = light_theme_;
-  if (back.empty() || back == "Clearlooks" || name_is_dark(back)) {
-    back.clear();
-    for (const auto& theme : gtk_themes_) {
-      if (theme.id == "Clearlooks-Phenix") {
-        back = theme.id;
-        break;
-      }
-    }
-    if (back.empty()) {
+  } else {
+    std::string back = light_theme_;
+    if (back.empty() || back == "Clearlooks" || name_is_dark(back)) {
+      back.clear();
       for (const auto& theme : gtk_themes_) {
-        if (!name_is_dark(theme.id) && !name_is_dark(theme.name)) {
+        if (theme.id == "Clearlooks-Phenix") {
           back = theme.id;
           break;
         }
       }
+      if (back.empty()) {
+        for (const auto& theme : gtk_themes_) {
+          if (!name_is_dark(theme.id) && !name_is_dark(theme.name)) {
+            back = theme.id;
+            break;
+          }
+        }
+      }
+    }
+    if (!back.empty()) {
+      gtk_theme_.set_active_id(back);
     }
   }
-  if (!back.empty()) {
-    gtk_theme_.set_active_id(back);
-  }
-  store_.commit_property("xsettings", "/Net/ThemeName");
+  store_.set_edit_page(previous_page);
 }
 
 void AppearancePage::schedule_cards() {

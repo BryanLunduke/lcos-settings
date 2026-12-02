@@ -101,7 +101,7 @@ bool draw_switch(Gtk::Switch& sw, const Cairo::RefPtr<Cairo::Context>& cr) {
   const double width = std::max(1, sw.get_allocated_width());
   const double height = std::max(1, sw.get_allocated_height());
   const double t = std::clamp(paint->shown, 0.0, 1.0);
-  const bool enabled = sw.get_sensitive();
+  const bool enabled = sw.is_sensitive();
   cr->save();
   if (!enabled) {
     cr->push_group();
@@ -211,7 +211,7 @@ bool draw_combo(Gtk::ComboBox& combo, const Cairo::RefPtr<Cairo::Context>& cr) {
   fade_combo_children(combo);
   const double width = std::max(1, combo.get_allocated_width());
   const double height = std::max(1, combo.get_allocated_height());
-  const bool enabled = combo.get_sensitive();
+  const bool enabled = combo.is_sensitive();
   const bool focused = widget_focused(combo);
   Gdk::RGBA base;
   Gdk::RGBA text_color;

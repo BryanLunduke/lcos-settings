@@ -2,6 +2,7 @@
 #ifndef LCOS_LOGIC_DISPLAY_LAYOUT_HPP
 #define LCOS_LOGIC_DISPLAY_LAYOUT_HPP
 
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
@@ -108,6 +109,16 @@ std::vector<std::string> matching_display_profiles(
 
 // Millimetres for a 96 DPI framebuffer, matching xfsettingsd.
 int millimeters_for_pixels(int pixels);
+
+// Apply-time scale failure, shown in the window. 1.25 becomes 125%.
+inline std::string xlibre_rejected_scale(double scale, const std::string& output) {
+  const int percent = static_cast<int>(std::lround((scale > 0.05 ? scale : 1.0) * 100.0));
+  std::string text = "XLibre couldn't use " + std::to_string(percent) + "% scaling";
+  if (!output.empty()) {
+    text += " on " + output;
+  }
+  return text + ".";
+}
 
 }  // namespace lcos
 

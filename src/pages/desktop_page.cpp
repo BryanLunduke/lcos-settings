@@ -196,36 +196,34 @@ void DesktopPage::thumb_loop(const std::shared_ptr<WallpaperThumbs>& box) {
 
 DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
     : store_(store), randr_(randr) {
+  begin_mnemonic_page();
+  notebook_.set_margin_top(10);
   pack_start(notebook_, Gtk::PACK_EXPAND_WIDGET);
   thumbs_ = std::make_shared<WallpaperThumbs>();
   thumbs_->page = this;
   thumbs_->thread = std::thread(&DesktopPage::thumb_loop, thumbs_);
 
-  // The background page does not scroll as a whole. The left column scrolls
-  // only when the window is short. The gallery scrolls on its own.
-  auto* split = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
-  split->set_vexpand(true);
-  split->set_hexpand(true);
-  auto* left_scroll = Gtk::manage(new Gtk::ScrolledWindow());
-  prepare_page_scroll(*left_scroll);
-  left_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
-  left_scroll->set_size_request(300, -1);
-  left_scroll->set_hexpand(false);
-  left_scroll->set_vexpand(true);
-  left_scroll->set_propagate_natural_height(false);
-  auto* left = make_vbox(8);
-  left->set_margin_end(2);
-  left_scroll->add(*left);
+  // One vertical page, no horizontal scroller. The preview, the settings,
+  // and the gallery stack, so a 1100 px window and a scale-2 window both
+  // show every control.
+  auto* page_box = make_vbox(12);
+  page_box->set_hexpand(true);
+  auto* top = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 12));
+  top->set_hexpand(true);
+  auto* preview_col = make_vbox(6);
+  preview_col->set_hexpand(false);
+  auto* settings = make_vbox(8);
+  settings->set_hexpand(true);
 
   // The drawing area is the column. The monitor itself is centered in paint.
   preview_.set_hexpand(true);
   preview_.set_halign(Gtk::ALIGN_FILL);
-  preview_.set_size_request(276, 186);
+  preview_.set_size_request(200, 140);
   preview_.signal_draw().connect([this](const Cairo::RefPtr<Cairo::Context>& context) {
     paint_preview(context);
     return true;
   });
-  left->pack_start(preview_, Gtk::PACK_SHRINK);
+  preview_col->pack_start(preview_, Gtk::PACK_SHRINK);
   image_caption_ = make_label("No image selected.");
   image_caption_->set_line_wrap(false);
   image_caption_->set_ellipsize(Pango::ELLIPSIZE_END);
@@ -234,7 +232,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   image_caption_->set_halign(Gtk::ALIGN_CENTER);
   image_caption_->set_xalign(0.5);
   image_caption_->get_style_context()->add_class("lcos-dim");
-  left->pack_start(*image_caption_, Gtk::PACK_SHRINK);
+  preview_col->pack_start(*image_caption_, Gtk::PACK_SHRINK);
 
   workspace_.set_range(1, 1);
   workspace_.set_increments(1, 1);
@@ -262,6 +260,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   swatches->pack_start(color1_, Gtk::PACK_SHRINK);
   swatches->pack_start(color2_, Gtk::PACK_SHRINK);
   FormGrid look(108);
+  look.set_label_width(100);
   auto narrow = [](Gtk::Label* label) {
     if (label == nullptr) {
       return;
@@ -276,7 +275,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   narrow(look.add("Background", *swatches));
   monitor_caption_ = look.add("Monitor", monitor_);
   narrow(monitor_caption_);
-  left->pack_start(look.grid(), Gtk::PACK_SHRINK);
+  settings->pack_start(look.grid(), Gtk::PACK_SHRINK);
 
   cycle_.set_label("Change the background on a timer");
   cycle_random_.set_label("Random order");
@@ -291,17 +290,34 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   cycle_timer_.set_increments(1, 10);
   cycle_timer_.set_digits(0);
   FormGrid cycle_form(108);
+  cycle_form.set_label_width(100);
   cycle_form.add_control(cycle_);
   narrow(cycle_form.add("Every", cycle_period_));
   narrow(cycle_form.add("Amount", cycle_timer_));
   cycle_form.add_control(cycle_random_);
-  left->pack_start(*make_frame("Slideshow", cycle_form.grid()), Gtk::PACK_SHRINK);
-  split->pack_start(*left_scroll, Gtk::PACK_SHRINK);
+  settings->pack_start(*make_frame("Slideshow", cycle_form.grid()), Gtk::PACK_SHRINK);
+  top->pack_start(*preview_col, Gtk::PACK_SHRINK);
+  top->pack_start(*settings, Gtk::PACK_SHRINK);
+  page_box->pack_start(*top, Gtk::PACK_SHRINK);
+  // The shared 24-character cap is the maximum. These sit in the narrow
+  // wallpaper column, so the requested width is a little under that cap.
+  auto tighten = [](Gtk::ComboBox& combo) {
+    for (auto* cell : combo.get_cells()) {
+      if (auto* text = dynamic_cast<Gtk::CellRendererText*>(cell)) {
+        text->property_width_chars() = 16;
+        text->property_max_width_chars() = 24;
+      }
+    }
+  };
+  tighten(style_);
+  tighten(color_style_);
+  tighten(cycle_period_);
+  tighten(monitor_);
 
   auto* right = make_vbox(6);
   right->set_vexpand(true);
   right->set_hexpand(true);
-  folder_combo_.set_hexpand(true);
+  cap_combo_width(folder_combo_);
   add_picture_.set_label("Add Picture…");
   add_picture_.set_halign(Gtk::ALIGN_START);
   right->pack_start(folder_combo_, Gtk::PACK_SHRINK);
@@ -310,9 +326,12 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   images_.set_homogeneous(true);
   images_.set_row_spacing(8);
   images_.set_column_spacing(8);
-  images_.set_min_children_per_line(3);
+  images_.set_min_children_per_line(1);
   images_.set_max_children_per_line(3);
-  images_.set_vexpand(true);
+  set_accessible_name(images_, "Wallpaper images");
+  images_.set_vexpand(false);
+  images_.set_halign(Gtk::ALIGN_CENTER);
+  images_.set_hexpand(true);
   images_.get_style_context()->add_class("lcos-gallery");
   auto* image_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*image_scroll);
@@ -323,21 +342,25 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   image_scroll->set_min_content_height(0);
   image_scroll->add(images_);
   right->pack_start(*image_scroll, Gtk::PACK_EXPAND_WIDGET);
-  split->pack_start(*right, Gtk::PACK_EXPAND_WIDGET);
+  page_box->pack_start(*right, Gtk::PACK_EXPAND_WIDGET);
   images_.signal_size_allocate().connect([this](Gtk::Allocation& allocation) {
     if (allocation.get_width() < 80) {
       return;
     }
-    const int cell = std::max(96, (allocation.get_width() - 28) / 3);
-    const int height = std::max(54, cell * 9 / 16);
-    if (std::abs(cell - thumb_w_) < 16 && std::abs(height - thumb_h_) < 12) {
+    const int columns = allocation.get_width() >= 340 ? 3 : 2;
+    const int gaps = 8 * std::max(0, columns - 1);
+    const int cell = std::min(140, std::max(64, (allocation.get_width() - gaps) / std::max(1, columns)));
+    const int height = std::max(40, cell * 9 / 16);
+    if (std::abs(cell - thumb_w_) < 12 && std::abs(height - thumb_h_) < 8) {
       return;
     }
     thumb_w_ = cell;
     thumb_h_ = height;
+    // The pixbuf can be the cell size. The widget minimum stays small so a
+    // wide gallery cannot push the fixed window off a scale-2 screen.
     for (auto* image : thumb_images_) {
       if (image != nullptr) {
-        image->set_size_request(thumb_w_, thumb_h_);
+        image->set_size_request(72, 40);
       }
     }
   });
@@ -469,7 +492,9 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
 
   add_picture_.signal_clicked().connect(sigc::mem_fun(*this, &DesktopPage::add_picture));
   images_.signal_selected_children_changed().connect([this] { mark_selection(); });
-  notebook_.append_page(*split, "Background");
+  auto* background_scroll = make_page_scroll(*page_box);
+  background_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  notebook_.append_page(*background_scroll, "Background");
   build_icons();
   build_menus();
 
@@ -773,12 +798,14 @@ void DesktopPage::scan_folder() {
   int queued = 0;
   for (const auto& path : image_paths_) {
     auto* tile = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 4));
+    tile->set_halign(Gtk::ALIGN_CENTER);
+    tile->set_valign(Gtk::ALIGN_CENTER);
     tile->set_margin_top(4);
     tile->set_margin_bottom(4);
     tile->set_margin_start(4);
     tile->set_margin_end(4);
     auto* image = Gtk::manage(new Gtk::Image(placeholder));
-    image->set_size_request(thumb_w_, thumb_h_);
+    image->set_size_request(72, 40);
     image->set_halign(Gtk::ALIGN_CENTER);
     tile->pack_start(*image, Gtk::PACK_SHRINK);
     thumb_images_.push_back(image);
@@ -787,8 +814,8 @@ void DesktopPage::scan_folder() {
     auto* name = make_label(filename);
     name->set_ellipsize(Pango::ELLIPSIZE_END);
     name->set_justify(Gtk::JUSTIFY_CENTER);
-    name->set_hexpand(true);
-    name->set_halign(Gtk::ALIGN_FILL);
+    name->set_hexpand(false);
+    name->set_halign(Gtk::ALIGN_CENTER);
     name->set_max_width_chars(14);
     name->set_tooltip_text(filename);
     name->get_style_context()->add_class("lcos-thumb-name");
@@ -945,7 +972,17 @@ void DesktopPage::apply_decoded() {
     }
     for (std::size_t i = 0; i < image_paths_.size() && i < thumb_images_.size(); ++i) {
       if (image_paths_[i] == item.path && thumb_images_[i] != nullptr) {
-        thumb_images_[i]->set(item.pix);
+        // GtkImage's minimum is the pixbuf size. A size request does not cap
+        // it, so a full wallpaper would force the page past the window.
+        auto shown = item.pix;
+        if (shown->get_width() > 120 || shown->get_height() > 72) {
+          const double scale = std::min(120.0 / shown->get_width(), 72.0 / shown->get_height());
+          shown = shown->scale_simple(std::max(1, static_cast<int>(shown->get_width() * scale)),
+                                      std::max(1, static_cast<int>(shown->get_height() * scale)),
+                                      Gdk::INTERP_BILINEAR);
+        }
+        thumb_images_[i]->set(shown);
+        thumb_images_[i]->set_size_request(72, 40);
       }
     }
   }
@@ -1251,6 +1288,47 @@ void DesktopPage::build_icons() {
   tooltip_size_.set_digits(0);
   font_color_.set_use_alpha(true);
   label_bg_.set_use_alpha(true);
+  font_color_.set_size_request(72, 28);
+  label_bg_.set_size_request(72, 28);
+  // GTK paints an insensitive color button as a flat grey chip. Draw the
+  // stored colour on top so the swatch stays readable when icons are off.
+  auto paint_swatch = [](Gtk::ColorButton& button) {
+    // Draw before GTK's insensitive chip, and stop that chip from covering
+    // the colour. Clip extents are the area GTK asked us to paint, which
+    // stays valid when the button has not been given a window allocation.
+    button.signal_draw().connect(
+        [&button](const Cairo::RefPtr<Cairo::Context>& context) {
+          double x1 = 0;
+          double y1 = 0;
+          double x2 = 0;
+          double y2 = 0;
+          context->get_clip_extents(x1, y1, x2, y2);
+          double width = x2 - x1;
+          double height = y2 - y1;
+          if (width < 4 || height < 4) {
+            const Gtk::Allocation allocation = button.get_allocation();
+            width = allocation.get_width();
+            height = allocation.get_height();
+            x1 = 0;
+            y1 = 0;
+          }
+          if (width < 4 || height < 4) {
+            return false;
+          }
+          const Gdk::RGBA color = button.get_rgba();
+          const double inset = std::min(5.0, std::min(width, height) / 4.0);
+          context->rectangle(x1 + inset, y1 + inset, width - inset * 2, height - inset * 2);
+          context->set_source_rgba(color.get_red(), color.get_green(), color.get_blue(),
+                                   std::max(0.45, color.get_alpha()));
+          context->fill();
+          return true;
+        },
+        false);
+  };
+  paint_swatch(font_color_);
+  paint_swatch(label_bg_);
+  font_color_.set_valign(Gtk::ALIGN_CENTER);
+  label_bg_.set_valign(Gtk::ALIGN_CENTER);
   custom_font_.set_label("Use a custom font size");
   custom_font_color_.set_label("Use a custom label color");
   custom_label_bg_.set_label("Use a custom label background");

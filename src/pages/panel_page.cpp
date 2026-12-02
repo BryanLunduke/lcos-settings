@@ -20,6 +20,7 @@ PanelPage::PanelPage(XfconfStore& store)
       length_(Gtk::Adjustment::create(100, 1, 100, 1, 10)),
       locked_("Lock the panel"),
       opacity_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* page = make_vbox(8);
@@ -52,6 +53,8 @@ PanelPage::PanelPage(XfconfStore& store)
   opacity_.set_range(0, 100);
   opacity_.set_digits(0);
   opacity_.set_value(100);
+  opacity_.get_style_context()->add_class("lcos-scale");
+  opacity_.set_margin_end(8);
   color_.set_use_alpha(false);
 
   auto* layout = make_vbox(4);
@@ -69,6 +72,7 @@ PanelPage::PanelPage(XfconfStore& store)
   body_->pack_start(*make_frame("Panel", *layout), Gtk::PACK_SHRINK);
 
   items_list_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  set_accessible_name(items_list_, "Panel items");
   auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   list_scroll->get_style_context()->add_class("lcos-list");
   list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);

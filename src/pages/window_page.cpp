@@ -76,6 +76,7 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
       focus_delay_(Gtk::ORIENTATION_HORIZONTAL),
       raise_delay_(Gtk::ORIENTATION_HORIZONTAL),
       snap_width_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   follow_focus_.join_group(click_focus_);
   prepare_scale(focus_delay_, 5, 2000, 10);
   prepare_scale(raise_delay_, 5, 2000, 10);
@@ -122,6 +123,7 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
   keys->pack_start(*caption, Gtk::PACK_SHRINK);
   shortcuts_ = Gtk::ListStore::create(shortcut_columns_);
   shortcuts_view_.set_model(shortcuts_);
+  set_accessible_name(shortcuts_view_, "Window manager shortcuts");
   shortcuts_view_.append_column("Action", shortcut_columns_.label);
   shortcuts_view_.append_column("Shortcut", shortcut_columns_.accel);
   shortcuts_view_.set_headers_visible(true);
@@ -159,6 +161,7 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
     auto* head = make_label(caption);
     head->get_style_context()->add_class("lcos-faint");
     list.set_selection_mode(Gtk::SELECTION_SINGLE);
+    set_accessible_name(list, caption);
     auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
     scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
     scroll->set_shadow_type(Gtk::SHADOW_IN);

@@ -58,6 +58,8 @@ class MousePage : public SettingsPage {
   Gtk::ComboBoxText cursor_theme_;
   Gtk::SpinButton cursor_size_;
   Gtk::Label* device_note_ = nullptr;
+  Gtk::Widget* touch_group_ = nullptr;
+  Gtk::Widget* typing_group_ = nullptr;
 };
 
 }  // namespace lcos

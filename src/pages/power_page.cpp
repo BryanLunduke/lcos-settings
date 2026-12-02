@@ -136,6 +136,7 @@ void hide_without_show_all(Gtk::Widget& widget) {
 }  // namespace
 
 PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
+  begin_mnemonic_page();
   const SleepCaps caps = query_sleep_caps();
   const bool battery = machine_has_battery();
   const bool lid = machine_has_lid();
@@ -452,6 +453,7 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   device_face_.add(*empty_wrap, "empty");
   auto* device_body = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
   device_list_.set_selection_mode(Gtk::SELECTION_BROWSE);
+  set_accessible_name(device_list_, "Power devices");
   device_list_.set_size_request(220, -1);
   auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*list_scroll);

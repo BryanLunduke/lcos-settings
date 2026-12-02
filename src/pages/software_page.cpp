@@ -174,6 +174,7 @@ std::string lower_copy(const std::string& text) {
 }  // namespace
 
 SoftwarePage::SoftwarePage() {
+  begin_mnemonic_page();
   helpers_path_ = Glib::build_filename(Glib::get_user_config_dir(), "xfce4/helpers.rc");
   mime_path_ = Glib::build_filename(Glib::get_user_config_dir(), "mimeapps.list");
   helpers_text_ = read_optional(helpers_path_, &helpers_existed_);
@@ -201,6 +202,7 @@ SoftwarePage::SoftwarePage() {
   auto* others = make_vbox(8);
   others->set_border_width(0);
   filter_.set_placeholder_text("Filter file types or applications");
+  set_accessible_name(filter_, "Search file types");
   others->pack_start(filter_, Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*others), "Others");
 
@@ -228,6 +230,7 @@ SoftwarePage::SoftwarePage() {
   static Columns columns;
   mime_store_ = Gtk::ListStore::create(columns);
   mime_view_.set_model(mime_store_);
+  set_accessible_name(mime_view_, "File types");
   auto* icon_column = Gtk::manage(new Gtk::TreeViewColumn());
   auto* icon_cell = Gtk::manage(new Gtk::CellRendererPixbuf());
   icon_column->pack_start(*icon_cell, false);

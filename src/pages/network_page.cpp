@@ -63,6 +63,7 @@ NetworkPage::NetworkPage()
     : autoconnect_("Connect _automatically", true),
       prefix_(Gtk::Adjustment::create(24, 0, 32, 1, 4)),
       show_password_("_Show password", true) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* page = make_vbox(8);
@@ -78,6 +79,7 @@ NetworkPage::NetworkPage()
   page->pack_start(*make_frame("Status", *links), Gtk::PACK_SHRINK);
 
   list_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  set_accessible_name(list_, "Network connections");
   auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   list_scroll->get_style_context()->add_class("lcos-list");
   list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);

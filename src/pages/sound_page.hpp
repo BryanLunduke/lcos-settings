@@ -93,6 +93,8 @@ class SoundPage : public SettingsPage {
   static void clear_sound_journal();
   static std::string sound_journal_path();
   void touch(SoundField field, std::uint32_t stream = 0);
+  void reconcile_edit();
+  void set_output_controls_sensitive(bool on);
   static std::string combo_key(const std::vector<std::pair<std::string, std::string>>& rows);
   const PaDevice* selected_sink() const;
   const PaDevice* selected_source() const;
@@ -137,6 +139,7 @@ class SoundPage : public SettingsPage {
   Gtk::CheckButton input_mute_;
   Gtk::ComboBoxText profile_;
   Glib::RefPtr<Gtk::SizeGroup> stream_tail_;
+  Glib::RefPtr<Gtk::SizeGroup> stream_names_;
   Gtk::Box* apps_ = nullptr;
   Gtk::Box* recording_ = nullptr;
   Gtk::LevelBar input_meter_;

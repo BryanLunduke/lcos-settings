@@ -25,6 +25,7 @@
 #include "logic/text.hpp"
 #include "logic/themes.hpp"
 #include "logic/volume.hpp"
+#include "logic/window_fit.hpp"
 #include "logic/wm_shortcuts.hpp"
 #include "logic/xkb_rules.hpp"
 
@@ -1177,6 +1178,12 @@ void test_command_center_pages() {
   }
   EXPECT(!offered_pager);
   EXPECT(lcos::panel_plugin_title("tasklist") == "Window Buttons");
+  EXPECT(lcos::panel_plugin_title("applicationsmenu") == "Applications Menu");
+  EXPECT(lcos::panel_plugin_title("Separator") == "Separator");
+  EXPECT(lcos::panel_plugin_title("Launcher") == "Launcher");
+  EXPECT(lcos::xlibre_rejected_scale(1.25, "eDP-1") ==
+         "XLibre couldn't use 125% scaling on eDP-1.");
+  EXPECT(lcos::xlibre_rejected_scale(2.0, "HDMI-1").find("200%") != std::string::npos);
 
   EXPECT(lcos::ipv4_host_ok("192.168.1.20"));
   EXPECT(!lcos::ipv4_host_ok("192.168.1.256"));
@@ -1227,6 +1234,40 @@ void test_command_center_pages() {
   EXPECT(lcos::vpn_connection_name("/tmp/Office Net.ovpn") == "Office Net");
 }
 
+void test_window_fit_and_footer() {
+  const lcos::ScreenFit normal = lcos::fit_command_center(1920, 1200, 1);
+  EXPECT(normal.width == 1100);
+  EXPECT(normal.height == 720);
+  EXPECT(!normal.compact);
+
+  const lcos::ScreenFit scaled = lcos::fit_command_center(1920, 1200, 2);
+  EXPECT(scaled.width * 2 <= 1920);
+  EXPECT(scaled.height * 2 <= 1200);
+  EXPECT(scaled.width <= 952);
+  EXPECT(scaled.height <= 592);
+  EXPECT(!scaled.compact);
+
+  const lcos::ScreenFit logical = lcos::fit_command_center(960, 600, 2);
+  EXPECT(logical.width <= 952);
+  EXPECT(logical.height <= 592);
+  EXPECT(logical.width * 2 <= 1920);
+  EXPECT(logical.height * 2 <= 1200);
+
+  const lcos::ScreenFit small = lcos::fit_command_center(800, 600, 1);
+  EXPECT(small.width == 760);
+  EXPECT(small.compact);
+
+  const std::string quick = lcos::visit_status_text(0, true);
+  EXPECT(quick == "Quick settings apply right away.");
+  EXPECT(quick.find("unsaved") == std::string::npos);
+  const std::string none = lcos::visit_status_text(0, false);
+  EXPECT(none == "No unsaved changes.");
+  EXPECT(none.find("restores") == std::string::npos);
+  EXPECT(lcos::visit_status_text(1, true).find("1 unsaved change") != std::string::npos);
+  EXPECT(lcos::visit_status_text(2, false).find("2 unsaved changes") != std::string::npos);
+  EXPECT(lcos::visit_status_text(0, true) == lcos::visit_status_text(-3, true));
+}
+
 int main() {
   test_backdrop_power_mime();
   test_names();
@@ -1241,6 +1282,7 @@ int main() {
   test_qa_helpers();
   test_review_round();
   test_command_center_pages();
+  test_window_fit_and_footer();
   if (failures != 0) {
     std::cerr << failures << " logic check(s) failed\n";
     return 1;

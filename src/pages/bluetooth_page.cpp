@@ -40,6 +40,7 @@ Gtk::ListBoxRow* device_row(const BtDevice& device) {
 }  // namespace
 
 BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true) {
+  begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
   auto* page = make_vbox(8);
@@ -59,6 +60,7 @@ BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true
   body_->pack_start(*make_frame("Adapter", *adapter), Gtk::PACK_SHRINK);
 
   devices_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  set_accessible_name(devices_, "Bluetooth devices");
   auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   list_scroll->get_style_context()->add_class("lcos-list");
   list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);

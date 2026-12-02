@@ -20,23 +20,41 @@
 namespace lcos {
 namespace {
 
+constexpr const char* kPulseOutput =
+    "Sound needs PulseAudio, and it is not running. Output controls are turned off.";
+constexpr const char* kPulseInput = "Input controls need PulseAudio, and it is not running.";
+constexpr const char* kPulseRecording = "Recording controls need PulseAudio, and it is not running.";
+constexpr const char* kPulsePlayback = "Playback controls need PulseAudio, and it is not running.";
+
 // Name in the shared caption column, slider the same width as Output and
 // Input volume, value on the right. The device combo and Mute share one
 // trailing width so every stream row lines up.
-Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails, const Glib::ustring& name,
+void show_percent(Gtk::Scale& scale) {
+  scale.signal_format_value().connect([](double value) {
+    return std::to_string(static_cast<int>(value + (value >= 0 ? 0.5 : -0.5))) + "%";
+  });
+}
+
+Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails,
+                             const Glib::RefPtr<Gtk::SizeGroup>& names, const Glib::ustring& name,
                              Gtk::Scale& scale, Gtk::ComboBoxText* device, Gtk::CheckButton& mute) {
   configure_scale(scale);
+  show_percent(scale);
   guard_scroll_unless_focused(scale);
   scale.set_valign(Gtk::ALIGN_CENTER);
+  scale.set_hexpand(true);
   auto* grid = Gtk::manage(new Gtk::Grid());
   grid->set_column_spacing(12);
   grid->set_hexpand(true);
   auto* label = make_label(name);
   label->set_size_request(kFormLabelWidth, -1);
+  label->set_width_chars(22);
+  label->set_max_width_chars(22);
   label->set_ellipsize(Pango::ELLIPSIZE_END);
   label->set_halign(Gtk::ALIGN_START);
   label->set_valign(Gtk::ALIGN_CENTER);
   label->set_xalign(0);
+  names->add_widget(*label);
   auto* tail = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
   tail->set_halign(Gtk::ALIGN_END);
   tail->set_valign(Gtk::ALIGN_CENTER);
@@ -71,6 +89,7 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
       pulse_(pulse),
       output_volume_(Gtk::ORIENTATION_HORIZONTAL),
       input_volume_(Gtk::ORIENTATION_HORIZONTAL) {
+  begin_mnemonic_page();
   stream_tail_ = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
@@ -88,11 +107,20 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
     scale.set_increments(1, 10);
     scale.set_digits(0);
     scale.set_value(100);
+    show_percent(scale);
   };
+  stream_names_ = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
   tune(output_volume_);
   tune(input_volume_);
+  output_volume_.get_style_context()->add_class("lcos-scale");
+  input_volume_.get_style_context()->add_class("lcos-scale");
+  set_accessible_name(output_volume_, "Output volume");
+  set_accessible_name(input_volume_, "Input volume");
   output_mute_.set_label("Mute");
   input_mute_.set_label("Mute");
+  set_accessible_name(output_mute_, "Mute output");
+  set_accessible_name(input_mute_, "Mute input");
+  set_accessible_name(input_meter_, "Input level");
 
   auto* out = make_vbox(8);
   FormGrid out_form;
@@ -124,7 +152,7 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   meter_row->pack_start(*meter_value_, Gtk::PACK_SHRINK);
   in_form.add("Input level", *meter_row);
   in->pack_start(in_form.grid(), Gtk::PACK_SHRINK);
-  input_note_ = make_note("PulseAudio is not available.");
+  input_note_ = make_note(kPulseInput);
   input_note_->set_no_show_all(true);
   input_note_->hide();
   in->pack_start(*input_note_, Gtk::PACK_SHRINK);
@@ -328,6 +356,116 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
 void SoundPage::on_page_shown() {
   pulse_.connect();
   refresh();
+}
+
+void SoundPage::set_output_controls_sensitive(bool on) {
+  output_.set_sensitive(on);
+  output_volume_.set_sensitive(on);
+  output_mute_.set_sensitive(on);
+  if (!on) {
+    output_port_.set_sensitive(false);
+  }
+}
+
+void SoundPage::reconcile_edit() {
+  if (!sound_dirty_ || !have_snapshot_) {
+    return;
+  }
+  const std::string sink_id = output_.get_active_id();
+  const bool same_sink = sink_id == output_snapshot_.name;
+  if (edit_.output_device && same_sink) {
+    edit_.output_device = false;
+  }
+  if (edit_.output_port && same_sink &&
+      std::string(output_port_.get_active_id()) == output_snapshot_.port) {
+    edit_.output_port = false;
+  }
+  if (edit_.output_mute && same_sink && output_mute_.get_active() == output_snapshot_.mute) {
+    edit_.output_mute = false;
+  }
+  if (edit_.output_volume && same_sink) {
+    if (const PaDevice* sink = selected_sink()) {
+      if (sink->channel_volumes == output_snapshot_.volumes) {
+        edit_.output_volume = false;
+      }
+    }
+  }
+  const std::string source_id = input_.get_active_id();
+  const bool same_source = source_id == input_snapshot_.name;
+  if (edit_.input_device && same_source) {
+    edit_.input_device = false;
+  }
+  if (edit_.input_port && same_source &&
+      std::string(input_port_.get_active_id()) == input_snapshot_.port) {
+    edit_.input_port = false;
+  }
+  if (edit_.input_mute && same_source && input_mute_.get_active() == input_snapshot_.mute) {
+    edit_.input_mute = false;
+  }
+  if (edit_.input_volume && same_source) {
+    if (const PaDevice* source = selected_source()) {
+      if (source->channel_volumes == input_snapshot_.volumes) {
+        edit_.input_volume = false;
+      }
+    }
+  }
+  if (edit_.profile && have_profile_card_) {
+    if (const PaCard* card = card_for(profile_card_)) {
+      if (card->active_profile == profile_snapshot_) {
+        edit_.profile = false;
+      }
+    }
+  }
+  const PulseState& state = pulse_.state();
+  for (auto it = edit_.streams.begin(); it != edit_.streams.end();) {
+    const StreamSnap* snap = nullptr;
+    for (const auto& item : stream_snapshot_) {
+      if (item.index == *it) {
+        snap = &item;
+        break;
+      }
+    }
+    const PaInput* live = nullptr;
+    for (const auto& input : state.inputs) {
+      if (input.index == *it) {
+        live = &input;
+        break;
+      }
+    }
+    if (snap != nullptr && live != nullptr && live->mute == snap->mute &&
+        live->channel_volumes == snap->volumes && sink_name_for(live->sink) == snap->sink) {
+      it = edit_.streams.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  for (auto it = edit_.captures.begin(); it != edit_.captures.end();) {
+    const StreamSnap* snap = nullptr;
+    for (const auto& item : capture_snapshot_) {
+      if (item.index == *it) {
+        snap = &item;
+        break;
+      }
+    }
+    const PaCapture* live = nullptr;
+    for (const auto& capture : state.captures) {
+      if (capture.index == *it) {
+        live = &capture;
+        break;
+      }
+    }
+    if (snap != nullptr && live != nullptr && live->mute == snap->mute &&
+        live->channel_volumes == snap->volumes) {
+      it = edit_.captures.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  if (!edit_.any()) {
+    sound_dirty_ = false;
+    clear_sound_journal();
+    pending_changed.emit();
+  }
 }
 
 void SoundPage::touch(SoundField field, std::uint32_t stream) {
@@ -860,15 +998,17 @@ void SoundPage::refresh() {
   }
   Freeze freeze(freeze_);
   if (!state.ready) {
-    status_->set_text(state.error.empty() ? "PulseAudio is not available." : state.error);
+    status_->set_text(kPulseOutput);
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
+    set_output_controls_sensitive(false);
   } else {
     status_->set_text("");
     if (auto* banner = status_->get_parent()) {
       banner->hide();
     }
+    set_output_controls_sensitive(!state.sinks.empty());
   }
 
   std::vector<std::pair<std::string, std::string>> sink_rows;
@@ -1029,8 +1169,7 @@ void SoundPage::refresh() {
     if (have_input) {
       input_note_->hide();
     } else {
-      input_note_->set_text(pulse_up ? "No input device is connected."
-                                     : "PulseAudio is not available.");
+      input_note_->set_text(pulse_up ? "No input device is connected." : kPulseInput);
       input_note_->show();
     }
   }
@@ -1045,6 +1184,7 @@ void SoundPage::refresh() {
   }
   update_apps();
   update_captures();
+  reconcile_edit();
 }
 
 void SoundPage::update_apps() {
@@ -1068,9 +1208,14 @@ void SoundPage::update_apps() {
     app_rows_.erase(found);
   }
   if (inputs.empty() && app_rows_.empty()) {
+    const char* text = pulse_.state().ready ? "No applications are playing audio." : kPulsePlayback;
     if (apps_->get_children().empty()) {
-      apps_->pack_start(*make_label("No applications are playing audio."), Gtk::PACK_SHRINK);
+      apps_->pack_start(*make_label(text), Gtk::PACK_SHRINK);
       apps_->show_all();
+    } else if (apps_->get_children().size() == 1) {
+      if (auto* label = dynamic_cast<Gtk::Label*>(apps_->get_children().front())) {
+        label->set_text(text);
+      }
     }
     return;
   }
@@ -1093,11 +1238,16 @@ void SoundPage::update_apps() {
       row.scale->set_range(0, 150);
       row.scale->set_digits(0);
       row.scale->set_value(input.volume_percent);
+      set_accessible_name(*row.scale, input.application.empty() ? "Application volume"
+                                                                : input.application + " volume");
       row.mute = Gtk::manage(new Gtk::CheckButton("Mute"));
+      set_accessible_name(*row.mute, input.application.empty() ? "Mute application"
+                                                               : "Mute " + input.application);
       row.mute->set_active(input.mute);
       row.device = Gtk::manage(new Gtk::ComboBoxText());
       cap_combo_width(*row.device);
-      row.row = make_stream_row(stream_tail_, input.application, *row.scale, row.device, *row.mute);
+      row.row = make_stream_row(stream_tail_, stream_names_, input.application, *row.scale, row.device,
+                               *row.mute);
       const std::uint32_t index = input.index;
       row.scale->signal_value_changed().connect([this, index] {
         if (freeze_ > 0) {
@@ -1200,8 +1350,7 @@ void SoundPage::update_captures() {
   }
   if (captures.empty() && capture_rows_.empty()) {
     if (recording_->get_children().empty()) {
-      auto* note = make_label(pulse_.state().ready ? "No application is recording."
-                                                   : "PulseAudio is not available.");
+      auto* note = make_label(pulse_.state().ready ? "No application is recording." : kPulseRecording);
       recording_->pack_start(*note, Gtk::PACK_SHRINK);
       recording_->show_all();
     }
@@ -1226,9 +1375,14 @@ void SoundPage::update_captures() {
       row.scale->set_range(0, 150);
       row.scale->set_digits(0);
       row.scale->set_value(capture.volume_percent);
+      set_accessible_name(*row.scale, capture.application.empty() ? "Recording volume"
+                                                                  : capture.application + " volume");
       row.mute = Gtk::manage(new Gtk::CheckButton("Mute"));
+      set_accessible_name(*row.mute, capture.application.empty() ? "Mute recording"
+                                                                 : "Mute " + capture.application);
       row.mute->set_active(capture.mute);
-      row.row = make_stream_row(stream_tail_, capture.application, *row.scale, nullptr, *row.mute);
+      row.row = make_stream_row(stream_tail_, stream_names_, capture.application, *row.scale, nullptr,
+                               *row.mute);
       const std::uint32_t index = capture.index;
       row.scale->signal_value_changed().connect([this, index] {
         if (freeze_ > 0) {
@@ -1345,7 +1499,8 @@ void SoundPage::show_sample() {
     device->set_active(std::stoi(app[2]));
     cap_combo_width(*device);
     auto* mute = Gtk::manage(new Gtk::CheckButton("Mute"));
-    apps_->pack_start(*make_stream_row(stream_tail_, app[0], *scale, device, *mute), Gtk::PACK_SHRINK);
+    apps_->pack_start(*make_stream_row(stream_tail_, stream_names_, app[0], *scale, device, *mute),
+                      Gtk::PACK_SHRINK);
   }
   apps_->show_all();
   for (auto* child : recording_->get_children()) {
@@ -1357,8 +1512,9 @@ void SoundPage::show_sample() {
   record_scale->set_digits(0);
   record_scale->set_value(60);
   auto* record_mute = Gtk::manage(new Gtk::CheckButton("Mute"));
-  recording_->pack_start(*make_stream_row(stream_tail_, "Voice", *record_scale, nullptr, *record_mute),
-                         Gtk::PACK_SHRINK);
+  recording_->pack_start(
+      *make_stream_row(stream_tail_, stream_names_, "Voice", *record_scale, nullptr, *record_mute),
+      Gtk::PACK_SHRINK);
   recording_->show_all();
 }
 

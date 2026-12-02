@@ -24,9 +24,13 @@
 #include "pages/users_page.hpp"
 #include "pages/window_page.hpp"
 #include "pages/window_tweaks_page.hpp"
+#include "logic/window_fit.hpp"
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
+
+#include <algorithm>
+#include <functional>
 #include <gdk/gdkx.h>
 #include <gdkmm/display.h>
 #include <gdkmm/general.h>
@@ -42,8 +46,10 @@
 #include <gtkmm/image.h>
 #include <gtkmm/messagedialog.h>
 #include <gtkmm/separator.h>
+#include <gtkmm/viewport.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <iostream>
 #include <vector>
@@ -74,18 +80,30 @@ class MainSplit : public Gtk::Box {
 
  protected:
   void on_size_allocate(Gtk::Allocation& allocation) override {
-    set_allocation(allocation);
+    // Let the box record a non-negative gadget size, then pin the sidebar.
+    Gtk::Box::on_size_allocate(allocation);
     const auto kids = get_children();
     if (kids.size() != 2) {
-      Gtk::Box::on_size_allocate(allocation);
       return;
     }
-    const int side_w = std::min(allocation.get_width(), wide_ ? kSidebarWidth : kSidebarMinWidth);
+    for (auto* kid : kids) {
+      int minimum = 0;
+      int natural = 0;
+      kid->get_preferred_width(minimum, natural);
+    }
+    const int side_w = std::min(std::max(0, allocation.get_width()),
+                                wide_ ? kSidebarWidth : kSidebarMinWidth);
     Gtk::Allocation side = allocation;
     side.set_width(side_w);
     Gtk::Allocation main = allocation;
     main.set_x(allocation.get_x() + side_w);
     main.set_width(std::max(0, allocation.get_width() - side_w));
+    if (side.get_height() < 0) {
+      side.set_height(0);
+    }
+    if (main.get_height() < 0) {
+      main.set_height(0);
+    }
     kids[0]->size_allocate(side);
     kids[1]->size_allocate(main);
   }
@@ -122,6 +140,38 @@ class SideChrome : public Gtk::Box {
 
 std::string state_path() {
   return Glib::build_filename(Glib::get_user_config_dir(), "lcos-settings", "state.ini");
+}
+
+void reveal_scrolled_row(Gtk::ScrolledWindow& scroll, Gtk::Widget& row) {
+  Gtk::Widget* origin = row.get_parent();
+  while (origin != nullptr && origin->get_parent() != nullptr &&
+         dynamic_cast<Gtk::Viewport*>(origin->get_parent()) == nullptr &&
+         origin->get_parent() != &scroll) {
+    origin = origin->get_parent();
+  }
+  if (origin == nullptr) {
+    return;
+  }
+  int x = 0;
+  int y = 0;
+  if (!row.translate_coordinates(*origin, 0, 0, x, y)) {
+    return;
+  }
+  auto adjustment = scroll.get_vadjustment();
+  if (!adjustment) {
+    return;
+  }
+  const int height = std::max(1, row.get_allocated_height());
+  const double top = adjustment->get_value();
+  const double page = adjustment->get_page_size();
+  if (page <= 1) {
+    return;
+  }
+  if (y < top) {
+    adjustment->set_value(std::max(0.0, static_cast<double>(y)));
+  } else if (static_cast<double>(y + height) > top + page) {
+    adjustment->set_value(std::max(0.0, static_cast<double>(y + height) - page));
+  }
 }
 
 bool animations_enabled() {
@@ -168,7 +218,7 @@ MainWindow::MainWindow(XfconfStore& store)
       pointers_(gdk_x11_display_get_xdisplay(gdk_display_get_default())),
       infobar_reveal_(),
       infobar_revert_("_Revert", true),
-      infobar_apply_("_Apply", true),
+      infobar_apply_("A_pply", true),
       ok_("_OK", true),
       apply_("_Apply", true),
       cancel_("_Cancel", true) {
@@ -252,6 +302,7 @@ MainWindow::MainWindow(XfconfStore& store)
   search_.get_style_context()->add_class("lcos-search");
   search_.set_placeholder_text("Search settings");
   search_.set_hexpand(true);
+  set_accessible_name(search_, "Search settings");
   auto* side_box = Gtk::manage(new SideChrome());
   side_box->get_style_context()->add_class("lcos-sidebar");
   side_box->pack_start(search_, Gtk::PACK_SHRINK);
@@ -261,6 +312,18 @@ MainWindow::MainWindow(XfconfStore& store)
     side->pack_start(*search_empty_, Gtk::PACK_SHRINK);
   }
   side_scroll_.add(*side);
+  // The scroller and its viewport are not tab stops. The selected row is
+  // the sidebar's only stop.
+  side_scroll_.set_can_focus(false);
+  if (auto* viewport = side_scroll_.get_child()) {
+    viewport->set_can_focus(false);
+  }
+  side_scroll_.signal_map().connect([this] {
+    side_scroll_.set_can_focus(false);
+    if (auto* viewport = side_scroll_.get_child()) {
+      viewport->set_can_focus(false);
+    }
+  });
   side_box->pack_start(side_scroll_, Gtk::PACK_EXPAND_WIDGET);
   side_box->set_halign(Gtk::ALIGN_START);
   side_box->set_valign(Gtk::ALIGN_FILL);
@@ -270,8 +333,10 @@ MainWindow::MainWindow(XfconfStore& store)
   body->pack_start(*side_box, Gtk::PACK_SHRINK);
 
   const int duration = animations_enabled() ? 180 : 0;
-  stack_.set_transition_type(Gtk::STACK_TRANSITION_TYPE_CROSSFADE);
-  stack_.set_transition_duration(duration);
+  // No crossfade. The header is updated in the same call as the page, and a
+  // fade left the previous page's body under the new header.
+  stack_.set_transition_type(Gtk::STACK_TRANSITION_TYPE_NONE);
+  stack_.set_transition_duration(0);
   stack_.set_homogeneous(false);
   stack_.set_vexpand(true);
   for (const auto& item : nav_) {
@@ -342,6 +407,7 @@ MainWindow::MainWindow(XfconfStore& store)
   status_.set_halign(Gtk::ALIGN_START);
   status_.set_valign(Gtk::ALIGN_CENTER);
   status_.set_hexpand(true);
+  status_.set_ellipsize(Pango::ELLIPSIZE_END);
   status_.get_style_context()->add_class("lcos-faint");
   ok_.get_style_context()->add_class("lcos-primary");
   ok_.set_can_default(true);
@@ -375,9 +441,19 @@ MainWindow::MainWindow(XfconfStore& store)
     for (std::size_t i = 0; i < rows_.size(); ++i) {
       if (rows_[i] == row) {
         select_nav(static_cast<int>(i));
-        return;
+        break;
       }
     }
+    // Showing the new page hides whatever was focused, and GTK then moves
+    // focus onto the first control of that page. Put it back on the row,
+    // including after a page that focuses itself from an idle.
+    adopt_nav_focus(row, true);
+    Glib::signal_idle().connect([this, row]() {
+      if (sidebar_.get_selected_row() == row) {
+        adopt_nav_focus(row, true);
+      }
+      return false;
+    });
   });
   ok_.signal_clicked().connect(sigc::mem_fun(*this, &MainWindow::close_keep));
   apply_.signal_clicked().connect([this] { keep_changes(false); });
@@ -409,27 +485,161 @@ MainWindow::MainWindow(XfconfStore& store)
   set_default(ok_);
   if (auto* row = rows_[static_cast<std::size_t>(start)]) {
     sidebar_.select_row(*row);
+    adopt_nav_focus(row, false);
   }
   select_nav(start);
+  for (const auto& item : nav_) {
+    uniquify_mnemonics(*item.page);
+  }
   update_apply();
   load_icons();
   signal_realize().connect(sigc::mem_fun(*this, &MainWindow::load_icons));
-  property_scale_factor().signal_changed().connect(sigc::mem_fun(*this, &MainWindow::load_icons));
+  property_scale_factor().signal_changed().connect([this] {
+    load_icons();
+    fit_to_screen();
+  });
   Glib::signal_idle().connect([this]() {
     guard_scroll_tree(*this);
     queue_draw();
-    auto screen = get_screen();
-    if (screen) {
-      const Gdk::Rectangle work = screen->get_monitor_workarea(screen->get_primary_monitor());
-      const int max_w = std::max(320, work.get_width() - 8);
-      const int max_h = std::max(240, work.get_height() - 8);
-      if (get_allocated_width() > max_w || get_allocated_height() > max_h) {
-        resize(std::min(std::max(1, get_allocated_width()), max_w),
-               std::min(std::max(1, get_allocated_height()), max_h));
-      }
+    // Scale is reliable after realize. Refit so a 1920×1200 screen at
+    // scale 2 does not keep the 1100 px hints from the first call.
+    fit_to_screen();
+    // The first allocation can leave the list a row below Search, with
+    // Overview half hidden. Start at the top, then keep the selection shown.
+    if (auto adjustment = side_scroll_.get_vadjustment()) {
+      adjustment->set_value(adjustment->get_lower());
+    }
+    if (auto* row = sidebar_.get_selected_row()) {
+      reveal_scrolled_row(side_scroll_, *row);
     }
     return false;
   });
+  // GTK 3 delivers Tab to whichever widget is focused, and that widget's
+  // focus method often stays there. The snooper runs first for every key,
+  // which is what makes Search, the sidebar, the page, and the footer one
+  // chain. It is deprecated, and there is no GTK 3 replacement that sees
+  // keys on child windows.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+  tab_snooper_ = gtk_key_snooper_install(
+      [](GtkWidget*, GdkEventKey* event, gpointer data) -> gint {
+        auto* window = static_cast<MainWindow*>(data);
+        if (event == nullptr || window == nullptr || !window->is_active()) {
+          return FALSE;
+        }
+        if (event->type != GDK_KEY_PRESS ||
+            (event->keyval != GDK_KEY_Tab && event->keyval != GDK_KEY_ISO_Left_Tab &&
+             event->keyval != GDK_KEY_KP_Tab)) {
+          return FALSE;
+        }
+        const bool backward = event->keyval == GDK_KEY_ISO_Left_Tab ||
+                              (event->state & GDK_SHIFT_MASK) != 0;
+        return window->focus_next_stop(backward) ? TRUE : FALSE;
+      },
+      this);
+#pragma GCC diagnostic pop
+}
+
+MainWindow::~MainWindow() {
+  if (tab_snooper_ != 0) {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    gtk_key_snooper_remove(tab_snooper_);
+#pragma GCC diagnostic pop
+    tab_snooper_ = 0;
+  }
+}
+
+bool MainWindow::focus_next_stop(bool backward) {
+  std::vector<Gtk::Widget*> stops;
+  std::function<void(Gtk::Widget&)> walk = [&](Gtk::Widget& widget) {
+    bool on_hidden_page = false;
+    for (auto* node = &widget; node->get_parent() != nullptr; node = node->get_parent()) {
+      if (auto* stack = dynamic_cast<Gtk::Stack*>(node->get_parent())) {
+        if (stack->get_visible_child() != node) {
+          on_hidden_page = true;
+          break;
+        }
+      }
+    }
+    if (!on_hidden_page && widget.get_can_focus() && widget.get_visible() && widget.get_sensitive() &&
+        widget.get_realized()) {
+      stops.push_back(&widget);
+    }
+    if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+      std::vector<Gtk::Widget*> kids;
+      container->foreach ([&](Gtk::Widget& child) { kids.push_back(&child); });
+      // A grid's child list is the reverse of the order rows were added, so
+      // Tab walked Panel from the bottom. Visit rows from top to bottom.
+      if (GTK_IS_GRID(widget.gobj())) {
+        auto attach = [](Gtk::Widget* child, const char* property) {
+          GValue value = G_VALUE_INIT;
+          g_value_init(&value, G_TYPE_INT);
+          gtk_container_child_get_property(GTK_CONTAINER(child->get_parent()->gobj()), child->gobj(),
+                                           property, &value);
+          const int number = g_value_get_int(&value);
+          g_value_unset(&value);
+          return number;
+        };
+        std::sort(kids.begin(), kids.end(), [&](Gtk::Widget* a, Gtk::Widget* b) {
+          const int a_top = attach(a, "top-attach");
+          const int b_top = attach(b, "top-attach");
+          if (a_top != b_top) {
+            return a_top < b_top;
+          }
+          return attach(a, "left-attach") < attach(b, "left-attach");
+        });
+      }
+      for (auto* kid : kids) {
+        walk(*kid);
+      }
+    }
+  };
+  walk(*this);
+  if (stops.empty()) {
+    return false;
+  }
+  Gtk::Widget* focus = get_focus();
+  int exact = -1;
+  int ancestor_index = -1;
+  for (int i = 0; i < static_cast<int>(stops.size()); ++i) {
+    auto* stop = stops[static_cast<std::size_t>(i)];
+    if (stop == focus) {
+      exact = i;
+      break;
+    }
+    for (auto* node = focus; node != nullptr; node = node->get_parent()) {
+      if (node == stop) {
+        // Keep the deepest stop. Parents are visited before their children.
+        ancestor_index = i;
+        break;
+      }
+    }
+  }
+  const int index = exact >= 0 ? exact : ancestor_index;
+  int next = backward ? index - 1 : index + 1;
+  if (index < 0) {
+    next = backward ? static_cast<int>(stops.size()) - 1 : 0;
+  }
+  const int size = static_cast<int>(stops.size());
+  next = (next + size) % size;
+  auto holds_focus = [](Gtk::Widget* stop, Gtk::Widget* current) {
+    for (auto* node = current; node != nullptr; node = node->get_parent()) {
+      if (node == stop) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (int attempt = 0; attempt < size; ++attempt) {
+    const int candidate = (next + (backward ? -attempt : attempt) + size) % size;
+    auto* stop = stops[static_cast<std::size_t>(candidate)];
+    stop->grab_focus();
+    if (holds_focus(stop, get_focus()) && get_focus() != focus) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void MainWindow::build_sidebar() {
@@ -463,8 +673,11 @@ void MainWindow::build_sidebar() {
     }
     auto* row = Gtk::manage(new Gtk::ListBoxRow());
     row->get_style_context()->add_class("lcos-nav");
-    row->set_can_focus(true);
+    // Only the selected row is a Tab stop. The others stay out of the chain
+    // so Tab moves from Search to that one row and then into the page.
+    row->set_can_focus(false);
     row->set_focus_on_click(true);
+    set_accessible_name(*row, item.title);
     auto* line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 9));
     line->set_margin_top(0);
     line->set_margin_bottom(0);
@@ -501,14 +714,36 @@ void MainWindow::build_sidebar() {
         row->set_tooltip_text(tip);
       }
     });
+    row->signal_button_press_event().connect(
+        [this, row](GdkEventButton*) {
+          sidebar_.select_row(*row);
+          adopt_nav_focus(row, true);
+          return false;
+        },
+        false);
     row->signal_key_press_event().connect(
         [this](GdkEventKey* event) { return on_nav_key(event); }, false);
     sidebar_.append(*row);
     rows_.push_back(row);
   }
-  sidebar_.set_can_focus(true);
+  // The list itself is not a Tab stop. The selected row is.
+  sidebar_.set_can_focus(false);
+  set_accessible_name(sidebar_, "Settings");
   sidebar_.signal_key_press_event().connect(
       [this](GdkEventKey* event) { return on_nav_key(event); }, false);
+  search_.signal_key_press_event().connect([this](GdkEventKey* event) {
+    if (event == nullptr || event->keyval != GDK_KEY_Tab ||
+        (event->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)) != 0) {
+      return false;
+    }
+    auto* row = sidebar_.get_selected_row();
+    if (row == nullptr && !rows_.empty()) {
+      row = rows_.front();
+      sidebar_.select_row(*row);
+    }
+    adopt_nav_focus(row, true);
+    return true;
+  });
   search_empty_ = Gtk::manage(new Gtk::Label("No matching settings"));
   search_empty_->set_halign(Gtk::ALIGN_START);
   search_empty_->set_xalign(0);
@@ -519,9 +754,44 @@ void MainWindow::build_sidebar() {
   search_empty_->hide();
 }
 
+void MainWindow::adopt_nav_focus(Gtk::ListBoxRow* row, bool grab) {
+  for (auto* candidate : rows_) {
+    if (candidate != nullptr) {
+      candidate->set_can_focus(candidate == row);
+    }
+  }
+  sidebar_.set_can_focus(false);
+  if (grab && row != nullptr) {
+    row->grab_focus();
+  }
+}
+
 bool MainWindow::on_nav_key(GdkEventKey* event) {
   if (event == nullptr) {
     return false;
+  }
+  const bool shift = (event->state & GDK_SHIFT_MASK) != 0;
+  if (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_ISO_Left_Tab ||
+      event->keyval == GDK_KEY_KP_Tab) {
+    // The list would otherwise walk every row. Tab leaves the one sidebar
+    // stop: Shift+Tab back to Search, Tab forward into the page.
+    if (shift || event->keyval == GDK_KEY_ISO_Left_Tab) {
+      search_.grab_focus();
+      return true;
+    }
+    auto* selected = sidebar_.get_selected_row();
+    for (auto* candidate : rows_) {
+      if (candidate != nullptr) {
+        candidate->set_can_focus(false);
+      }
+    }
+    if (!stack_.child_focus(Gtk::DIR_TAB_FORWARD)) {
+      ok_.grab_focus();
+    }
+    if (selected != nullptr) {
+      selected->set_can_focus(true);
+    }
+    return true;
   }
   int delta = 0;
   if (event->keyval == GDK_KEY_Up || event->keyval == GDK_KEY_KP_Up) {
@@ -542,21 +812,26 @@ bool MainWindow::on_nav_key(GdkEventKey* event) {
     return true;
   }
   int index = current_index_ < 0 ? 0 : current_index_;
+  int direction = delta < 0 ? -1 : 1;
   if (delta <= -static_cast<int>(rows_.size())) {
+    // Home starts on the first row. Adding the direction first skipped it.
     index = 0;
-    delta = 1;
+    direction = 1;
   } else if (delta >= static_cast<int>(rows_.size())) {
     index = static_cast<int>(rows_.size()) - 1;
-    delta = -1;
+    direction = -1;
+  } else {
+    index = (index + delta + static_cast<int>(rows_.size())) % static_cast<int>(rows_.size());
   }
   for (int step = 0; step < static_cast<int>(rows_.size()); ++step) {
-    index = (index + delta + static_cast<int>(rows_.size())) % static_cast<int>(rows_.size());
     auto* candidate = rows_[static_cast<std::size_t>(index)];
     if (candidate != nullptr && candidate->get_visible() && candidate->get_selectable()) {
       sidebar_.select_row(*candidate);
-      candidate->grab_focus();
+      reveal_scrolled_row(side_scroll_, *candidate);
+      adopt_nav_focus(candidate, true);
       break;
     }
+    index = (index + direction + static_cast<int>(rows_.size())) % static_cast<int>(rows_.size());
   }
   return true;
 }
@@ -571,7 +846,42 @@ void MainWindow::load_icons() {
     }
   }
   if (auto find = load_named_icon("edit-find", 16, scale)) {
-    search_.set_icon_from_pixbuf(find, Gtk::ENTRY_ICON_PRIMARY);
+    auto pix = find->copy();
+    Gdk::RGBA ink;
+    ink.set_rgba(0.12, 0.12, 0.14, 1);
+    if (auto style = search_.get_style_context()) {
+      style->lookup_color("theme_fg_color", ink);
+    }
+    if (pix && pix->get_n_channels() >= 3) {
+      const bool alpha = pix->get_has_alpha() && pix->get_n_channels() == 4;
+      guint8* pixels = pix->get_pixels();
+      const int stride = pix->get_rowstride();
+      const int channels = pix->get_n_channels();
+      const guint8 red = static_cast<guint8>(ink.get_red() * 255.0);
+      const guint8 green = static_cast<guint8>(ink.get_green() * 255.0);
+      const guint8 blue = static_cast<guint8>(ink.get_blue() * 255.0);
+      for (int y = 0; y < pix->get_height(); ++y) {
+        guint8* row = pixels + y * stride;
+        for (int x = 0; x < pix->get_width(); ++x) {
+          guint8* p = row + x * channels;
+          const int coverage = alpha ? p[3] : 255;
+          const int lum = (static_cast<int>(p[0]) + p[1] + p[2]) / 3;
+          if (coverage > 24 && lum < 160) {
+            p[0] = red;
+            p[1] = green;
+            p[2] = blue;
+            if (alpha) {
+              p[3] = static_cast<guint8>(std::max(coverage, 180));
+            }
+          } else if (alpha && lum >= 160) {
+            p[3] = 0;
+          }
+        }
+      }
+      search_.set_icon_from_pixbuf(pix, Gtk::ENTRY_ICON_PRIMARY);
+    } else {
+      search_.set_icon_from_pixbuf(find, Gtk::ENTRY_ICON_PRIMARY);
+    }
   }
   if (current_index_ >= 0 && current_index_ < static_cast<int>(nav_.size())) {
     if (auto pixbuf = load_named_icon(nav_[static_cast<std::size_t>(current_index_)].icon, 48, scale)) {
@@ -751,6 +1061,7 @@ void MainWindow::apply_filter() {
 void MainWindow::set_compact(bool compact) {
   compact_ = compact;
   side_scroll_.set_size_request(-1, -1);
+  side_scroll_.set_min_content_width(compact ? kSidebarMinWidth : kSidebarWidth);
   if (auto* chrome = dynamic_cast<SideChrome*>(side_chrome_)) {
     chrome->set_wide(!compact);
   }
@@ -773,33 +1084,42 @@ void MainWindow::set_compact(bool compact) {
 
 void MainWindow::fit_to_screen() {
   auto screen = get_screen();
-  int max_w = 1100;
-  int max_h = 720;
+  if (!screen) {
+    screen = Gdk::Screen::get_default();
+  }
+  int reported_w = 1920;
+  int reported_h = 1200;
   if (screen) {
-    const int monitor = screen->get_primary_monitor();
-    const Gdk::Rectangle work = screen->get_monitor_workarea(monitor);
-    max_w = std::max(320, work.get_width() - 8);
-    max_h = std::max(240, work.get_height() - 8);
+    const Gdk::Rectangle work = screen->get_monitor_workarea(screen->get_primary_monitor());
+    if (work.get_width() > 0 && work.get_height() > 0) {
+      reported_w = work.get_width();
+      reported_h = work.get_height();
+    }
   }
-  // Preferred size on a normal display. A screen of 800x600 (work area
-  // 800 or narrower) uses the 760px width that already fits there, leaving
-  // room for the frame. Anything smaller shrinks to the work area. Height
-  // can still shrink to 480. The width itself is not user-resizable.
-  int width = std::min(1100, max_w);
-  if (max_w + 8 <= 800) {
-    width = std::min(kWindowMinWidth, max_w);
+  int scale = std::max(1, get_scale_factor());
+  if (scale <= 1) {
+    if (const char* env = g_getenv("GDK_SCALE")) {
+      scale = std::max(1, std::atoi(env));
+    }
   }
-  const int height = std::min(720, max_h);
+  const ScreenFit fit = fit_command_center(reported_w, reported_h, scale);
+  int work_h = reported_h;
+  if (scale > 1 && work_h >= 1600 && work_h / scale >= 240) {
+    work_h /= scale;
+  }
   const bool dump = g_getenv("LCOS_SETTINGS_DUMP_PAGES") != nullptr;
   Gdk::Geometry hints;
-  hints.min_width = dump ? std::min(kWindowMinWidth, max_w) : width;
-  hints.max_width = dump ? 8192 : width;
-  hints.min_height = std::min(kWindowMinHeight, max_h);
-  hints.max_height = std::max(max_h, height);
+  hints.min_width = dump ? std::min(kWindowMinWidth, fit.width) : fit.width;
+  hints.max_width = dump ? 8192 : fit.width;
+  hints.min_height = std::min(kWindowMinHeight, fit.height);
+  hints.max_height = std::max(fit.height, std::max(kWindowMinHeight, work_h - 8));
   set_geometry_hints(*this, hints, Gdk::HINT_MIN_SIZE | Gdk::HINT_MAX_SIZE);
-  set_default_size(width, height);
-  if (width < 860) {
-    set_compact(true);
+  set_default_size(fit.width, fit.height);
+  if (get_realized()) {
+    resize(fit.width, fit.height);
+  }
+  if (fit.compact != compact_) {
+    set_compact(fit.compact);
   }
 }
 
@@ -901,6 +1221,10 @@ bool MainWindow::on_key_press_event(GdkEventKey* event) {
       return true;
     }
   }
+  if (event != nullptr && event->keyval == GDK_KEY_Escape && !control) {
+    close_revert();
+    return true;
+  }
   return Gtk::ApplicationWindow::on_key_press_event(event);
 }
 
@@ -940,24 +1264,16 @@ void MainWindow::update_apply() {
   }
   const bool overview = current_index_ >= 0 && nav_[static_cast<std::size_t>(current_index_)].id == "overview";
   const int changes = pending_total();
+  status_.set_text(visit_status_text(changes, overview));
+  status_.get_style_context()->add_class("lcos-faint");
   if (changes <= 0 && overview) {
-    status_.set_text("Quick settings apply right away.");
     ok_.hide();
     apply_.hide();
     cancel_.set_label("Close");
   } else {
-    if (changes <= 0) {
-      status_.set_text("Cancel restores changes. OK and Apply keep them.");
-    } else if (changes == 1) {
-      status_.set_text("●  1 unsaved change. Cancel restores it. OK and Apply keep it.");
-    } else {
-      status_.set_text("●  " + std::to_string(changes) +
-                       " unsaved changes. Cancel restores them. OK and Apply keep them.");
-    }
-    status_.get_style_context()->add_class("lcos-faint");
     ok_.show();
     apply_.show();
-    cancel_.set_label(changes <= 0 && overview ? "Close" : "Cancel");
+    cancel_.set_label("Cancel");
   }
   bool pending = privileged_.dirty() || store_.session_dirty() || count > 0;
   for (const auto& item : nav_) {

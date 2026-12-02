@@ -1,0 +1,31 @@
+.TH LCOS-SETTINGS 1 "December 2026" "1.1.0-3" "LCOS Command Center"
+.SH NAME
+lcos-settings \- settings window for the Lunduke Computer Operating System
+.SH SYNOPSIS
+.B lcos-settings
+.RI [ page ]
+.br
+.B lcos-settings
+.B \-\-display-minimal
+.SH DESCRIPTION
+LCOS Command Center writes the xfconf channels the XFCE 4.20 tools already
+watch, so a change made here is the same change those tools would make.
+Appearance, keyboard, mouse, and sound take effect as you move a control.
+Display waits for Apply. OK keeps what is left and closes. Cancel, and
+closing the window, put back changes made since the last Apply. Sound stays
+live, and Cancel restores the levels from when the window opened.
+.PP
+The window width is fixed. On a small screen, including a 1920x1200
+display drawn at scale 2, the width shrinks to the work area.
+.SH OPTIONS
+.TP
+.I page
+Open that page. A slash selects a section, as in
+.B power/system
+or
+.BR window-manager/advanced .
+.TP
+.B \-\-display-minimal
+Show the small hot-plug display chooser.
+.SH SEE ALSO
+.BR xfconfd (1)

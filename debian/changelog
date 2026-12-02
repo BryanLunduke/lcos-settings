@@ -1,3 +1,42 @@
+lcos-settings (1.1.0-3) unstable; urgency=medium
+
+  * Restore both the GTK theme and the window borders when Cancel undoes
+    Dark style. A switch put back to its original value is not a change.
+  * The sidebar is one Tab stop. Arrow keys move inside it.
+  * Add a manual page for lcos-settings.
+  * Low findings: Overview tooltips and volume readout, aligned recording
+    sliders, page changes without a crossfade, language sample inside the
+    card, unique mnemonics, Esc as Cancel, live Add-user checks, friendly
+    XLibre display errors, shared list styling, panel item names, a taller
+    time-zone list, icon colour chips, and dark-theme tile and search contrast.
+  * Keep the Desktop page inside the fixed window, including scale 2 on a
+    1920x1200 screen. Sound explains a missing PulseAudio server and turns
+    the output controls off. Sliders, mute, and the sidebar have names.
+  * Tab from Search stops on the selected sidebar row. Arrow keys, Home, and
+    End change the page, and clicking a row focuses it. Tab then moves
+    through the page to the footer.
+  * Pages fit a scale-2 1920x1200 window, including Display and Desktop.
+    Mnemonics are unique on each page and avoid the footer letters.
+    Accessible names do not include mnemonic marks.
+  * The Mouse page hides Touchpad and While typing when there is no touchpad.
+    Input and recording say so when PulseAudio is missing, instead of the
+    output message. Overview headlines wrap and keep a tooltip. Icon colour
+    chips keep their colour when the control is off.
+  * Desktop Background fits the window with no horizontal scrolling, at
+    1100 px and at scale 2. Overview moves Quick settings below the system
+    card when the page is narrow. Clicking a sidebar row focuses that row.
+    The sidebar scroller is not a second Tab stop. Panel fields tab from
+    top to bottom. List and table containers have names. Playback says
+    PulseAudio is missing instead of claiming nothing is playing.
+  * Appearance labels and removable-media checkboxes wrap, so those cards
+    keep their right border at scale 2. A sidebar click keeps focus on the
+    row after the page switch. Gallery thumbnails are centred, and the
+    sidebar opens scrolled to the top.
+  * Appearance theme and icon cards grow to fit a wrapped title, including
+    two or more lines, at 1100 px and at scale 2.
+
+ -- LCOS <lcos@lunduke.com>  Tue, 01 Dec 2026 17:00:00 -0600
+
 lcos-settings (1.1.0-2) unstable; urgency=medium
 
   * Add the Printers, Network, Bluetooth and Panel pages.
