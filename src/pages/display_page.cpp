@@ -21,6 +21,7 @@
 #include <gdkmm/pixbuf.h>
 #include <gdkmm/screen.h>
 #include <gtkmm/entry.h>
+#include <gtkmm/flowbox.h>
 #include <gtkmm/scrollbar.h>
 #include <gtkmm/label.h>
 #include <gtkmm/messagedialog.h>
@@ -338,8 +339,16 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   scale_.set_digits(2);
   scale_.set_value(1.0);
   auto* scale_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
-  auto* linked = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
-  linked->get_style_context()->add_class("lcos-linked");
+  // The five presets wrap onto a second line on a scale-2 window. A single
+  // row is wider than the content column and used to clip the card.
+  auto* linked = Gtk::manage(new Gtk::FlowBox());
+  linked->set_selection_mode(Gtk::SELECTION_NONE);
+  linked->set_homogeneous(true);
+  linked->set_min_children_per_line(3);
+  linked->set_max_children_per_line(5);
+  linked->set_column_spacing(4);
+  linked->set_row_spacing(4);
+  linked->set_halign(Gtk::ALIGN_START);
   const double presets[] = {1.0, 1.25, 1.5, 1.75, 2.0};
   const char* preset_labels[] = {"100%", "125%", "150%", "175%", "200%"};
   for (int i = 0; i < 5; ++i) {
@@ -348,7 +357,7 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
     scale_buttons_[i]->signal_clicked().connect([this, preset] {
       scale_.set_value(preset);
     });
-    linked->pack_start(*scale_buttons_[i], Gtk::PACK_SHRINK);
+    linked->insert(*scale_buttons_[i], -1);
   }
   custom_scale_ = Gtk::manage(new Gtk::Button("Custom…"));
   scale_popover_ = Gtk::manage(new Gtk::Popover(*custom_scale_));
@@ -867,7 +876,9 @@ void DisplayPage::paint_now() {
   int natural_height = 0;
   child->get_preferred_height(minimum_height, natural_height);
   const bool overflow = natural_height > scroll_->get_allocated_height() + 8;
-  scroll_->set_policy(Gtk::POLICY_NEVER, overflow ? Gtk::POLICY_ALWAYS : Gtk::POLICY_AUTOMATIC);
+  // Horizontal stays automatic. NEVER adopts the form's minimum width, which
+  // is wider than a scale-2 window and clips the card edge.
+  scroll_->set_policy(Gtk::POLICY_AUTOMATIC, overflow ? Gtk::POLICY_ALWAYS : Gtk::POLICY_AUTOMATIC);
   if (overflow) {
     auto* bar = scroll_->get_vscrollbar();
     bar->set_size_request(14, -1);

@@ -80,7 +80,10 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   zones_view_.set_model(zone_store_);
   zones_view_.append_column("Time zone", zone_columns_.name);
   zones_view_.set_headers_visible(false);
+  set_accessible_name(zones_view_, "Time zones");
+  set_accessible_name(calendar_, "Date");
   search_.set_placeholder_text("Search regions and cities");
+  set_accessible_name(search_, "Search time zones");
 
   auto* scroll_page = make_vbox(8);
   scroll_page->set_border_width(0);

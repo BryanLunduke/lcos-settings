@@ -277,16 +277,22 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   kicker_ = Gtk::manage(new Gtk::Label());
   kicker_->set_halign(Gtk::ALIGN_FILL);
   kicker_->set_hexpand(true);
-  kicker_->set_line_wrap(false);
-  kicker_->set_ellipsize(Pango::ELLIPSIZE_END);
+  kicker_->set_line_wrap(true);
+  kicker_->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+  kicker_->set_ellipsize(Pango::ELLIPSIZE_NONE);
+  kicker_->set_width_chars(18);
+  kicker_->set_max_width_chars(32);
   tip_when_ellipsized(*kicker_);
   kicker_->set_xalign(0);
   kicker_->get_style_context()->add_class("lcos-kicker");
   version_ = Gtk::manage(new Gtk::Label());
   version_->set_halign(Gtk::ALIGN_FILL);
   version_->set_hexpand(true);
-  version_->set_line_wrap(false);
-  version_->set_ellipsize(Pango::ELLIPSIZE_END);
+  version_->set_line_wrap(true);
+  version_->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+  version_->set_ellipsize(Pango::ELLIPSIZE_NONE);
+  version_->set_width_chars(18);
+  version_->set_max_width_chars(32);
   tip_when_ellipsized(*version_);
   version_->set_xalign(0);
   version_->get_style_context()->add_class("lcos-version");
@@ -327,8 +333,11 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     *values[i] = Gtk::manage(new Gtk::Label());
     (*values[i])->set_halign(Gtk::ALIGN_FILL);
     (*values[i])->set_hexpand(true);
-    (*values[i])->set_line_wrap(false);
-    (*values[i])->set_ellipsize(Pango::ELLIPSIZE_END);
+    (*values[i])->set_line_wrap(true);
+    (*values[i])->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+    (*values[i])->set_ellipsize(Pango::ELLIPSIZE_NONE);
+    (*values[i])->set_width_chars(16);
+    (*values[i])->set_max_width_chars(36);
     tip_when_ellipsized(**values[i]);
     (*values[i])->set_xalign(0);
     (*values[i])->get_style_context()->add_class("lcos-fact");
@@ -363,6 +372,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   auto* dark_label = make_label("Dark style");
   dark_label->set_halign(Gtk::ALIGN_START);
   dark_label->set_hexpand(true);
+  dark_label->set_ellipsize(Pango::ELLIPSIZE_END);
   dark_.set_halign(Gtk::ALIGN_END);
   dark_.set_valign(Gtk::ALIGN_CENTER);
   quick->attach(*dark_label, 0, 1, 1, 1);
@@ -376,6 +386,8 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   auto* login_label = make_label("Automatic login");
   login_label->set_halign(Gtk::ALIGN_START);
   login_label->set_hexpand(true);
+  login_label->set_ellipsize(Pango::ELLIPSIZE_END);
+  login_label->set_max_width_chars(16);
   autologin_.set_halign(Gtk::ALIGN_END);
   autologin_.set_valign(Gtk::ALIGN_CENTER);
   quick->attach(*login_label, 0, 2, 1, 1);
@@ -712,9 +724,11 @@ void OverviewPage::refresh_host() {
   if (kicker_ != nullptr) {
     if (facts.lcos) {
       set_small_caps(*kicker_, "The Lunduke Computer Operating System");
+      kicker_->set_tooltip_text("The Lunduke Computer Operating System");
       kicker_->show();
     } else if (!facts.kicker.empty()) {
       set_small_caps(*kicker_, facts.kicker);
+      kicker_->set_tooltip_text(facts.kicker);
       kicker_->show();
     } else {
       kicker_->hide();
@@ -722,12 +736,14 @@ void OverviewPage::refresh_host() {
   }
   if (version_ != nullptr) {
     version_->set_text(facts.version_line);
+    version_->set_tooltip_text(facts.version_line);
   }
   if (hostname_ != nullptr) {
     hostname_->set_text(facts.hostname);
   }
   if (processor_ != nullptr) {
     processor_->set_text(facts.processor);
+    processor_->set_tooltip_text(facts.processor);
   }
   if (memory_ != nullptr) {
     memory_->set_text(facts.memory);
@@ -739,9 +755,12 @@ void OverviewPage::refresh_host() {
     storage_->set_text(facts.storage);
   }
   auto show_fact = [](Gtk::Label* label, const std::string& value) {
-    if (label != nullptr) {
-      label->set_text(value.empty() ? "Unavailable" : value);
+    if (label == nullptr) {
+      return;
     }
+    const std::string shown = value.empty() ? "Unavailable" : value;
+    label->set_text(shown);
+    label->set_tooltip_text(shown);
   };
   show_fact(kernel_, facts.kernel);
   show_fact(xserver_, facts.xserver);

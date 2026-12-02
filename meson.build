@@ -146,6 +146,26 @@ test(
   timeout: 180,
 )
 
+ui_tests = executable(
+  'lcos-settings-ui-tests',
+  files('tests/ui_tests.cpp', 'src/widgets/drawn_controls.cpp'),
+  backend_sources,
+  page_sources,
+  link_with: logic_lib,
+  include_directories: lcos_inc,
+  dependencies: app_deps,
+)
+
+# 1920×1200 is the scale-2 case. The binary runs once at scale 1 and once
+# with GDK_SCALE=2, so focus, mnemonics, and page width are all checked.
+test(
+  'ui',
+  run_session,
+  args: [ui_tests],
+  env: ['LCOS_XVFB_SCREEN=1920x1200x24'],
+  timeout: 240,
+)
+
 install_data(
   'data/org.lunduke.LcosSettings.desktop',
   install_dir: join_paths(get_option('datadir'), 'applications'),

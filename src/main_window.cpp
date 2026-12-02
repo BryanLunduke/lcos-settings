@@ -28,6 +28,8 @@
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
+
+#include <functional>
 #include <gdk/gdkx.h>
 #include <gdkmm/display.h>
 #include <gdkmm/general.h>
@@ -460,8 +462,12 @@ MainWindow::MainWindow(XfconfStore& store)
   set_default(ok_);
   if (auto* row = rows_[static_cast<std::size_t>(start)]) {
     sidebar_.select_row(*row);
+    adopt_nav_focus(row, false);
   }
   select_nav(start);
+  for (const auto& item : nav_) {
+    uniquify_mnemonics(*item.page);
+  }
   update_apply();
   load_icons();
   signal_realize().connect(sigc::mem_fun(*this, &MainWindow::load_icons));
@@ -477,6 +483,107 @@ MainWindow::MainWindow(XfconfStore& store)
     fit_to_screen();
     return false;
   });
+  // GTK 3 delivers Tab to whichever widget is focused, and that widget's
+  // focus method often stays there. The snooper runs first for every key,
+  // which is what makes Search, the sidebar, the page, and the footer one
+  // chain. It is deprecated, and there is no GTK 3 replacement that sees
+  // keys on child windows.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+  tab_snooper_ = gtk_key_snooper_install(
+      [](GtkWidget*, GdkEventKey* event, gpointer data) -> gint {
+        auto* window = static_cast<MainWindow*>(data);
+        if (event == nullptr || window == nullptr || !window->is_active()) {
+          return FALSE;
+        }
+        if (event->type != GDK_KEY_PRESS ||
+            (event->keyval != GDK_KEY_Tab && event->keyval != GDK_KEY_ISO_Left_Tab &&
+             event->keyval != GDK_KEY_KP_Tab)) {
+          return FALSE;
+        }
+        const bool backward = event->keyval == GDK_KEY_ISO_Left_Tab ||
+                              (event->state & GDK_SHIFT_MASK) != 0;
+        return window->focus_next_stop(backward) ? TRUE : FALSE;
+      },
+      this);
+#pragma GCC diagnostic pop
+}
+
+MainWindow::~MainWindow() {
+  if (tab_snooper_ != 0) {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    gtk_key_snooper_remove(tab_snooper_);
+#pragma GCC diagnostic pop
+    tab_snooper_ = 0;
+  }
+}
+
+bool MainWindow::focus_next_stop(bool backward) {
+  std::vector<Gtk::Widget*> stops;
+  std::function<void(Gtk::Widget&)> walk = [&](Gtk::Widget& widget) {
+    bool on_hidden_page = false;
+    for (auto* node = &widget; node->get_parent() != nullptr; node = node->get_parent()) {
+      if (auto* stack = dynamic_cast<Gtk::Stack*>(node->get_parent())) {
+        if (stack->get_visible_child() != node) {
+          on_hidden_page = true;
+          break;
+        }
+      }
+    }
+    if (!on_hidden_page && widget.get_can_focus() && widget.get_visible() && widget.get_sensitive() &&
+        widget.get_realized()) {
+      stops.push_back(&widget);
+    }
+    if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+      container->foreach ([&](Gtk::Widget& child) { walk(child); });
+    }
+  };
+  walk(*this);
+  if (stops.empty()) {
+    return false;
+  }
+  Gtk::Widget* focus = get_focus();
+  int exact = -1;
+  int ancestor_index = -1;
+  for (int i = 0; i < static_cast<int>(stops.size()); ++i) {
+    auto* stop = stops[static_cast<std::size_t>(i)];
+    if (stop == focus) {
+      exact = i;
+      break;
+    }
+    for (auto* node = focus; node != nullptr; node = node->get_parent()) {
+      if (node == stop) {
+        // Keep the deepest stop. Parents are visited before their children.
+        ancestor_index = i;
+        break;
+      }
+    }
+  }
+  const int index = exact >= 0 ? exact : ancestor_index;
+  int next = backward ? index - 1 : index + 1;
+  if (index < 0) {
+    next = backward ? static_cast<int>(stops.size()) - 1 : 0;
+  }
+  const int size = static_cast<int>(stops.size());
+  next = (next + size) % size;
+  auto holds_focus = [](Gtk::Widget* stop, Gtk::Widget* current) {
+    for (auto* node = current; node != nullptr; node = node->get_parent()) {
+      if (node == stop) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (int attempt = 0; attempt < size; ++attempt) {
+    const int candidate = (next + (backward ? -attempt : attempt) + size) % size;
+    auto* stop = stops[static_cast<std::size_t>(candidate)];
+    stop->grab_focus();
+    if (holds_focus(stop, get_focus()) && get_focus() != focus) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void MainWindow::build_sidebar() {
@@ -510,10 +617,10 @@ void MainWindow::build_sidebar() {
     }
     auto* row = Gtk::manage(new Gtk::ListBoxRow());
     row->get_style_context()->add_class("lcos-nav");
-    // The sidebar is one Tab stop. Rows are not stops of their own, or Tab
-    // walks every section and never reaches the page.
+    // Only the selected row is a Tab stop. The others stay out of the chain
+    // so Tab moves from Search to that one row and then into the page.
     row->set_can_focus(false);
-    row->set_focus_on_click(false);
+    row->set_focus_on_click(true);
     set_accessible_name(*row, item.title);
     auto* line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 9));
     line->set_margin_top(0);
@@ -552,18 +659,35 @@ void MainWindow::build_sidebar() {
       }
     });
     row->signal_button_press_event().connect(
-        [this](GdkEventButton*) {
-          sidebar_.grab_focus();
+        [this, row](GdkEventButton*) {
+          sidebar_.select_row(*row);
+          adopt_nav_focus(row, true);
           return false;
         },
         false);
+    row->signal_key_press_event().connect(
+        [this](GdkEventKey* event) { return on_nav_key(event); }, false);
     sidebar_.append(*row);
     rows_.push_back(row);
   }
-  sidebar_.set_can_focus(true);
+  // The list itself is not a Tab stop. The selected row is.
+  sidebar_.set_can_focus(false);
   set_accessible_name(sidebar_, "Settings");
   sidebar_.signal_key_press_event().connect(
       [this](GdkEventKey* event) { return on_nav_key(event); }, false);
+  search_.signal_key_press_event().connect([this](GdkEventKey* event) {
+    if (event == nullptr || event->keyval != GDK_KEY_Tab ||
+        (event->state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK)) != 0) {
+      return false;
+    }
+    auto* row = sidebar_.get_selected_row();
+    if (row == nullptr && !rows_.empty()) {
+      row = rows_.front();
+      sidebar_.select_row(*row);
+    }
+    adopt_nav_focus(row, true);
+    return true;
+  });
   search_empty_ = Gtk::manage(new Gtk::Label("No matching settings"));
   search_empty_->set_halign(Gtk::ALIGN_START);
   search_empty_->set_xalign(0);
@@ -574,9 +698,44 @@ void MainWindow::build_sidebar() {
   search_empty_->hide();
 }
 
+void MainWindow::adopt_nav_focus(Gtk::ListBoxRow* row, bool grab) {
+  for (auto* candidate : rows_) {
+    if (candidate != nullptr) {
+      candidate->set_can_focus(candidate == row);
+    }
+  }
+  sidebar_.set_can_focus(false);
+  if (grab && row != nullptr) {
+    row->grab_focus();
+  }
+}
+
 bool MainWindow::on_nav_key(GdkEventKey* event) {
   if (event == nullptr) {
     return false;
+  }
+  const bool shift = (event->state & GDK_SHIFT_MASK) != 0;
+  if (event->keyval == GDK_KEY_Tab || event->keyval == GDK_KEY_ISO_Left_Tab ||
+      event->keyval == GDK_KEY_KP_Tab) {
+    // The list would otherwise walk every row. Tab leaves the one sidebar
+    // stop: Shift+Tab back to Search, Tab forward into the page.
+    if (shift || event->keyval == GDK_KEY_ISO_Left_Tab) {
+      search_.grab_focus();
+      return true;
+    }
+    auto* selected = sidebar_.get_selected_row();
+    for (auto* candidate : rows_) {
+      if (candidate != nullptr) {
+        candidate->set_can_focus(false);
+      }
+    }
+    if (!stack_.child_focus(Gtk::DIR_TAB_FORWARD)) {
+      ok_.grab_focus();
+    }
+    if (selected != nullptr) {
+      selected->set_can_focus(true);
+    }
+    return true;
   }
   int delta = 0;
   if (event->keyval == GDK_KEY_Up || event->keyval == GDK_KEY_KP_Up) {
@@ -597,24 +756,26 @@ bool MainWindow::on_nav_key(GdkEventKey* event) {
     return true;
   }
   int index = current_index_ < 0 ? 0 : current_index_;
+  int direction = delta < 0 ? -1 : 1;
   if (delta <= -static_cast<int>(rows_.size())) {
+    // Home starts on the first row. Adding the direction first skipped it.
     index = 0;
-    delta = 1;
+    direction = 1;
   } else if (delta >= static_cast<int>(rows_.size())) {
     index = static_cast<int>(rows_.size()) - 1;
-    delta = -1;
+    direction = -1;
+  } else {
+    index = (index + delta + static_cast<int>(rows_.size())) % static_cast<int>(rows_.size());
   }
   for (int step = 0; step < static_cast<int>(rows_.size()); ++step) {
-    index = (index + delta + static_cast<int>(rows_.size())) % static_cast<int>(rows_.size());
     auto* candidate = rows_[static_cast<std::size_t>(index)];
     if (candidate != nullptr && candidate->get_visible() && candidate->get_selectable()) {
       sidebar_.select_row(*candidate);
       reveal_scrolled_row(side_scroll_, *candidate);
-      // Keep focus on the list. Focusing the row would make Tab walk the
-      // rest of the sidebar instead of moving into the page.
-      sidebar_.grab_focus();
+      adopt_nav_focus(candidate, true);
       break;
     }
+    index = (index + direction + static_cast<int>(rows_.size())) % static_cast<int>(rows_.size());
   }
   return true;
 }

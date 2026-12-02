@@ -72,6 +72,7 @@ PanelPage::PanelPage(XfconfStore& store)
   body_->pack_start(*make_frame("Panel", *layout), Gtk::PACK_SHRINK);
 
   items_list_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  set_accessible_name(items_list_, "Panel items");
   auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   list_scroll->get_style_context()->add_class("lcos-list");
   list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);

@@ -205,6 +205,7 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   list_scroll->set_hexpand(true);
   list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   list_.set_selection_mode(Gtk::SELECTION_BROWSE);
+  set_accessible_name(list_, "Accounts");
   list_scroll->add(list_);
   list_col->pack_start(*list_scroll, Gtk::PACK_SHRINK);
   auto* tools = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
@@ -256,6 +257,7 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   name_dot_->set_no_show_all(true);
   auto* name_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
   name_entry_.set_hexpand(true);
+  set_accessible_name(name_entry_, "Full name");
   name_row->pack_start(*name_dot_, Gtk::PACK_SHRINK);
   name_row->pack_start(name_entry_, Gtk::PACK_EXPAND_WIDGET);
   form.add("Full name", *name_row);
@@ -279,6 +281,7 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   FormGrid login_form(112);
   auto* login_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
   autologin_switch_.set_valign(Gtk::ALIGN_CENTER);
+  set_accessible_name(autologin_switch_, "Automatic login");
   autologin_switch_.set_size_request(48, 22);
   autologin_hint_ = Gtk::manage(new Gtk::Label());
   autologin_hint_->set_halign(Gtk::ALIGN_START);

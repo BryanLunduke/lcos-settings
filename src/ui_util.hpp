@@ -28,6 +28,7 @@
 #include <gtkmm/window.h>
 
 #include <algorithm>
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -105,42 +106,193 @@ inline Glib::ustring mnemonic_label(const Glib::ustring& caption) {
 }
 
 inline void tip_when_ellipsized(Gtk::Label& label) {
-  label.signal_size_allocate().connect([&label](Gtk::Allocation&) {
-    bool ellipsized = false;
-    if (auto layout = label.get_layout()) {
-      ellipsized = layout->is_ellipsized();
-    }
+  // is_ellipsized() is often false during size-allocate, before the layout
+  // updates, which used to clear a tooltip that had just been set. Keep the
+  // full string whenever the line does not fit, and never wipe a tooltip that
+  // already shows that string.
+  label.signal_size_allocate().connect([&label](Gtk::Allocation& allocation) {
     const Glib::ustring text = label.get_text();
-    if (ellipsized && !text.empty()) {
+    if (text.empty()) {
+      return;
+    }
+    int minimum = 0;
+    int natural = 0;
+    label.get_preferred_width(minimum, natural);
+    bool clipped = natural > allocation.get_width() + 1;
+    if (auto layout = label.get_layout()) {
+      clipped = clipped || layout->is_ellipsized();
+    }
+    if (clipped || label.get_line_wrap()) {
       label.set_tooltip_text(text);
-    } else if (label.get_tooltip_text() == text) {
-      label.set_tooltip_text("");
     }
   });
 }
 
+inline Glib::ustring strip_mnemonic_marks(const Glib::ustring& in) {
+  Glib::ustring out;
+  for (auto it = in.begin(); it != in.end(); ++it) {
+    if (*it != '_') {
+      out.push_back(*it);
+      continue;
+    }
+    auto next = it;
+    ++next;
+    if (next != in.end() && *next == '_') {
+      out.push_back('_');
+      ++it;
+    }
+  }
+  return out;
+}
+
+inline gunichar mnemonic_letter(const Glib::ustring& in) {
+  for (auto it = in.begin(); it != in.end(); ++it) {
+    if (*it != '_') {
+      continue;
+    }
+    auto next = it;
+    ++next;
+    if (next == in.end()) {
+      break;
+    }
+    if (*next == '_') {
+      ++it;
+      continue;
+    }
+    return g_unichar_tolower(*next);
+  }
+  return 0;
+}
+
+inline Glib::ustring with_mnemonic(const Glib::ustring& plain, gunichar letter) {
+  Glib::ustring out;
+  bool placed = false;
+  for (auto it = plain.begin(); it != plain.end(); ++it) {
+    if (!placed && g_unichar_isalnum(*it) && g_unichar_tolower(*it) == letter) {
+      out.push_back('_');
+      placed = true;
+    }
+    out.push_back(*it);
+  }
+  return placed ? out : plain;
+}
+
+inline gunichar pick_mnemonic_letter(const Glib::ustring& plain, const std::set<gunichar>& used) {
+  for (auto it = plain.begin(); it != plain.end(); ++it) {
+    if (!g_unichar_isalnum(*it)) {
+      continue;
+    }
+    const gunichar lower = g_unichar_tolower(*it);
+    if (used.count(lower) == 0) {
+      return lower;
+    }
+  }
+  return 0;
+}
+
 inline void set_accessible_name(Gtk::Widget& widget, const Glib::ustring& name) {
-  if (name.empty()) {
+  const Glib::ustring plain = strip_mnemonic_marks(name);
+  if (plain.empty()) {
     return;
   }
   if (auto accessible = widget.get_accessible()) {
-    accessible->set_name(name);
+    accessible->set_name(plain);
+  }
+}
+
+// Footer and infobar letters are reserved on every page: Apply, Cancel, OK,
+// Revert, and the infobar Apply (A_pply) and Keep is not used. P is A_pply.
+inline void uniquify_mnemonics(Gtk::Widget& root) {
+  std::set<gunichar> used = {'a', 'c', 'k', 'o', 'p', 'r'};
+  // set_label() replaces a button's child, so collect the controls first and
+  // never keep a pointer to a label that lives inside a button.
+  std::vector<Gtk::Button*> buttons;
+  std::vector<Gtk::Label*> labels;
+  std::function<void(Gtk::Widget&)> walk = [&](Gtk::Widget& widget) {
+    if (auto* button = dynamic_cast<Gtk::Button*>(&widget)) {
+      buttons.push_back(button);
+    } else if (auto* label = dynamic_cast<Gtk::Label*>(&widget)) {
+      bool inside_button = false;
+      for (auto* parent = label->get_parent(); parent != nullptr; parent = parent->get_parent()) {
+        if (dynamic_cast<Gtk::Button*>(parent) != nullptr) {
+          inside_button = true;
+          break;
+        }
+      }
+      if (!inside_button && label->get_use_underline()) {
+        labels.push_back(label);
+      }
+    }
+    if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+      container->foreach ([&](Gtk::Widget& child) { walk(child); });
+    }
+  };
+  walk(root);
+  auto claim = [&](const Glib::ustring& marked) -> Glib::ustring {
+    const Glib::ustring plain = strip_mnemonic_marks(marked);
+    const gunichar current = mnemonic_letter(marked);
+    if (current != 0 && used.count(current) == 0) {
+      used.insert(current);
+      return marked;
+    }
+    const gunichar letter = pick_mnemonic_letter(plain, used);
+    if (letter == 0) {
+      return plain;
+    }
+    used.insert(letter);
+    return with_mnemonic(plain, letter);
+  };
+  for (auto* label : labels) {
+    const Glib::ustring next = claim(label->get_label());
+    label->set_use_underline(next.find('_') != Glib::ustring::npos);
+    if (next != label->get_label()) {
+      label->set_label(next);
+    }
+  }
+  for (auto* button : buttons) {
+    if (button->get_label().empty()) {
+      continue;
+    }
+    if (!button->get_use_underline() && button->get_label().find('_') == Glib::ustring::npos) {
+      continue;
+    }
+    const Glib::ustring next = claim(button->get_label());
+    button->set_use_underline(next.find('_') != Glib::ustring::npos);
+    if (next != button->get_label()) {
+      button->set_label(next);
+    }
+    if (auto accessible = button->get_accessible()) {
+      accessible->set_name(strip_mnemonic_marks(next));
+    }
   }
 }
 
 // The caption is the accessible name. A slider packed in a box, and a mute
 // toggle that only has an icon, still need the name on the control itself.
+inline bool names_from_caption(Gtk::Widget& child) {
+  return GTK_IS_SCALE(child.gobj()) || GTK_IS_TOGGLE_BUTTON(child.gobj()) ||
+         GTK_IS_LEVEL_BAR(child.gobj()) || GTK_IS_SWITCH(child.gobj()) ||
+         GTK_IS_ENTRY(child.gobj()) || GTK_IS_LIST_BOX(child.gobj()) ||
+         GTK_IS_TREE_VIEW(child.gobj()) || GTK_IS_CALENDAR(child.gobj());
+}
+
 inline void name_control(Gtk::Widget& widget, const Glib::ustring& name) {
   set_accessible_name(widget, name);
-  if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
-    container->foreach ([&](Gtk::Widget& child) {
-      if (dynamic_cast<Gtk::Scale*>(&child) != nullptr ||
-          dynamic_cast<Gtk::ToggleButton*>(&child) != nullptr ||
-          dynamic_cast<Gtk::LevelBar*>(&child) != nullptr) {
-        set_accessible_name(child, name);
-      }
-    });
+  if (!names_from_caption(widget)) {
+    // The caption sits on a row that holds the real control.
   }
+  std::function<void(Gtk::Widget&, int)> visit = [&](Gtk::Widget& child, int depth) {
+    if (names_from_caption(child)) {
+      set_accessible_name(child, name);
+    }
+    if (depth >= 2) {
+      return;
+    }
+    if (auto* container = dynamic_cast<Gtk::Container*>(&child)) {
+      container->foreach ([&](Gtk::Widget& nested) { visit(nested, depth + 1); });
+    }
+  };
+  visit(widget, 0);
 }
 
 // Help text indented with the group body. It wraps inside the page instead

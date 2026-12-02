@@ -79,6 +79,7 @@ NetworkPage::NetworkPage()
   page->pack_start(*make_frame("Status", *links), Gtk::PACK_SHRINK);
 
   list_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  set_accessible_name(list_, "Network connections");
   auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   list_scroll->get_style_context()->add_class("lcos-list");
   list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);

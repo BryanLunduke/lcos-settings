@@ -20,8 +20,10 @@
 namespace lcos {
 namespace {
 
-constexpr const char* kPulseMissing =
+constexpr const char* kPulseOutput =
     "Sound needs PulseAudio, and it is not running. Output controls are turned off.";
+constexpr const char* kPulseInput = "Input controls need PulseAudio, and it is not running.";
+constexpr const char* kPulseRecording = "Recording controls need PulseAudio, and it is not running.";
 
 // Name in the shared caption column, slider the same width as Output and
 // Input volume, value on the right. The device combo and Mute share one
@@ -149,7 +151,7 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   meter_row->pack_start(*meter_value_, Gtk::PACK_SHRINK);
   in_form.add("Input level", *meter_row);
   in->pack_start(in_form.grid(), Gtk::PACK_SHRINK);
-  input_note_ = make_note(kPulseMissing);
+  input_note_ = make_note(kPulseInput);
   input_note_->set_no_show_all(true);
   input_note_->hide();
   in->pack_start(*input_note_, Gtk::PACK_SHRINK);
@@ -995,7 +997,7 @@ void SoundPage::refresh() {
   }
   Freeze freeze(freeze_);
   if (!state.ready) {
-    status_->set_text(kPulseMissing);
+    status_->set_text(kPulseOutput);
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
@@ -1166,7 +1168,7 @@ void SoundPage::refresh() {
     if (have_input) {
       input_note_->hide();
     } else {
-      input_note_->set_text(pulse_up ? "No input device is connected." : kPulseMissing);
+      input_note_->set_text(pulse_up ? "No input device is connected." : kPulseInput);
       input_note_->show();
     }
   }
@@ -1342,7 +1344,7 @@ void SoundPage::update_captures() {
   }
   if (captures.empty() && capture_rows_.empty()) {
     if (recording_->get_children().empty()) {
-      auto* note = make_label(pulse_.state().ready ? "No application is recording." : kPulseMissing);
+      auto* note = make_label(pulse_.state().ready ? "No application is recording." : kPulseRecording);
       recording_->pack_start(*note, Gtk::PACK_SHRINK);
       recording_->show_all();
     }

@@ -12,6 +12,16 @@ lcos-settings (1.1.0-3) unstable; urgency=medium
   * Keep the Desktop page inside the fixed window, including scale 2 on a
     1920x1200 screen. Sound explains a missing PulseAudio server and turns
     the output controls off. Sliders, mute, and the sidebar have names.
+  * Tab from Search stops on the selected sidebar row. Arrow keys, Home, and
+    End change the page, and clicking a row focuses it. Tab then moves
+    through the page to the footer.
+  * Pages fit a scale-2 1920x1200 window, including Display and Desktop.
+    Mnemonics are unique on each page and avoid the footer letters.
+    Accessible names do not include mnemonic marks.
+  * The Mouse page hides Touchpad and While typing when there is no touchpad.
+    Input and recording say so when PulseAudio is missing, instead of the
+    output message. Overview headlines wrap and keep a tooltip. Icon colour
+    chips keep their colour when the control is off.
 
  -- LCOS <lcos@lunduke.com>  Tue, 01 Dec 2026 17:00:00 -0600
 

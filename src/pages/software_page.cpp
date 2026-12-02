@@ -202,6 +202,7 @@ SoftwarePage::SoftwarePage() {
   auto* others = make_vbox(8);
   others->set_border_width(0);
   filter_.set_placeholder_text("Filter file types or applications");
+  set_accessible_name(filter_, "Search file types");
   others->pack_start(filter_, Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*others), "Others");
 

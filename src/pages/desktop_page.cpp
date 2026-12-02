@@ -210,7 +210,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   split->set_hexpand(true);
   auto* left_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*left_scroll);
-  left_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  left_scroll->set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
   // Wide enough for a 24-character combo beside the narrow captions, and
   // still leaves the gallery inside an 1100 px window (and a scale-2
   // 1920×1200 window, whose content column is about 650 px).
@@ -338,7 +338,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   images_.get_style_context()->add_class("lcos-gallery");
   auto* image_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*image_scroll);
-  image_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  image_scroll->set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
   image_scroll->set_shadow_type(Gtk::SHADOW_IN);
   image_scroll->set_vexpand(true);
   image_scroll->set_propagate_natural_height(false);
@@ -352,7 +352,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
     }
     const int columns = allocation.get_width() >= 340 ? 3 : 2;
     const int gaps = 8 * std::max(0, columns - 1);
-    const int cell = std::max(64, (allocation.get_width() - gaps) / std::max(1, columns));
+    const int cell = std::min(140, std::max(64, (allocation.get_width() - gaps) / std::max(1, columns)));
     const int height = std::max(40, cell * 9 / 16);
     if (std::abs(cell - thumb_w_) < 12 && std::abs(height - thumb_h_) < 8) {
       return;
@@ -971,7 +971,16 @@ void DesktopPage::apply_decoded() {
     }
     for (std::size_t i = 0; i < image_paths_.size() && i < thumb_images_.size(); ++i) {
       if (image_paths_[i] == item.path && thumb_images_[i] != nullptr) {
-        thumb_images_[i]->set(item.pix);
+        // GtkImage's minimum is the pixbuf size. A size request does not cap
+        // it, so a full wallpaper would force the page past the window.
+        auto shown = item.pix;
+        if (shown->get_width() > 120 || shown->get_height() > 72) {
+          const double scale = std::min(120.0 / shown->get_width(), 72.0 / shown->get_height());
+          shown = shown->scale_simple(std::max(1, static_cast<int>(shown->get_width() * scale)),
+                                      std::max(1, static_cast<int>(shown->get_height() * scale)),
+                                      Gdk::INTERP_BILINEAR);
+        }
+        thumb_images_[i]->set(shown);
         thumb_images_[i]->set_size_request(72, 40);
       }
     }
@@ -1280,6 +1289,43 @@ void DesktopPage::build_icons() {
   label_bg_.set_use_alpha(true);
   font_color_.set_size_request(72, 28);
   label_bg_.set_size_request(72, 28);
+  // GTK paints an insensitive color button as a flat grey chip. Draw the
+  // stored colour on top so the swatch stays readable when icons are off.
+  auto paint_swatch = [](Gtk::ColorButton& button) {
+    // Draw before GTK's insensitive chip, and stop that chip from covering
+    // the colour. Clip extents are the area GTK asked us to paint, which
+    // stays valid when the button has not been given a window allocation.
+    button.signal_draw().connect(
+        [&button](const Cairo::RefPtr<Cairo::Context>& context) {
+          double x1 = 0;
+          double y1 = 0;
+          double x2 = 0;
+          double y2 = 0;
+          context->get_clip_extents(x1, y1, x2, y2);
+          double width = x2 - x1;
+          double height = y2 - y1;
+          if (width < 4 || height < 4) {
+            const Gtk::Allocation allocation = button.get_allocation();
+            width = allocation.get_width();
+            height = allocation.get_height();
+            x1 = 0;
+            y1 = 0;
+          }
+          if (width < 4 || height < 4) {
+            return false;
+          }
+          const Gdk::RGBA color = button.get_rgba();
+          const double inset = std::min(5.0, std::min(width, height) / 4.0);
+          context->rectangle(x1 + inset, y1 + inset, width - inset * 2, height - inset * 2);
+          context->set_source_rgba(color.get_red(), color.get_green(), color.get_blue(),
+                                   std::max(0.45, color.get_alpha()));
+          context->fill();
+          return true;
+        },
+        false);
+  };
+  paint_swatch(font_color_);
+  paint_swatch(label_bg_);
   font_color_.set_valign(Gtk::ALIGN_CENTER);
   label_bg_.set_valign(Gtk::ALIGN_CENTER);
   custom_font_.set_label("Use a custom font size");

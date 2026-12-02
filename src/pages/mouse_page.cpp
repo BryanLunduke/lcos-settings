@@ -285,6 +285,15 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
     cursor_size_.set_value(store_.get_int("xsettings", "/Gtk/CursorThemeSize", 0));
   }
   show_all();
+  // show_all() reveals widgets hidden before it. Hide the touchpad cards
+  // again, and keep show_all from bringing them back.
+  if (touch_group_ != nullptr) {
+    touch_group_->set_no_show_all(true);
+  }
+  if (typing_group_ != nullptr) {
+    typing_group_->set_no_show_all(true);
+  }
+  show_device();
 }
 
 void MousePage::reload_devices() {
