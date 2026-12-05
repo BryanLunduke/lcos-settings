@@ -495,6 +495,7 @@ void BluetoothPage::send_file() {
   if (auto* parent = dynamic_cast<Gtk::Window*>(get_toplevel())) {
     chooser.set_transient_for(*parent);
   }
+  chooser.set_default_size(720, 460);
   chooser.add_button("_Cancel", Gtk::RESPONSE_CANCEL);
   chooser.add_button("_Send", Gtk::RESPONSE_ACCEPT);
   if (chooser.run() != Gtk::RESPONSE_ACCEPT) {
