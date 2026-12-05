@@ -8,6 +8,8 @@
 
 #include <glibmm/main.h>
 #include <gtkmm/application.h>
+#include <gtkmm/cssprovider.h>
+#include <gtkmm/stylecontext.h>
 #include <gtkmm/entry.h>
 #include <gtkmm/image.h>
 #include <gtkmm/messagedialog.h>
@@ -48,6 +50,9 @@ Gtk::Box* prompt_head(const std::string& heading, const std::string& text, Gtk::
   auto* label = make_label(text);
   label->set_name("lcos-prompt-text");
   label->set_line_wrap(true);
+  // A floor on the width keeps the dialog from sizing itself for a
+  // one-word-per-line wrap.
+  label->set_width_chars(34);
   label->set_max_width_chars(40);
   column->pack_start(*label, Gtk::PACK_SHRINK);
   row->pack_start(*column, Gtk::PACK_EXPAND_WIDGET);
@@ -101,6 +106,20 @@ Gtk::Label* find_named_label(Gtk::Widget& widget, const char* name) {
     });
   }
   return found;
+}
+
+// The agent runs without the main window, so it carries the two rules its
+// prompts use: the heading and the code in large type.
+void install_prompt_css() {
+  auto screen = Gdk::Screen::get_default();
+  if (!screen) {
+    return;
+  }
+  auto css = Gtk::CssProvider::create();
+  css->load_from_data(
+      ".lcos-dialog-title { font-size: 15px; font-weight: 700; color: @theme_fg_color; }"
+      "label.lcos-code { font-size: 26px; font-weight: 700; letter-spacing: 2px; color: @theme_fg_color; }");
+  Gtk::StyleContext::add_provider_for_screen(screen, css, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
 
 }  // namespace
@@ -232,6 +251,7 @@ int run_bluetooth_agent(int argc, char** argv) {
     if (agent) {
       return;
     }
+    install_prompt_css();
     const char* downloads = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
     std::string receive = downloads != nullptr ? downloads : std::string(g_get_home_dir()) + "/Downloads";
     agent = std::make_unique<BluetoothAgent>(std::make_unique<GtkBtPrompter>(), receive);
