@@ -27,7 +27,7 @@
   <releases>
     <release version="1.1.0" date="2026-11-12">
       <description>
-        <p>First release of LCOS Command Center for LCOS 1.1.0. Debian package 1.1.0-4.</p>
+        <p>First release of LCOS Command Center for LCOS 1.1.0. Debian package 1.1.0-5.</p>
       </description>
     </release>
     <release version="1.1~dev" date="2026-11-09">
