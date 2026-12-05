@@ -1268,6 +1268,8 @@ void test_window_fit_and_footer() {
   EXPECT(lcos::visit_status_text(0, true) == lcos::visit_status_text(-3, true));
 }
 
+int run_settings_11_logic_tests();
+
 int main() {
   test_backdrop_power_mime();
   test_names();
@@ -1283,6 +1285,7 @@ int main() {
   test_review_round();
   test_command_center_pages();
   test_window_fit_and_footer();
+  failures += run_settings_11_logic_tests();
   if (failures != 0) {
     std::cerr << failures << " logic check(s) failed\n";
     return 1;

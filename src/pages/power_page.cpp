@@ -3,6 +3,7 @@
 #include "pages/power_page.hpp"
 
 #include "logic/power.hpp"
+#include "logic/themes.hpp"
 #include "ui_util.hpp"
 
 #include <gio/gio.h>
@@ -15,10 +16,10 @@
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/stackswitcher.h>
 
-#include <glibmm/spawn.h>
 
 #include <glib.h>
 
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <string>
@@ -283,34 +284,78 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   saver_form.add("Wait before blanking (minutes)", *saver_delay);
   saver_form.add_control(*saver_lock);
   saver_box->pack_start(saver_form.grid(), Gtk::PACK_SHRINK);
-  auto* more = Gtk::manage(new Gtk::Button("More options…"));
-  more->set_halign(Gtk::ALIGN_START);
-  bool saver_app = false;
-  if (gchar* found = g_find_program_in_path("xfce4-screensaver-preferences")) {
-    saver_app = true;
-    g_free(found);
+  auto* saver_style = Gtk::manage(new Gtk::ComboBoxText());
+  saver_style->append(std::to_string(kSaverModeBlank), "Blank screen");
+  saver_style->append(std::to_string(kSaverModeRandom), "Random theme");
+  saver_style->append(std::to_string(kSaverModeSingle), "One theme");
+  auto* saver_theme = Gtk::manage(new Gtk::ComboBoxText());
+  const std::vector<SaverTheme> saver_themes = scan_saver_themes(data_roots("applications", false));
+  for (const auto& theme : saver_themes) {
+    saver_theme->append(theme.id, theme.name);
   }
-  more->set_sensitive(saver_app);
-  if (!saver_app) {
-    more->set_tooltip_text("xfce4-screensaver-preferences is not installed");
+  auto* saver_cycle = Gtk::manage(new Gtk::SpinButton());
+  saver_cycle->set_range(1, 240);
+  saver_cycle->set_increments(1, 5);
+  saver_cycle->set_digits(0);
+  auto* lock_delay = Gtk::manage(new Gtk::SpinButton());
+  lock_delay->set_range(0, 240);
+  lock_delay->set_increments(1, 5);
+  lock_delay->set_digits(0);
+  set_accessible_name(*saver_style, "Screen saver style");
+  set_accessible_name(*saver_theme, "Screen saver theme");
+  set_accessible_name(*saver_cycle, "Change theme every, minutes");
+  set_accessible_name(*lock_delay, "Lock after the saver starts, minutes");
+  FormGrid style_form(220);
+  style_form.add("Style", *saver_style);
+  style_form.add("Theme", *saver_theme);
+  style_form.add("Change theme every (minutes)", *saver_cycle);
+  style_form.add("Lock after the saver starts\n(minutes, 0 = at once)", *lock_delay);
+  saver_box->pack_start(style_form.grid(), Gtk::PACK_SHRINK);
+  if (saver_themes.empty()) {
+    saver_box->pack_start(*make_note("No screen saver themes are installed, so the saver blanks the screen."),
+                          Gtk::PACK_SHRINK);
   }
-  saver_box->pack_start(*more, Gtk::PACK_SHRINK);
   saver_box->pack_start(
       *make_note("The screen saver and the lock stay off until you turn them on. Opening Command "
                  "Center does not turn them on."),
       Gtk::PACK_SHRINK);
   system->pack_start(*make_frame("Screen saver and lock", *saver_box), Gtk::PACK_SHRINK);
   constexpr const char* kSaver = "xfce4-screensaver";
-  auto load_saver = [this, saver_on, saver_delay, saver_lock, kSaver] {
+  auto sync_saver = [saver_on, saver_style, saver_theme, saver_cycle, saver_lock, lock_delay,
+                     have_themes = !saver_themes.empty()] {
+    const bool on = saver_on->get_active();
+    const int mode = saver_mode_from_stored(std::atoi(saver_style->get_active_id().c_str()));
+    saver_style->set_sensitive(on);
+    saver_theme->set_sensitive(on && have_themes && mode == kSaverModeSingle);
+    saver_cycle->set_sensitive(on && have_themes && mode == kSaverModeRandom);
+    lock_delay->set_sensitive(on && saver_lock->get_active());
+  };
+  auto load_saver = [this, saver_on, saver_delay, saver_lock, saver_style, saver_theme, saver_cycle,
+                     lock_delay, sync_saver, saver_themes, kSaver] {
     Freeze freeze(freeze_);
     saver_on->set_active(store_.get_bool(kSaver, "/saver/enabled", false));
     const int delay = store_.get_int(kSaver, "/saver/idle-activation/delay", 5);
     saver_delay->set_value(delay < 1 ? 5 : delay);
     saver_lock->set_active(store_.get_bool(kSaver, "/lock/enabled", false));
+    const int mode = saver_mode_from_stored(store_.get_int(kSaver, "/saver/mode", kSaverModeBlank));
+    saver_style->set_active_id(std::to_string(saver_themes.empty() ? kSaverModeBlank : mode));
+    const auto list = store_.get_strings(kSaver, "/saver/themes/list");
+    if (!list.empty()) {
+      saver_theme->set_active_id(list.front());
+    }
+    if (saver_theme->get_active_id().empty() && !saver_themes.empty()) {
+      saver_theme->set_active(0);
+    }
+    const int cycle = store_.get_int(kSaver, "/saver/themes/cycle-delay", 10);
+    saver_cycle->set_value(cycle < 1 ? 10 : cycle);
+    const int lock_after = store_.get_int(kSaver, "/lock/saver-activation/delay", 0);
+    lock_delay->set_value(lock_after < 0 ? 0 : lock_after);
+    sync_saver();
   };
   load_saver();
   reloaders_.push_back(load_saver);
-  saver_on->signal_toggled().connect([this, saver_on, kSaver] {
+  saver_on->signal_toggled().connect([this, saver_on, sync_saver, kSaver] {
+    sync_saver();
     if (freeze_ > 0) {
       return;
     }
@@ -325,7 +370,8 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     store_.set_int(kSaver, "/saver/idle-activation/delay",
                    std::max(1, saver_delay->get_value_as_int()));
   });
-  saver_lock->signal_toggled().connect([this, saver_lock, kSaver] {
+  saver_lock->signal_toggled().connect([this, saver_lock, sync_saver, kSaver] {
+    sync_saver();
     if (freeze_ > 0) {
       return;
     }
@@ -333,19 +379,40 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     store_.set_bool(kSaver, "/lock/enabled", on);
     store_.set_bool(kSaver, "/lock/saver-activation/enabled", on);
   });
-  more->signal_clicked().connect([this] {
-    try {
-      Glib::spawn_command_line_async("xfce4-screensaver-preferences");
-    } catch (const Glib::Error& error) {
-      auto* parent = dynamic_cast<Gtk::Window*>(get_toplevel());
-      Gtk::MessageDialog alert("Could not open the screen saver settings", false, Gtk::MESSAGE_ERROR,
-                               Gtk::BUTTONS_OK, true);
-      if (parent != nullptr) {
-        alert.set_transient_for(*parent);
-      }
-      alert.set_secondary_text(error.what());
-      alert.run();
+  auto write_themes = [this, saver_style, saver_theme, saver_themes, kSaver] {
+    const int mode = saver_mode_from_stored(std::atoi(saver_style->get_active_id().c_str()));
+    const auto current = store_.get_strings(kSaver, "/saver/themes/list");
+    const auto list = saver_theme_list_for(mode, saver_theme->get_active_id(), saver_themes, current);
+    if (list != current) {
+      store_.set_strings(kSaver, "/saver/themes/list", list);
     }
+  };
+  saver_style->signal_changed().connect([this, saver_style, sync_saver, write_themes, kSaver] {
+    sync_saver();
+    if (freeze_ > 0 || saver_style->get_active_id().empty()) {
+      return;
+    }
+    store_.set_int(kSaver, "/saver/mode",
+                   saver_mode_from_stored(std::atoi(saver_style->get_active_id().c_str())));
+    write_themes();
+  });
+  saver_theme->signal_changed().connect([this, write_themes] {
+    if (freeze_ > 0) {
+      return;
+    }
+    write_themes();
+  });
+  saver_cycle->signal_value_changed().connect([this, saver_cycle, kSaver] {
+    if (freeze_ > 0) {
+      return;
+    }
+    store_.set_int(kSaver, "/saver/themes/cycle-delay", std::max(1, saver_cycle->get_value_as_int()));
+  });
+  lock_delay->signal_value_changed().connect([this, lock_delay, kSaver] {
+    if (freeze_ > 0) {
+      return;
+    }
+    store_.set_int(kSaver, "/lock/saver-activation/delay", std::max(0, lock_delay->get_value_as_int()));
   });
   auto* logind = make_vbox(6);
   auto* handle_power = Gtk::manage(new Gtk::CheckButton("Let elogind handle the _power key", true));

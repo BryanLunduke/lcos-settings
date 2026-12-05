@@ -12,7 +12,10 @@
 #include <gtkmm/listbox.h>
 #include <gtkmm/switch.h>
 
+#include <gtkmm/comboboxtext.h>
+
 #include <map>
+#include <memory>
 #include <string>
 
 namespace lcos {
@@ -22,7 +25,7 @@ class BluetoothPage : public SettingsPage {
   BluetoothPage();
   ~BluetoothPage() override;
   Glib::ustring title() const override { return "Bluetooth"; }
-  Glib::ustring summary() const override { return "Adapter, pairing, and trusted devices."; }
+  Glib::ustring summary() const override { return "Adapter, pairing, device names, trusted devices, and sending files."; }
   bool has_pending() const override { return dirty_; }
   bool commit_pending() override;
   void revert_page() override;
@@ -34,6 +37,7 @@ class BluetoothPage : public SettingsPage {
   struct AdapterBaseline {
     bool powered = false;
     bool discoverable = false;
+    unsigned timeout = 180;
     std::string name;
   };
 
@@ -43,6 +47,11 @@ class BluetoothPage : public SettingsPage {
   void remember_adapter();
   const BtDevice* selected() const;
   bool scan_tick();
+  void ensure_agent();
+  void rename_device();
+  void send_file();
+  bool transfer_tick();
+  void sync_device_buttons();
 
   BluezClient client_;
   BtSnapshot snapshot_;
@@ -54,6 +63,15 @@ class BluetoothPage : public SettingsPage {
   int freeze_ = 0;
   int scans_left_ = 0;
   sigc::connection scan_timer_;
+  sigc::connection transfer_timer_;
+  std::string transfer_;
+  std::string transfer_session_;
+  std::string transfer_name_;
+  int transfer_polls_ = 0;
+  unsigned long long transfer_sent_ = 0;
+  unsigned long long transfer_size_ = 0;
+  bool pairing_ = false;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 
   Gtk::Label* status_ = nullptr;
   Gtk::Switch powered_;
@@ -62,6 +80,12 @@ class BluetoothPage : public SettingsPage {
   Gtk::ListBox devices_;
   Gtk::CheckButton trusted_;
   Gtk::Button scan_;
+  Gtk::ComboBoxText timeout_;
+  Gtk::Button* pair_ = nullptr;
+  Gtk::Button* rename_ = nullptr;
+  Gtk::Button* send_ = nullptr;
+  Gtk::Label* agent_note_ = nullptr;
+  Gtk::Label* transfer_note_ = nullptr;
   Gtk::Box* body_ = nullptr;
 };
 

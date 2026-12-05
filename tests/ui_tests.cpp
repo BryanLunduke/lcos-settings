@@ -3,7 +3,11 @@
 // every page fits the window at scale 1 and at scale 2 on a 1920×1200 screen.
 
 #include "backends/xfconf_store.hpp"
+#include "bt_agent_app.hpp"
+#include "logic/page_ids.hpp"
 #include "main_window.hpp"
+#include "pages/network_dialogs.hpp"
+#include "pages/printer_dialogs.hpp"
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
@@ -837,6 +841,283 @@ void test_swatch(lcos::MainWindow& window) {
          "colour swatches showed " + std::to_string(reddish) + " of " + std::to_string(sampled));
 }
 
+
+// LCOS 1.1: every id the XFCE wrappers use is a page, aliases land on the
+// right one, and no page offers a button into the XFCE or other dialogs
+// that the 1.1 menu removal hides or drops.
+void test_settings_11(lcos::MainWindow& window) {
+  Gtk::Stack* pages = page_stack(window);
+  expect(pages != nullptr, "the page stack exists");
+  if (pages == nullptr) {
+    return;
+  }
+  for (const auto& id : lcos::page_ids()) {
+    if (pages->get_child_by_name(id) == nullptr) {
+      std::cerr << "page id " << id << " is not in the window\n";
+      ++failures;
+    }
+  }
+  const std::pair<const char*, const char*> routes[] = {
+      {"wifi", "network"},           {"xfce4-notifyd-config", "notifications"},
+      {"printer", "printers"},       {"blueman-manager", "bluetooth"},
+      {"screensaver", "power"},      {"xfdesktop-settings", "desktop"},
+      {"pavucontrol", "sound"},      {"nonsense", "overview"},
+  };
+  for (const auto& route : routes) {
+    window.show_page(lcos::resolve_page_id(route.first));
+    flush_ui();
+    const std::string shown = pages->get_visible_child_name();
+    if (shown != route.second) {
+      std::cerr << route.first << " opened " << shown << ", expected " << route.second << "\n";
+      ++failures;
+    }
+  }
+  const char* banned[] = {"Advanced…", "Ad_vanced…", "More options…"};
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    if (button == nullptr) {
+      return;
+    }
+    const std::string label = button->get_label();
+    for (const char* name : banned) {
+      if (label == name) {
+        std::cerr << "button " << label << " is still in the window\n";
+        ++failures;
+      }
+    }
+  });
+  window.show_page("overview");
+  flush_ui();
+}
+
+// Visible mnemonics in a dialog must be unique and its accessible names clean.
+void check_dialog(Gtk::Dialog& dialog, const std::string& what) {
+  dialog.show();
+  flush_ui();
+  std::map<gunichar, std::string> owners;
+  walk(dialog, [&](Gtk::Widget& widget) {
+    for (Gtk::Widget* at = &widget; at != nullptr; at = at->get_parent()) {
+      if (!at->get_visible()) {
+        return;
+      }
+    }
+    Glib::ustring marked;
+    if (auto* button = dynamic_cast<Gtk::Button*>(&widget)) {
+      if (button->get_use_underline()) {
+        marked = button->get_label();
+      }
+    } else if (auto* label = dynamic_cast<Gtk::Label*>(&widget)) {
+      bool inside_button = false;
+      for (auto* parent = label->get_parent(); parent != nullptr; parent = parent->get_parent()) {
+        if (dynamic_cast<Gtk::Button*>(parent) != nullptr) {
+          inside_button = true;
+        }
+      }
+      if (!inside_button && label->get_use_underline()) {
+        marked = label->get_label();
+      }
+    }
+    const gunichar letter = lcos::mnemonic_letter(marked);
+    if (letter == 0) {
+      return;
+    }
+    const std::string owner = lcos::strip_mnemonic_marks(marked);
+    auto existing = owners.find(letter);
+    if (existing != owners.end()) {
+      expect(false, what + " mnemonic Alt+" + static_cast<char>(letter) + " on \"" + existing->second + "\" and \"" +
+                        owner + "\"");
+    } else {
+      owners.emplace(letter, owner);
+    }
+  });
+  int minimum = 0;
+  int natural = 0;
+  dialog.get_preferred_height(minimum, natural);
+  // Gdk::Screen reports logical pixels, so this is already scale-adjusted.
+  const int screen = dialog.get_screen()->get_height();
+  expect(minimum <= screen, what + " is taller (" + std::to_string(minimum) + ") than the screen (" +
+                                std::to_string(screen) + ")");
+}
+
+Gtk::Entry* find_entry(Gtk::Widget& widget) {
+  if (auto* entry = dynamic_cast<Gtk::Entry*>(&widget)) {
+    return entry;
+  }
+  if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+    for (auto* child : container->get_children()) {
+      if (auto* found = find_entry(*child)) {
+        return found;
+      }
+    }
+  }
+  return nullptr;
+}
+
+void test_bt_prompter() {
+  lcos::GtkBtPrompter prompter;
+  bool pin_ok = false;
+  std::string pin;
+  prompter.ask_pin(1, "Keyboard K380", [&](bool ok, std::string value) {
+    pin_ok = ok;
+    pin = value;
+  });
+  Gtk::Dialog* dialog = prompter.dialog(1);
+  expect(dialog != nullptr, "the PIN prompt opens");
+  if (dialog != nullptr) {
+    check_dialog(*dialog, "Bluetooth PIN prompt");
+    Gtk::Entry* entry = find_entry(*dialog);
+    expect(entry != nullptr, "the PIN prompt has an entry");
+    if (entry != nullptr) {
+      entry->set_text("4821");
+    }
+    dialog->response(Gtk::RESPONSE_OK);
+    flush_ui();
+    expect(pin_ok && pin == "4821", "the PIN prompt answers with the typed PIN");
+    expect(prompter.dialog(1) == nullptr, "the PIN prompt closes after answering");
+  }
+  bool passkey_ok = true;
+  prompter.ask_passkey(2, "Phone", [&](bool ok, unsigned) { passkey_ok = ok; });
+  if (Gtk::Dialog* passkey = prompter.dialog(2)) {
+    check_dialog(*passkey, "Bluetooth passkey prompt");
+    find_entry(*passkey)->set_text("12x");
+    passkey->response(Gtk::RESPONSE_OK);
+    flush_ui();
+    expect(!passkey_ok, "a passkey with a letter in it is not sent");
+  } else {
+    expect(false, "the passkey prompt opens");
+  }
+  bool yes = false;
+  prompter.ask_yes_no(3, "Pair with Phone?", "Does Phone show 004821?", [&](bool answer) { yes = answer; });
+  if (Gtk::Dialog* question = prompter.dialog(3)) {
+    check_dialog(*question, "Bluetooth confirm prompt");
+    question->response(Gtk::RESPONSE_OK);
+    flush_ui();
+    expect(yes, "accepting the confirm prompt says yes");
+  } else {
+    expect(false, "the confirm prompt opens");
+  }
+  bool asked = false;
+  prompter.ask_yes_no(4, "Accept a file from Phone?", "photo.jpg (1 KB)", [&](bool) { asked = true; });
+  prompter.close(4);
+  flush_ui();
+  expect(prompter.dialog(4) == nullptr && !asked, "a canceled prompt closes without answering");
+  prompter.show_code(5, "Keyboard K380", "004821");
+  if (Gtk::Dialog* code = prompter.dialog(0)) {
+    check_dialog(*code, "Bluetooth code display");
+  } else {
+    expect(false, "the passkey display opens");
+  }
+  prompter.close(5);
+  flush_ui();
+}
+
+void test_dialogs_11(lcos::MainWindow& window) {
+  test_bt_prompter();
+  using namespace lcos;
+  ConnectionDraft psk;
+  psk.ssid = "LCOS-Home";
+  psk.security = WifiSecurity::WpaPsk;
+  {
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Join, psk, {});
+    check_dialog(dialog, "Wi-Fi password dialog");
+    expect(dialog.secret_visible(), "the Wi-Fi password field is shown for WPA2");
+    expect(!dialog.enterprise_visible(), "802.1X fields are hidden for WPA2");
+    dialog.secret_entry().set_text("short");
+    expect(!dialog.validate().empty(), "a 5-character WPA password is refused");
+    dialog.secret_entry().set_text("long enough");
+    expect(dialog.validate().empty(), "an 11-character WPA password is accepted");
+    expect(dialog.draft().secret == "long enough" && dialog.draft().ssid == "LCOS-Home", "the draft keeps the SSID");
+  }
+  ConnectionDraft eap;
+  eap.ssid = "Campus-Secure";
+  eap.security = WifiSecurity::Enterprise;
+  {
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Join, eap, {});
+    check_dialog(dialog, "Enterprise dialog");
+    expect(dialog.enterprise_visible(), "802.1X fields are shown for Enterprise");
+    expect(!dialog.secret_visible(), "the PSK field is hidden for Enterprise");
+    expect(!dialog.validate().empty(), "Enterprise without an identity is refused");
+    dialog.identity_entry().set_text("bryan");
+    dialog.eap_password_entry().set_text("secret");
+    dialog.no_ca_check().set_active(true);
+    expect(dialog.validate().empty(), "PEAP with identity, password, and no CA is accepted");
+    dialog.eap_combo().set_active_id("tls");
+    flush_ui();
+    expect(!dialog.validate().empty(), "TLS without a certificate is refused");
+    check_dialog(dialog, "Enterprise TLS dialog");
+  }
+  {
+    ConnectionDraft hidden;
+    hidden.hidden = true;
+    hidden.security = WifiSecurity::WpaPsk;
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Hidden, hidden, {});
+    check_dialog(dialog, "Hidden network dialog");
+    dialog.ssid_entry().set_text("Back Office");
+    dialog.security_combo().set_active_id("eap");
+    flush_ui();
+    expect(dialog.enterprise_visible(), "choosing Enterprise shows the 802.1X fields");
+    expect(dialog.draft().hidden, "a hidden network draft is marked hidden");
+  }
+  {
+    ConnectionDraft wired;
+    wired.kind = "ethernet";
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Add, wired, {"eth0", "eth1"});
+    check_dialog(dialog, "Add connection dialog");
+    expect(!dialog.enterprise_visible() && !dialog.secret_visible(), "a wired draft shows no Wi-Fi fields");
+    expect(dialog.validate().empty(), "an automatic wired profile is accepted");
+    dialog.kind_combo().set_active_id("wifi");
+    flush_ui();
+    expect(!dialog.validate().empty(), "a Wi-Fi profile without an SSID is refused");
+  }
+  {
+    AddPrinterDialog dialog(&window);
+    dialog.use_results(
+        {{"ipp://office.local/ipp/print", "Office Laser", "Brother HL-L2350DW", "network", "MFG:Brother;", ""},
+         {"usb://Lunduke/Label", "Label Writer", "Lunduke Label", "direct", "MFG:Lunduke;", ""}},
+        {{"drv:///a.ppd", "Brother", "Brother HL Series"}, {"drv:///b.ppd", "Lunduke", "Lunduke Label"}});
+    check_dialog(dialog, "Add printer dialog");
+    if (auto* row = dialog.device_list().get_row_at_index(0)) {
+      dialog.device_list().select_row(*row);
+    }
+    flush_ui();
+    expect(dialog.uri_entry().get_text() == "ipp://office.local/ipp/print", "choosing a found printer fills the address");
+    expect(dialog.driverless_radio().get_active(), "an IPP printer defaults to driverless");
+    expect(dialog.request().name == "Office_Laser", "the queue name comes from the printer");
+    expect(dialog.validate().empty(), "a driverless IPP printer is accepted");
+    if (auto* row = dialog.device_list().get_row_at_index(1)) {
+      dialog.device_list().select_row(*row);
+    }
+    flush_ui();
+    expect(dialog.driver_radio().get_active(), "a USB printer needs a driver");
+    expect(dialog.make_combo().get_active_id() == "Lunduke", "the driver make follows the device id");
+    expect(dialog.request().driver == "drv:///b.ppd", "the matching driver is chosen");
+    expect(dialog.validate().empty(), "a USB printer with a driver is accepted");
+    check_dialog(dialog, "Add printer dialog with drivers");
+  }
+  {
+    PrinterOptions options;
+    options.media = "na_letter_8.5x11in";
+    options.media_supported = {"na_letter_8.5x11in", "iso_a4_210x297mm"};
+    options.sides = "one-sided";
+    options.sides_supported = {"one-sided", "two-sided-long-edge"};
+    options.color_mode = "color";
+    options.color_supported = {"monochrome", "color"};
+    options.quality = 4;
+    options.quality_supported = {3, 4, 5};
+    PrinterOptionsDialog dialog(&window, "Office", options);
+    check_dialog(dialog, "Printer options dialog");
+    dialog.media_combo().set_active_id("iso_a4_210x297mm");
+    dialog.sides_combo().set_active_id("two-sided-long-edge");
+    dialog.color_combo().set_active_id("monochrome");
+    dialog.quality_combo().set_active_id("5");
+    const PrinterOptions chosen = dialog.options();
+    expect(chosen.media == "iso_a4_210x297mm" && chosen.sides == "two-sided-long-edge" &&
+               chosen.color_mode == "monochrome" && chosen.quality == 5,
+           "the options dialog returns the chosen defaults");
+  }
+  flush_ui();
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -869,6 +1150,8 @@ int run_checks(int scale) {
   test_named_lists(*window);
   test_panel_tab_order(*window);
   test_swatch(*window);
+  test_settings_11(*window);
+  test_dialogs_11(*window);
   window.reset();
   if (failures != 0) {
     std::cerr << failures << " ui check(s) failed at scale " << scale << "\n";

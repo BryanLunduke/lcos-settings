@@ -23,7 +23,7 @@ class NetworkPage : public SettingsPage {
   NetworkPage();
   Glib::ustring title() const override { return "Network"; }
   Glib::ustring summary() const override {
-    return "Wired, Wi-Fi, saved connections, and VPN import.";
+    return "Wi-Fi networks, wired, saved connections, IPv4 and IPv6, and VPN import.";
   }
   bool has_pending() const override { return form_dirty_ || !baseline_.empty(); }
   bool commit_pending() override;
@@ -46,6 +46,16 @@ class NetworkPage : public SettingsPage {
   NetConnection edited_connection() const;
   const NetConnection* selected() const;
   void tell(const std::string& message);
+  void fill_wifi();
+  const WifiNetwork* selected_wifi() const;
+  void sync_wifi_buttons();
+  void join(const WifiNetwork& network);
+  void join_hidden();
+  void add_connection();
+  void toggle_saved();
+  // Reads NetworkManager again shortly after a connect or scan.
+  void refresh_soon();
+  Gtk::Window* window();
 
   NmClient client_;
   NetSnapshot snapshot_;
@@ -72,6 +82,25 @@ class NetworkPage : public SettingsPage {
   Gtk::Box* wifi_box_ = nullptr;
   Gtk::Box* editor_ = nullptr;
   Gtk::Label* plugin_note_ = nullptr;
+
+  std::string wifi_selected_;
+  Gtk::ListBox wifi_list_;
+  Gtk::Label* wifi_note_ = nullptr;
+  Gtk::Box* wifi_frame_ = nullptr;
+  Gtk::Button* connect_wifi_ = nullptr;
+  Gtk::Button* disconnect_wifi_ = nullptr;
+  Gtk::Button* rescan_ = nullptr;
+  Gtk::Button* hidden_ = nullptr;
+  Gtk::Button* activate_ = nullptr;
+  Gtk::ComboBoxText method6_;
+  Gtk::Entry address6_;
+  Gtk::SpinButton prefix6_;
+  Gtk::Entry gateway6_;
+  Gtk::Entry dns6_;
+  Gtk::Box* manual6_ = nullptr;
+  bool soon_tick();
+  sigc::connection soon_;
+  int soon_left_ = 0;
 };
 
 }  // namespace lcos

@@ -51,6 +51,7 @@ logic_lib = static_library(
     'src/logic/bluetooth_model.cpp',
     'src/logic/panel_model.cpp',
     'src/logic/network_model.cpp',
+    'src/logic/page_ids.cpp',
   ),
   include_directories: lcos_inc,
   dependencies: glib_dep,
@@ -65,7 +66,9 @@ backend_sources = files(
   'src/backends/priv_client.cpp',
   'src/backends/cups_client.cpp',
   'src/backends/nm_client.cpp',
+  'src/backends/nm_build.cpp',
   'src/backends/bluez_client.cpp',
+  'src/backends/bt_agent.cpp',
 )
 
 page_sources = files(
@@ -89,10 +92,13 @@ page_sources = files(
   'src/pages/startup_page.cpp',
   'src/pages/printers_page.cpp',
   'src/pages/network_page.cpp',
+  'src/pages/network_dialogs.cpp',
+  'src/pages/printer_dialogs.cpp',
   'src/pages/bluetooth_page.cpp',
   'src/pages/panel_page.cpp',
   'src/main_window.cpp',
   'src/application.cpp',
+  'src/bt_agent_app.cpp',
   'src/display_minimal.cpp',
 )
 
@@ -121,10 +127,10 @@ lcos_settings = executable(
 
 logic_tests = executable(
   'lcos-settings-logic-tests',
-  files('tests/logic_tests.cpp'),
+  files('tests/logic_tests.cpp', 'tests/logic_tests_11.cpp', 'src/backends/nm_build.cpp'),
   link_with: logic_lib,
   include_directories: lcos_inc,
-  dependencies: glib_dep,
+  dependencies: [glib_dep, nm_dep],
 )
 
 session_tests = executable(
@@ -166,9 +172,35 @@ test(
   timeout: 240,
 )
 
+service_tests = executable(
+  'lcos-settings-service-tests',
+  files('tests/service_tests.cpp', 'tests/service_tests_bluetooth.cpp'),
+  backend_sources,
+  link_with: logic_lib,
+  include_directories: lcos_inc,
+  dependencies: app_deps,
+)
+
+# NetworkManager and BlueZ through python-dbusmock on a private bus, and CUPS
+# through a private cupsd with a mock IPP Everywhere printer. Parts whose
+# tools are missing are skipped (see tests/run-services.sh).
+test(
+  'services',
+  find_program('tests/run-services.sh'),
+  args: [service_tests],
+  timeout: 180,
+)
+
 install_data(
   'data/org.lunduke.LcosSettings.desktop',
   install_dir: join_paths(get_option('datadir'), 'applications'),
+)
+
+# The Bluetooth pairing and file agent (lcos-settings --bt-agent) runs for the
+# whole XFCE session, in place of blueman-applet.
+install_data(
+  'data/org.lunduke.LcosSettings.BluetoothAgent.desktop',
+  install_dir: join_paths(get_option('sysconfdir'), 'xdg', 'autostart'),
 )
 
 install_data(

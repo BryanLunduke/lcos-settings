@@ -4,6 +4,7 @@
 
 #include "logic/bluetooth_model.hpp"
 
+#include <functional>
 #include <string>
 
 namespace lcos {
@@ -22,7 +23,25 @@ class BluezClient {
   std::string disconnect_device(const std::string& device);
   std::string set_trusted(const std::string& device, bool trusted);
   std::string remove_device(const std::string& adapter, const std::string& device);
+
+  std::string set_alias(const std::string& device, const std::string& alias);
+  std::string set_discoverable_timeout(const std::string& adapter, unsigned seconds);
+  // Pair without blocking the main loop, so a pairing agent in this or
+  // another process can show its dialog. done gets "" or the error.
+  void pair_device_async(const std::string& device, std::function<void(const std::string&)> done);
+
+  // OBEX Object Push through obexd on the session bus. *transfer gets the
+  // org.bluez.obex.Transfer1 path to watch with transfer_status().
+  std::string send_file(const std::string& address, const std::string& file, std::string* transfer,
+                        std::string* session);
+  // queued, active, suspended, complete, error; *sent and *size in bytes.
+  std::string transfer_status(const std::string& transfer, unsigned long long* sent,
+                              unsigned long long* size) const;
+  void end_session(const std::string& session);
 };
+
+// True when the Command Center pairing agent owns its name on the session bus.
+bool bluetooth_agent_running();
 
 }  // namespace lcos
 

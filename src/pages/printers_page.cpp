@@ -2,6 +2,8 @@
 
 #include "pages/printers_page.hpp"
 
+#include "pages/printer_dialogs.hpp"
+
 #include "logic/sample.hpp"
 #include "ui_util.hpp"
 
@@ -98,16 +100,24 @@ PrintersPage::PrintersPage() : pause_("_Pause", true), remove_("_Remove", true),
   auto* set_default = Gtk::manage(new Gtk::Button("Set as _default", true));
   auto* test = Gtk::manage(new Gtk::Button("Print _test page", true));
   auto* add = Gtk::manage(new Gtk::Button("Add _printer…", true));
+  auto* options = Gtk::manage(new Gtk::Button("_Options…", true));
   auto* refresh_button = Gtk::manage(new Gtk::Button("_Refresh", true));
-  add->set_tooltip_text("Opens system-config-printer to add a printer");
+  add->set_tooltip_text("Find a printer on the network or USB, or enter its address");
+  options->set_tooltip_text("Paper size, two-sided, color, and quality defaults");
   actions->pack_start(*set_default, Gtk::PACK_SHRINK);
   actions->pack_start(pause_, Gtk::PACK_SHRINK);
   actions->pack_start(*test, Gtk::PACK_SHRINK);
   actions->pack_start(remove_, Gtk::PACK_SHRINK);
-  actions->pack_start(*add, Gtk::PACK_SHRINK);
-  actions->pack_end(*refresh_button, Gtk::PACK_SHRINK);
   queues->pack_start(*actions, Gtk::PACK_SHRINK);
-  queues->pack_start(*make_note("Adding a printer opens system-config-printer. The queue itself is managed here."),
+  // A second row so the page still fits a narrow window at scale 2.
+  auto* manage_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
+  manage_row->get_style_context()->add_class("lcos-actions");
+  manage_row->pack_start(*add, Gtk::PACK_SHRINK);
+  manage_row->pack_start(*options, Gtk::PACK_SHRINK);
+  manage_row->pack_start(*refresh_button, Gtk::PACK_SHRINK);
+  queues->pack_start(*manage_row, Gtk::PACK_SHRINK);
+  queues->pack_start(*make_note("Driverless (IPP Everywhere) printers need no driver. Other printers use a "
+                               "driver CUPS already has."),
                      Gtk::PACK_SHRINK);
   body_->pack_start(*make_frame("Printers", *queues), Gtk::PACK_SHRINK);
 
@@ -207,7 +217,41 @@ PrintersPage::PrintersPage() : pause_("_Pause", true), remove_("_Remove", true),
     }
     refresh();
   });
-  add->signal_clicked().connect([this] { launch_program(*this, "system-config-printer"); });
+  add->signal_clicked().connect([this] {
+    AddPrinterDialog dialog(dynamic_cast<Gtk::Window*>(get_toplevel()));
+    NewPrinter added;
+    if (dialog.ask(added)) {
+      selected_name_ = added.name;
+      refresh();
+    }
+  });
+  options->signal_clicked().connect([this] {
+    const PrinterRecord* printer = selected();
+    if (printer == nullptr) {
+      return;
+    }
+    const std::string name = printer->name;
+    PrinterOptions current;
+    const std::string error = cups_.options(name, current);
+    if (!error.empty()) {
+      tell(error);
+      return;
+    }
+    PrinterOptionsDialog dialog(dynamic_cast<Gtk::Window*>(get_toplevel()), name, current);
+    if (dialog.run() != Gtk::RESPONSE_OK) {
+      return;
+    }
+    dialog.hide();
+    const PrinterOptions chosen = dialog.options();
+    std::string failed = cups_.set_options(name, chosen);
+    if (failed.empty() && chosen.is_default && !current.is_default) {
+      failed = cups_.set_default(name);
+    }
+    if (!failed.empty()) {
+      tell(failed);
+    }
+    refresh();
+  });
   refresh_button->signal_clicked().connect([this] { refresh(); });
   cancel_job_.signal_clicked().connect([this] {
     const PrintJob* job = selected_job();

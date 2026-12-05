@@ -26,10 +26,34 @@ struct NetConnection {
   bool autoconnect = true;
   bool wifi = false;
   bool vpn = false;
+  bool active = false;
+  std::string ssid;
+  // Wi-Fi key-mgmt: "" (open), none (WEP), wpa-psk, sae, owe, wpa-eap.
+  std::string key_mgmt;
   std::string ipv4_method = "auto";
   std::vector<NetAddress> addresses;
   std::string gateway;
   std::vector<std::string> dns;
+  // NetworkManager's ipv6.method: auto, dhcp, manual, link-local, disabled, ignore.
+  std::string ipv6_method = "auto";
+  std::vector<NetAddress> addresses6;
+  std::string gateway6;
+  std::vector<std::string> dns6;
+};
+
+enum class WifiSecurity { Open, Owe, Wep, WpaPsk, Wpa3Sae, Enterprise };
+
+// One row in the Wi-Fi list: the strongest access point for an SSID.
+struct WifiNetwork {
+  std::string ssid;
+  std::string ap_path;
+  std::string device_path;
+  std::string iface;
+  int strength = 0;
+  int frequency = 0;
+  WifiSecurity security = WifiSecurity::Open;
+  bool active = false;
+  std::string saved_uuid;
 };
 
 struct NetPlugins {
@@ -43,6 +67,9 @@ struct NetSnapshot {
   std::vector<NetLink> links;
   std::vector<NetConnection> connections;
   NetPlugins plugins;
+  bool wifi_device = false;
+  bool wifi_enabled = true;
+  std::vector<WifiNetwork> wifi;
 };
 
 struct Ipv4Edit {
@@ -51,6 +78,44 @@ struct Ipv4Edit {
   int prefix = 24;
   std::string gateway;
   std::string dns;
+};
+
+struct Ipv6Edit {
+  std::string method = "auto";
+  std::string address;
+  int prefix = 64;
+  std::string gateway;
+  std::string dns;
+};
+
+// 802.1X for WPA/WPA2/WPA3-Enterprise Wi-Fi.
+struct EapSettings {
+  std::string method = "peap";  // peap, ttls, tls
+  std::string phase2 = "mschapv2";  // inner method for peap and ttls
+  std::string identity;
+  std::string anonymous_identity;
+  std::string password;
+  std::string ca_cert;  // file path
+  bool no_ca = false;   // the user said no CA certificate is needed
+  std::string domain;   // domain-suffix-match
+  std::string client_cert;
+  std::string private_key;
+  std::string private_key_password;
+};
+
+// A new connection from the Add connection, Hidden network, or Wi-Fi password dialogs.
+struct ConnectionDraft {
+  std::string kind = "wifi";  // wifi or ethernet
+  std::string name;
+  bool autoconnect = true;
+  std::string ssid;
+  bool hidden = false;
+  WifiSecurity security = WifiSecurity::Open;
+  std::string secret;  // PSK, SAE password, or WEP key
+  EapSettings eap;
+  std::string iface;  // wired only; empty means any interface
+  Ipv4Edit ipv4;
+  Ipv6Edit ipv6;
 };
 
 struct WgPeer {
@@ -102,6 +167,30 @@ bool ipv4_cidr_ok(const std::string& text, std::string* host, int* prefix);
 // Empty when the edit can be saved. Manual checks the address, gateway, and DNS.
 std::string ipv4_edit_error(const Ipv4Edit& edit);
 VpnFile parse_vpn_file(const std::string& text, const std::string& filename);
+
+bool ipv6_host_ok(const std::string& host);
+// Empty when the edit can be saved. Manual checks the address, gateway, and DNS.
+std::string ipv6_edit_error(const Ipv6Edit& edit);
+
+// NM80211ApFlags, NM80211ApSecurityFlags, from the access point.
+WifiSecurity wifi_security_from_flags(unsigned flags, unsigned wpa_flags, unsigned rsn_flags);
+WifiSecurity wifi_security_from_key_mgmt(const std::string& key_mgmt);
+std::string wifi_security_label(WifiSecurity security);
+// NetworkManager key-mgmt for a new connection. Empty for an open network.
+std::string wifi_key_mgmt(WifiSecurity security);
+bool wifi_needs_secret(WifiSecurity security);
+// "network-wireless-signal-good" and so on, for 0 to 100.
+std::string wifi_signal_icon(int strength);
+std::string wifi_row_detail(const WifiNetwork& network);
+// One row per SSID (the strongest access point, or the active one), hidden
+// SSIDs dropped, active first, then by strength, then by name.
+std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& access_points);
+// The saved Wi-Fi connection for an SSID, preferring the active one.
+std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid);
+// Empty when the draft can be added. Checks SSID, passwords, 802.1X, and IP fields.
+std::string connection_draft_error(const ConnectionDraft& draft);
+// The default name for a new connection.
+std::string connection_draft_name(const ConnectionDraft& draft);
 std::string vpn_connection_name(const std::string& filename);
 
 }  // namespace lcos

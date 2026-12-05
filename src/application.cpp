@@ -3,6 +3,7 @@
 #include "application.hpp"
 
 #include "display_minimal.hpp"
+#include "logic/page_ids.hpp"
 #include "main_window.hpp"
 #include "widgets/drawn_controls.hpp"
 
@@ -162,25 +163,28 @@ int Application::on_command_line(const Glib::RefPtr<Gio::ApplicationCommandLine>
     args.emplace_back(argv[i] != nullptr ? argv[i] : "");
   }
   g_strfreev(argv);
-  for (std::size_t i = 1; i < args.size(); ++i) {
-    const auto& arg = args[i];
-    if (arg == "--display-minimal" || arg == "--minimal") {
-      display_minimal_ = true;
-    } else if (arg == "--page" && i + 1 < args.size()) {
-      page_id_ = args[++i];
-    } else if (arg.compare(0, 7, "--page=") == 0) {
-      page_id_ = arg.substr(7);
-    } else if (arg == "--help" || arg == "-h") {
-      command_line->print(
-          "Usage: lcos-settings [--page PAGE] [--display-minimal]\n"
-          "PAGE is a sidebar id such as display, sound, or power.\n"
-          "PAGE/SECTION opens that section, for example power/system or window-manager/advanced.\n"
-          "--display-minimal opens the hot-plug layout chooser.\n");
-      return 0;
-    } else if (!arg.empty() && arg[0] != '-') {
-      page_id_ = arg;
-    }
+  const CommandLine line = parse_command_line(args);
+  if (line.help) {
+    command_line->print(
+        "Usage: lcos-settings [--page PAGE] [--display-minimal] [--list-pages] [--bt-agent]\n"
+        "PAGE is a sidebar id such as display, sound, or power. --list-pages prints them.\n"
+        "PAGE/SECTION opens that section, for example power/System or window-manager/Advanced.\n"
+        "Aliases (wifi, printer, screensaver) and XFCE dialog names (xfce4-mouse-settings) work.\n"
+        "An unknown PAGE opens Overview. XFCE dialog options such as -d and --socket-id are ignored.\n"
+        "--display-minimal opens the hot-plug layout chooser.\n"
+        "--bt-agent runs the Bluetooth pairing and file agent with no window.\n");
+    return 0;
   }
+  if (line.list_pages) {
+    std::string text;
+    for (const auto& id : page_ids()) {
+      text += id + "\n";
+    }
+    command_line->print(text);
+    return 0;
+  }
+  display_minimal_ = line.display_minimal;
+  page_id_ = line.page;
   activate();
   return 0;
 }

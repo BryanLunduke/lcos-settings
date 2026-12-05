@@ -260,7 +260,7 @@ MainWindow::MainWindow(XfconfStore& store)
       [this](const std::string& id) { mark_page(id); }));
 
   nav_ = {
-      {"overview", "Overview", "computer", "system version hostname memory processor graphics storage kernel uptime resolution xlibre quick settings dark style volume network bluetooth printer panel mixer settings editor", "", PrivKind::Off, overview},
+      {"overview", "Overview", "computer", "system version hostname memory processor graphics storage kernel uptime resolution xlibre quick settings dark style volume network bluetooth printer panel settings editor", "", PrivKind::Off, overview},
       {"appearance", "Appearance", "preferences-desktop-theme", "style theme icons font dpi antialias hinting toolbar scaling", "Look and Feel", PrivKind::Off, appearance},
       {"desktop", "Desktop", "preferences-desktop-wallpaper", "wallpaper background icons menus", "Look and Feel", PrivKind::Off, desktop},
       {"window-manager", "Window Manager", "preferences-system-windows", "focus shortcuts title bar button layout theme placement", "Look and Feel", PrivKind::Off, windows},

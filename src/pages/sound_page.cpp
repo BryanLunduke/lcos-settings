@@ -5,6 +5,7 @@
 #include "logic/atomic_file.hpp"
 #include "logic/sample.hpp"
 #include "logic/themes.hpp"
+#include "logic/volume.hpp"
 #include "ui_util.hpp"
 
 #include <glib.h>
@@ -32,6 +33,22 @@ constexpr const char* kPulsePlayback = "Playback controls need PulseAudio, and i
 void show_percent(Gtk::Scale& scale) {
   scale.signal_format_value().connect([](double value) {
     return std::to_string(static_cast<int>(value + (value >= 0 ? 0.5 : -0.5))) + "%";
+  });
+}
+
+// Balance slider: -100 is all left, 100 all right.
+void tune_balance(Gtk::Scale& scale) {
+  scale.set_range(-100, 100);
+  scale.set_increments(5, 20);
+  scale.set_digits(0);
+  scale.set_value(0);
+  scale.add_mark(0, Gtk::POS_BOTTOM, "");
+  scale.signal_format_value().connect([](double value) -> Glib::ustring {
+    const int rounded = static_cast<int>(value + (value >= 0 ? 0.5 : -0.5));
+    if (rounded == 0) {
+      return "Center";
+    }
+    return (rounded < 0 ? "Left " : "Right ") + std::to_string(rounded < 0 ? -rounded : rounded) + "%";
   });
 }
 
@@ -88,6 +105,8 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
     : store_(store),
       pulse_(pulse),
       output_volume_(Gtk::ORIENTATION_HORIZONTAL),
+      output_balance_(Gtk::ORIENTATION_HORIZONTAL),
+      input_balance_(Gtk::ORIENTATION_HORIZONTAL),
       input_volume_(Gtk::ORIENTATION_HORIZONTAL) {
   begin_mnemonic_page();
   stream_tail_ = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
@@ -121,12 +140,19 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   set_accessible_name(output_mute_, "Mute output");
   set_accessible_name(input_mute_, "Mute input");
   set_accessible_name(input_meter_, "Input level");
+  tune_balance(output_balance_);
+  tune_balance(input_balance_);
+  output_balance_.get_style_context()->add_class("lcos-scale");
+  input_balance_.get_style_context()->add_class("lcos-scale");
+  set_accessible_name(output_balance_, "Output balance");
+  set_accessible_name(input_balance_, "Input balance");
 
   auto* out = make_vbox(8);
   FormGrid out_form;
   out_form.add("Device", output_);
   output_port_label_ = out_form.add("Port", output_port_);
   out_form.add("Volume", *volume_with_tail(stream_tail_, output_volume_));
+  output_balance_label_ = out_form.add("Balance", *volume_with_tail(stream_tail_, output_balance_));
   out_form.add_control(output_mute_);
   out->pack_start(out_form.grid(), Gtk::PACK_SHRINK);
   page->pack_start(*make_frame("Output", *out), Gtk::PACK_SHRINK);
@@ -136,6 +162,7 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   in_form.add("Device", input_);
   input_port_label_ = in_form.add("Port", input_port_);
   in_form.add("Volume", *volume_with_tail(stream_tail_, input_volume_));
+  input_balance_label_ = in_form.add("Balance", *volume_with_tail(stream_tail_, input_balance_));
   in_form.add_control(input_mute_);
   input_meter_.set_mode(Gtk::LEVEL_BAR_MODE_CONTINUOUS);
   input_meter_.set_min_value(0);
@@ -175,13 +202,6 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   page->pack_start(*make_frame("Applications", *apps_), Gtk::PACK_SHRINK);
   recording_ = make_vbox(6);
   page->pack_start(*make_frame("Recording", *recording_), Gtk::PACK_SHRINK);
-  auto* actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
-  actions->get_style_context()->add_class("lcos-actions");
-  auto* advanced = Gtk::manage(new Gtk::Button("Advanced…"));
-  advanced->set_tooltip_text("Open the volume control");
-  advanced->signal_clicked().connect([this] { launch_program(*this, "pavucontrol"); });
-  actions->pack_end(*advanced, Gtk::PACK_SHRINK);
-  page->pack_start(*actions, Gtk::PACK_SHRINK);
 
   auto* events = make_vbox(8);
   event_sounds_.set_label("Event sounds");
@@ -248,6 +268,40 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
       touch(SoundField::InputVolume);
       pulse_.set_source_volume(device->index, static_cast<int>(input_volume_.get_value()));
     }
+  });
+  output_balance_.signal_value_changed().connect([this] {
+    if (freeze_ > 0) {
+      return;
+    }
+    if (const PaDevice* device = selected_sink()) {
+      touch(SoundField::OutputVolume);
+      pulse_.set_sink_balance(device->index, output_balance_.get_value() / 100.0);
+    }
+  });
+  input_balance_.signal_value_changed().connect([this] {
+    if (freeze_ > 0) {
+      return;
+    }
+    if (const PaDevice* device = selected_source()) {
+      touch(SoundField::InputVolume);
+      pulse_.set_source_balance(device->index, input_balance_.get_value() / 100.0);
+    }
+  });
+  output_balance_.signal_button_press_event().connect([this](GdkEventButton*) {
+    output_balance_dragging_ = true;
+    return false;
+  });
+  output_balance_.signal_button_release_event().connect([this](GdkEventButton*) {
+    output_balance_dragging_ = false;
+    return false;
+  });
+  input_balance_.signal_button_press_event().connect([this](GdkEventButton*) {
+    input_balance_dragging_ = true;
+    return false;
+  });
+  input_balance_.signal_button_release_event().connect([this](GdkEventButton*) {
+    input_balance_dragging_ = false;
+    return false;
   });
   output_mute_.signal_toggled().connect([this] {
     if (freeze_ > 0) {
@@ -361,6 +415,9 @@ void SoundPage::on_page_shown() {
 void SoundPage::set_output_controls_sensitive(bool on) {
   output_.set_sensitive(on);
   output_volume_.set_sensitive(on);
+  if (!on) {
+    output_balance_.set_sensitive(false);
+  }
   output_mute_.set_sensitive(on);
   if (!on) {
     output_port_.set_sensitive(false);
@@ -455,7 +512,7 @@ void SoundPage::reconcile_edit() {
       }
     }
     if (snap != nullptr && live != nullptr && live->mute == snap->mute &&
-        live->channel_volumes == snap->volumes) {
+        live->channel_volumes == snap->volumes && source_name_for(live->source) == snap->sink) {
       it = edit_.captures.erase(it);
     } else {
       ++it;
@@ -589,12 +646,36 @@ void SoundPage::take_snapshot() {
     StreamSnap snap;
     snap.application = capture.application;
     snap.media_name = capture.name;
+    snap.sink = source_name_for(capture.source);
     snap.index = capture.index;
     snap.volumes = capture.channel_volumes;
     snap.mute = capture.mute;
     capture_snapshot_.push_back(std::move(snap));
   }
   have_snapshot_ = true;
+}
+
+std::string SoundPage::source_name_for(std::uint32_t index) const {
+  for (const auto& device : pulse_.state().sources) {
+    if (device.index == index) {
+      return device.name;
+    }
+  }
+  return {};
+}
+
+// Mono devices have no balance, so the row hides rather than showing a
+// slider that does nothing.
+void SoundPage::sync_balance(Gtk::Scale& scale, Gtk::Label* label, const PaDevice* device, bool dragging) {
+  const bool show = device != nullptr && can_balance(device->channel_positions);
+  scale.set_visible(show);
+  scale.set_sensitive(show);
+  if (label != nullptr) {
+    label->set_visible(show);
+  }
+  if (show && !dragging) {
+    scale.set_value(std::lround(channel_balance(device->channel_volumes, device->channel_positions) * 100.0));
+  }
 }
 
 std::string SoundPage::sink_name_for(std::uint32_t index) const {
@@ -781,6 +862,9 @@ void SoundPage::revert_page() {
       pulse_.set_capture_volumes(match->index, snap.volumes);
     }
     pulse_.set_capture_mute(match->index, snap.mute);
+    if (!snap.sink.empty()) {
+      pulse_.move_capture_to_source(match->index, snap.sink);
+    }
   }
   edit_ = {};
   have_snapshot_ = false;
@@ -878,6 +962,7 @@ void SoundPage::save_sound_journal() const {
     stream.media = snap.media_name;
     stream.mute = snap.mute;
     stream.volumes = snap.volumes;
+    stream.sink = snap.sink;
     rollback.captures.push_back(std::move(stream));
   }
   const std::string path = sound_journal_path();
@@ -983,6 +1068,9 @@ void SoundPage::restore_sound_journal() {
         pulse_.set_capture_volumes(capture.index, stream.volumes);
       }
       pulse_.set_capture_mute(capture.index, stream.mute);
+      if (!stream.sink.empty()) {
+        pulse_.move_capture_to_source(capture.index, stream.sink);
+      }
       break;
     }
   }
@@ -1111,6 +1199,8 @@ void SoundPage::refresh() {
     }
     input_mute_.set_active(source->mute);
   }
+  sync_balance(output_balance_, output_balance_label_, state.ready ? sink : nullptr, output_balance_dragging_);
+  sync_balance(input_balance_, input_balance_label_, state.ready ? source : nullptr, input_balance_dragging_);
 
   const PaDevice* owner = sink != nullptr ? sink : source;
   const PaCard* card = nullptr;
@@ -1381,9 +1471,31 @@ void SoundPage::update_captures() {
       set_accessible_name(*row.mute, capture.application.empty() ? "Mute recording"
                                                                  : "Mute " + capture.application);
       row.mute->set_active(capture.mute);
-      row.row = make_stream_row(stream_tail_, stream_names_, capture.application, *row.scale, nullptr,
+      row.device = Gtk::manage(new Gtk::ComboBoxText());
+      cap_combo_width(*row.device);
+      set_accessible_name(*row.device, capture.application.empty() ? "Recording input"
+                                                                   : capture.application + " input");
+      row.row = make_stream_row(stream_tail_, stream_names_, capture.application, *row.scale, row.device,
                                *row.mute);
       const std::uint32_t index = capture.index;
+      row.device->signal_changed().connect([this, index] {
+        if (freeze_ > 0) {
+          return;
+        }
+        auto row_at = capture_rows_.find(index);
+        if (row_at == capture_rows_.end() || row_at->second.device == nullptr ||
+            row_at->second.device->get_active_id().empty()) {
+          return;
+        }
+        const std::string wanted = row_at->second.device->get_active_id();
+        for (const auto& live : pulse_.state().captures) {
+          if (live.index == index && source_name_for(live.source) == wanted) {
+            return;
+          }
+        }
+        touch(SoundField::Capture, index);
+        pulse_.move_capture_to_source(index, wanted);
+      });
       row.scale->signal_value_changed().connect([this, index] {
         if (freeze_ > 0) {
           return;
@@ -1427,6 +1539,26 @@ void SoundPage::update_captures() {
       found->second.scale->set_value(capture.volume_percent);
       found->second.mute->set_active(capture.mute);
     }
+    auto live_row = capture_rows_.find(capture.index);
+    if (live_row != capture_rows_.end() && live_row->second.device != nullptr) {
+      Gtk::ComboBoxText* device = live_row->second.device;
+      std::string key;
+      for (const auto& source : pulse_.state().sources) {
+        key += source.name;
+        key.push_back('\n');
+      }
+      if (key != device->get_name()) {
+        device->remove_all();
+        for (const auto& source : pulse_.state().sources) {
+          device->append(source.name, source.description);
+        }
+        device->set_name(key);
+      }
+      const std::string source = source_name_for(capture.source);
+      if (!source.empty() && device->get_active_id() != source) {
+        device->set_active_id(source);
+      }
+    }
   }
   recording_->show_all();
 }
@@ -1462,6 +1594,18 @@ void SoundPage::show_sample() {
   }
   output_volume_.set_value(70);
   input_volume_.set_value(55);
+  for (auto* scale : {&output_balance_, &input_balance_}) {
+    scale->set_visible(true);
+    scale->set_sensitive(true);
+  }
+  output_balance_.set_value(-20);
+  input_balance_.set_value(0);
+  if (output_balance_label_ != nullptr) {
+    output_balance_label_->show();
+  }
+  if (input_balance_label_ != nullptr) {
+    input_balance_label_->show();
+  }
   output_mute_.set_active(false);
   input_mute_.set_active(false);
   input_volume_.set_sensitive(true);
@@ -1512,8 +1656,13 @@ void SoundPage::show_sample() {
   record_scale->set_digits(0);
   record_scale->set_value(60);
   auto* record_mute = Gtk::manage(new Gtk::CheckButton("Mute"));
+  auto* record_device = Gtk::manage(new Gtk::ComboBoxText());
+  record_device->append("alsa_input.built_in", "Built-in Microphone");
+  record_device->append("alsa_input.headset", "USB Headset Microphone");
+  record_device->set_active(1);
+  cap_combo_width(*record_device);
   recording_->pack_start(
-      *make_stream_row(stream_tail_, stream_names_, "Voice", *record_scale, nullptr, *record_mute),
+      *make_stream_row(stream_tail_, stream_names_, "Voice", *record_scale, record_device, *record_mute),
       Gtk::PACK_SHRINK);
   recording_->show_all();
 }

@@ -2,12 +2,16 @@
 
 #include "backends/nm_client.hpp"
 
+#include "backends/nm_build.hpp"
+
 #include "logic/atomic_file.hpp"
+#include "logic/sample.hpp"
 
 #include <NetworkManager.h>
 
 #include <gio/gio.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace lcos {
@@ -112,34 +116,6 @@ std::string ssid_text(GBytes* ssid) {
   return text;
 }
 
-void read_ip4(NMConnection* connection, NetConnection& info) {
-  NMSettingIPConfig* ip4 = nm_connection_get_setting_ip4_config(connection);
-  if (ip4 == nullptr) {
-    info.ipv4_method = "auto";
-    return;
-  }
-  const char* method = nm_setting_ip_config_get_method(ip4);
-  info.ipv4_method = method != nullptr ? method : "auto";
-  const guint count = nm_setting_ip_config_get_num_addresses(ip4);
-  for (guint index = 0; index < count; ++index) {
-    NMIPAddress* address = nm_setting_ip_config_get_address(ip4, index);
-    NetAddress row;
-    const char* text = nm_ip_address_get_address(address);
-    row.address = text != nullptr ? text : "";
-    row.prefix = static_cast<int>(nm_ip_address_get_prefix(address));
-    info.addresses.push_back(std::move(row));
-  }
-  const char* gateway = nm_setting_ip_config_get_gateway(ip4);
-  info.gateway = gateway != nullptr ? gateway : "";
-  const guint dns_count = nm_setting_ip_config_get_num_dns(ip4);
-  for (guint index = 0; index < dns_count; ++index) {
-    const char* dns = nm_setting_ip_config_get_dns(ip4, index);
-    if (dns != nullptr) {
-      info.dns.emplace_back(dns);
-    }
-  }
-}
-
 NMRemoteConnection* connection_by_uuid(NMClient* client, const std::string& uuid) {
   if (client == nullptr || uuid.empty()) {
     return nullptr;
@@ -220,6 +196,85 @@ gboolean add_timeout(gpointer user) {
   return G_SOURCE_REMOVE;
 }
 
+// Runs a nested loop until an async libnm call finishes, for at most 20 s.
+struct CallWait {
+  GMainLoop* loop = nullptr;
+  GObject* object = nullptr;
+  gboolean ok = FALSE;
+  GError* error = nullptr;
+  int kind = 0;  // 0 activate, 1 deactivate, 2 add-and-activate
+};
+
+void call_done(GObject* source, GAsyncResult* result, gpointer user) {
+  auto* wait = static_cast<CallWait*>(user);
+  if (wait->kind == 0) {
+    wait->object = G_OBJECT(nm_client_activate_connection_finish(NM_CLIENT(source), result, &wait->error));
+    wait->ok = wait->object != nullptr;
+  } else if (wait->kind == 1) {
+    wait->ok = nm_client_deactivate_connection_finish(NM_CLIENT(source), result, &wait->error);
+  } else {
+    wait->object =
+        G_OBJECT(nm_client_add_and_activate_connection_finish(NM_CLIENT(source), result, &wait->error));
+    wait->ok = wait->object != nullptr;
+  }
+  if (wait->loop != nullptr) {
+    g_main_loop_quit(wait->loop);
+  }
+}
+
+gboolean call_timeout(gpointer user) {
+  auto* wait = static_cast<CallWait*>(user);
+  if (wait->loop != nullptr && g_main_loop_is_running(wait->loop)) {
+    g_main_loop_quit(wait->loop);
+  }
+  return G_SOURCE_REMOVE;
+}
+
+std::string finish_wait(CallWait& wait, const char* fallback) {
+  wait.loop = g_main_loop_new(nullptr, FALSE);
+  const guint timer = g_timeout_add_seconds(20, call_timeout, &wait);
+  g_main_loop_run(wait.loop);
+  g_source_remove(timer);
+  g_main_loop_unref(wait.loop);
+  wait.loop = nullptr;
+  std::string error;
+  if (!wait.ok) {
+    error = take_error(wait.error, fallback);
+  } else if (wait.error != nullptr) {
+    g_error_free(wait.error);
+  }
+  if (wait.object != nullptr) {
+    g_object_unref(wait.object);
+  }
+  return error;
+}
+
+NMDevice* first_device(NMClient* client, NMDeviceType type) {
+  const GPtrArray* devices = nm_client_get_devices(client);
+  for (guint index = 0; devices != nullptr && index < devices->len; ++index) {
+    auto* device = NM_DEVICE(g_ptr_array_index(devices, index));
+    if (nm_device_get_device_type(device) == type) {
+      return device;
+    }
+  }
+  return nullptr;
+}
+
+NMDevice* device_by_path(NMClient* client, const std::string& path) {
+  if (path.empty()) {
+    return nullptr;
+  }
+  const GPtrArray* devices = nm_client_get_devices(client);
+  for (guint index = 0; devices != nullptr && index < devices->len; ++index) {
+    auto* device = NM_DEVICE(g_ptr_array_index(devices, index));
+    const char* own = nm_object_get_path(NM_OBJECT(device));
+    if (own != nullptr && path == own) {
+      return device;
+    }
+  }
+  return nullptr;
+}
+
 std::string add_connection(NMClient* client, NMConnection* connection) {
   AddWait wait;
   wait.loop = g_main_loop_new(nullptr, FALSE);
@@ -270,8 +325,39 @@ NetSnapshot sample_snapshot() {
   desk.addresses.push_back({"192.168.1.20", 24});
   desk.gateway = "192.168.1.1";
   desk.dns = {"192.168.1.1"};
+  home.ssid = "LCOS";
+  home.key_mgmt = "wpa-psk";
+  home.active = true;
+  desk.active = true;
+  desk.ipv6_method = "auto";
   snapshot.connections.push_back(home);
   snapshot.connections.push_back(desk);
+  snapshot.wifi_device = true;
+  struct Row {
+    const char* ssid;
+    int strength;
+    int frequency;
+    WifiSecurity security;
+  };
+  const Row rows[] = {{"LCOS", 82, 5180, WifiSecurity::WpaPsk},
+                      {"Lunduke Journal Guest", 64, 2437, WifiSecurity::Open},
+                      {"Campus-Secure", 58, 5745, WifiSecurity::Enterprise},
+                      {"Neighbor 6E", 31, 5955, WifiSecurity::Wpa3Sae},
+                      {"Printer-Direct", 18, 2412, WifiSecurity::WpaPsk}};
+  int number = 0;
+  for (const Row& row : rows) {
+    WifiNetwork network;
+    network.ssid = row.ssid;
+    network.strength = row.strength;
+    network.frequency = row.frequency;
+    network.security = row.security;
+    network.iface = "wlan0";
+    network.device_path = "/sample/wlan0";
+    network.ap_path = "/sample/ap/" + std::to_string(number++);
+    network.active = network.ssid == "LCOS";
+    network.saved_uuid = saved_wifi_uuid(snapshot.connections, network.ssid);
+    snapshot.wifi.push_back(network);
+  }
   return snapshot;
 }
 
@@ -290,6 +376,8 @@ NetSnapshot NmClient::snapshot(bool sample) const {
   }
   snapshot.available = true;
   snapshot.plugins = detect_plugins();
+  snapshot.wifi_enabled = nm_client_wireless_get_enabled(client) != FALSE;
+  std::vector<WifiNetwork> raw_wifi;
   const GPtrArray* devices = nm_client_get_devices(client);
   if (devices != nullptr) {
     for (guint index = 0; index < devices->len; ++index) {
@@ -308,6 +396,25 @@ NetSnapshot NmClient::snapshot(bool sample) const {
         if (point != nullptr) {
           link.detail = ssid_text(nm_access_point_get_ssid(point));
         }
+        snapshot.wifi_device = true;
+        const char* device_path = nm_object_get_path(NM_OBJECT(device));
+        const GPtrArray* points = nm_device_wifi_get_access_points(NM_DEVICE_WIFI(device));
+        for (guint at = 0; points != nullptr && at < points->len; ++at) {
+          auto* ap = NM_ACCESS_POINT(g_ptr_array_index(points, at));
+          WifiNetwork network;
+          network.ssid = ssid_text(nm_access_point_get_ssid(ap));
+          const char* ap_path = nm_object_get_path(NM_OBJECT(ap));
+          network.ap_path = ap_path != nullptr ? ap_path : "";
+          network.device_path = device_path != nullptr ? device_path : "";
+          network.iface = link.iface;
+          network.strength = nm_access_point_get_strength(ap);
+          network.frequency = static_cast<int>(nm_access_point_get_frequency(ap));
+          network.security = wifi_security_from_flags(nm_access_point_get_flags(ap),
+                                                      nm_access_point_get_wpa_flags(ap),
+                                                      nm_access_point_get_rsn_flags(ap));
+          network.active = point != nullptr && ap == point;
+          raw_wifi.push_back(std::move(network));
+        }
       }
       if (link.detail.empty()) {
         NMActiveConnection* active = nm_device_get_active_connection(device);
@@ -316,6 +423,15 @@ NetSnapshot NmClient::snapshot(bool sample) const {
         }
       }
       snapshot.links.push_back(std::move(link));
+    }
+  }
+  std::vector<std::string> active_uuids;
+  if (const GPtrArray* actives = nm_client_get_active_connections(client)) {
+    for (guint index = 0; index < actives->len; ++index) {
+      auto* active = NM_ACTIVE_CONNECTION(g_ptr_array_index(actives, index));
+      if (const char* uuid = nm_active_connection_get_uuid(active)) {
+        active_uuids.emplace_back(uuid);
+      }
     }
   }
   const GPtrArray* connections = nm_client_get_connections(client);
@@ -336,12 +452,22 @@ NetSnapshot NmClient::snapshot(bool sample) const {
       info.autoconnect = nm_setting_connection_get_autoconnect(setting) != FALSE;
       info.wifi = info.type == NM_SETTING_WIRELESS_SETTING_NAME;
       info.vpn = info.type == NM_SETTING_VPN_SETTING_NAME || info.type == NM_SETTING_WIREGUARD_SETTING_NAME;
-      read_ip4(NM_CONNECTION(remote), info);
+      read_connection_details(NM_CONNECTION(remote), info);
+      info.active = std::find(active_uuids.begin(), active_uuids.end(), info.uuid) != active_uuids.end();
       if (!info.uuid.empty()) {
         snapshot.connections.push_back(std::move(info));
       }
     }
   }
+  for (auto& network : raw_wifi) {
+    network.saved_uuid = saved_wifi_uuid(snapshot.connections, network.ssid);
+    for (const auto& connection : snapshot.connections) {
+      if (connection.wifi && connection.active && connection.ssid == network.ssid) {
+        network.active = true;
+      }
+    }
+  }
+  snapshot.wifi = merge_wifi_networks(raw_wifi);
   g_object_unref(client);
   return snapshot;
 }
@@ -400,6 +526,42 @@ std::string NmClient::save(const NetConnection& edited, const std::string& passw
     }
   } else {
     g_object_set(ip4, NM_SETTING_IP_CONFIG_GATEWAY, nullptr, nullptr);
+  }
+  {
+    NMSettingIPConfig* ip6 = nm_connection_get_setting_ip6_config(NM_CONNECTION(remote));
+    if (ip6 == nullptr) {
+      ip6 = NM_SETTING_IP_CONFIG(nm_setting_ip6_config_new());
+      nm_connection_add_setting(NM_CONNECTION(remote), NM_SETTING(ip6));
+    }
+    const std::string six = edited.ipv6_method.empty() ? "auto" : edited.ipv6_method;
+    g_object_set(ip6, NM_SETTING_IP_CONFIG_METHOD, six.c_str(), nullptr);
+    nm_setting_ip_config_clear_addresses(ip6);
+    nm_setting_ip_config_clear_dns(ip6);
+    g_object_set(ip6, NM_SETTING_IP_CONFIG_GATEWAY, nullptr, nullptr);
+    if (six == "manual") {
+      for (const auto& address : edited.addresses6) {
+        GError* gerror = nullptr;
+        NMIPAddress* row =
+            nm_ip_address_new(AF_INET6, address.address.c_str(), static_cast<guint>(address.prefix), &gerror);
+        if (row == nullptr) {
+          error = take_error(gerror, "That IPv6 address was not accepted.");
+          g_object_unref(client);
+          return error;
+        }
+        nm_setting_ip_config_add_address(ip6, row);
+        nm_ip_address_unref(row);
+      }
+      if (!edited.gateway6.empty()) {
+        g_object_set(ip6, NM_SETTING_IP_CONFIG_GATEWAY, edited.gateway6.c_str(), nullptr);
+      }
+      for (const auto& dns : edited.dns6) {
+        nm_setting_ip_config_add_dns(ip6, dns.c_str());
+      }
+    } else {
+      for (const auto& dns : edited.dns6) {
+        nm_setting_ip_config_add_dns(ip6, dns.c_str());
+      }
+    }
   }
   if (set_password && edited.wifi) {
     NMSettingWirelessSecurity* security =
@@ -636,6 +798,191 @@ std::string NmClient::import_vpn(const VpnFile& file, const std::string& name) {
   }
   g_free(uuid);
   error = add_connection(client, connection);
+  g_object_unref(connection);
+  g_object_unref(client);
+  return error;
+}
+
+
+std::string NmClient::request_scan() {
+  if (settings_sample()) {
+    return {};
+  }
+  std::string error;
+  NMClient* client = open_client(&error);
+  if (client == nullptr) {
+    return error;
+  }
+  GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
+  bool any = false;
+  const GPtrArray* devices = nm_client_get_devices(client);
+  for (guint index = 0; bus != nullptr && devices != nullptr && index < devices->len; ++index) {
+    auto* device = NM_DEVICE(g_ptr_array_index(devices, index));
+    if (!NM_IS_DEVICE_WIFI(device)) {
+      continue;
+    }
+    any = true;
+    GError* gerror = nullptr;
+    GVariant* reply = g_dbus_connection_call_sync(
+        bus, "org.freedesktop.NetworkManager", nm_object_get_path(NM_OBJECT(device)),
+        "org.freedesktop.NetworkManager.Device.Wireless", "RequestScan", g_variant_new("(a{sv})", nullptr),
+        nullptr, G_DBUS_CALL_FLAGS_NONE, 5000, nullptr, &gerror);
+    if (reply != nullptr) {
+      g_variant_unref(reply);
+    } else {
+      // NetworkManager refuses a scan while one is running; that is not a failure.
+      const std::string text = take_error(gerror, "");
+      if (text.find("scanning") == std::string::npos && text.find("not allowed") == std::string::npos &&
+          text.find("ScanNotAllowed") == std::string::npos) {
+        error = text.empty() ? "NetworkManager did not start a scan." : text;
+      }
+    }
+  }
+  if (bus != nullptr) {
+    g_object_unref(bus);
+  }
+  g_object_unref(client);
+  if (!any && error.empty()) {
+    error = "There is no Wi-Fi adapter.";
+  }
+  return error;
+}
+
+std::string NmClient::activate(const std::string& uuid, const std::string& device_path,
+                               const std::string& ap_path) {
+  if (uuid.rfind("sample-", 0) == 0) {
+    return {};
+  }
+  std::string error;
+  NMClient* client = open_client(&error);
+  if (client == nullptr) {
+    return error;
+  }
+  NMRemoteConnection* remote = connection_by_uuid(client, uuid);
+  if (remote == nullptr) {
+    g_object_unref(client);
+    return "That connection is no longer saved.";
+  }
+  NMDevice* device = device_by_path(client, device_path);
+  if (device == nullptr && !device_path.empty()) {
+    g_object_unref(client);
+    return "That network adapter is gone.";
+  }
+  if (device == nullptr) {
+    NMSettingConnection* setting = nm_connection_get_setting_connection(NM_CONNECTION(remote));
+    const char* type = setting != nullptr ? nm_setting_connection_get_connection_type(setting) : nullptr;
+    if (type != nullptr && std::strcmp(type, NM_SETTING_WIRELESS_SETTING_NAME) == 0) {
+      device = first_device(client, NM_DEVICE_TYPE_WIFI);
+    } else if (type != nullptr && std::strcmp(type, NM_SETTING_WIRED_SETTING_NAME) == 0) {
+      device = first_device(client, NM_DEVICE_TYPE_ETHERNET);
+    }
+  }
+  CallWait wait;
+  wait.kind = 0;
+  nm_client_activate_connection_async(client, NM_CONNECTION(remote), device,
+                                      ap_path.empty() ? nullptr : ap_path.c_str(), nullptr, call_done, &wait);
+  error = finish_wait(wait, "NetworkManager did not start that connection.");
+  g_object_unref(client);
+  return error;
+}
+
+std::string NmClient::disconnect(const std::string& uuid) {
+  if (uuid.rfind("sample-", 0) == 0) {
+    return {};
+  }
+  std::string error;
+  NMClient* client = open_client(&error);
+  if (client == nullptr) {
+    return error;
+  }
+  bool found = false;
+  const GPtrArray* actives = nm_client_get_active_connections(client);
+  std::vector<NMActiveConnection*> matches;
+  for (guint index = 0; actives != nullptr && index < actives->len; ++index) {
+    auto* active = NM_ACTIVE_CONNECTION(g_ptr_array_index(actives, index));
+    const char* own = nm_active_connection_get_uuid(active);
+    if (own != nullptr && uuid == own) {
+      matches.push_back(NM_ACTIVE_CONNECTION(g_object_ref(active)));
+    }
+  }
+  for (NMActiveConnection* active : matches) {
+    found = true;
+    CallWait wait;
+    wait.kind = 1;
+    nm_client_deactivate_connection_async(client, active, nullptr, call_done, &wait);
+    const std::string failed = finish_wait(wait, "NetworkManager did not disconnect.");
+    if (error.empty()) {
+      error = failed;
+    }
+    g_object_unref(active);
+  }
+  g_object_unref(client);
+  if (!found) {
+    return {};
+  }
+  return error;
+}
+
+std::string NmClient::add(const ConnectionDraft& draft, std::string* uuid) {
+  std::string error;
+  NMConnection* connection = build_connection(draft, &error);
+  if (connection == nullptr) {
+    return error;
+  }
+  if (uuid != nullptr) {
+    *uuid = nm_connection_get_uuid(connection);
+  }
+  if (settings_sample()) {
+    g_object_unref(connection);
+    return {};
+  }
+  NMClient* client = open_client(&error);
+  if (client == nullptr) {
+    g_object_unref(connection);
+    return error;
+  }
+  error = add_connection(client, connection);
+  g_object_unref(connection);
+  g_object_unref(client);
+  return error;
+}
+
+std::string NmClient::connect_wifi(const WifiNetwork& network, const ConnectionDraft& draft) {
+  if (settings_sample()) {
+    return connection_draft_error(draft);
+  }
+  if (draft.hidden || network.ap_path.empty()) {
+    std::string uuid;
+    std::string error = add(draft, &uuid);
+    if (!error.empty()) {
+      return error;
+    }
+    return activate(uuid, network.device_path, {});
+  }
+  std::string error;
+  NMConnection* connection = build_connection(draft, &error);
+  if (connection == nullptr) {
+    return error;
+  }
+  NMClient* client = open_client(&error);
+  if (client == nullptr) {
+    g_object_unref(connection);
+    return error;
+  }
+  NMDevice* device = device_by_path(client, network.device_path);
+  if (device == nullptr) {
+    device = first_device(client, NM_DEVICE_TYPE_WIFI);
+  }
+  if (device == nullptr) {
+    g_object_unref(connection);
+    g_object_unref(client);
+    return "There is no Wi-Fi adapter.";
+  }
+  CallWait wait;
+  wait.kind = 2;
+  nm_client_add_and_activate_connection_async(client, connection, device, network.ap_path.c_str(), nullptr,
+                                              call_done, &wait);
+  error = finish_wait(wait, "NetworkManager did not join that network.");
   g_object_unref(connection);
   g_object_unref(client);
   return error;

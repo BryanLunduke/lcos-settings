@@ -40,7 +40,8 @@ struct SoundRollbackStream {
   std::string media;
   bool mute = false;
   std::vector<unsigned> volumes;
-  // Playback output to put the stream back on. Empty leaves the device alone.
+  // Playback output (or, for a capture, the recording input) to put the
+  // stream back on. Empty leaves the device alone.
   std::string sink;
 };
 

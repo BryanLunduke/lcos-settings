@@ -390,7 +390,8 @@ std::string format_sound_rollback(const SoundRollback& rollback) {
   out << "captures\t" << rollback.captures.size() << '\n';
   for (const auto& stream : rollback.captures) {
     out << "capture\t" << encode(stream.application) << '\t' << encode(stream.media) << '\t'
-        << (stream.mute ? '1' : '0') << '\t' << volumes_text(stream.volumes) << '\n';
+        << (stream.mute ? '1' : '0') << '\t' << volumes_text(stream.volumes) << '\t'
+        << encode(stream.sink) << '\n';
   }
   return out.str();
 }
@@ -507,6 +508,10 @@ bool parse_sound_rollback(const std::string& text, SoundRollback& rollback, std:
         if (fields.size() < 5 || !decode(fields[1], stream.application, error) ||
             !decode(fields[2], stream.media, error) || !flag(3, stream.mute) ||
             !volumes_from(fields[4], stream.volumes)) {
+          return false;
+        }
+        // The sixth field (1.1) is the source the recording was moved from.
+        if (fields.size() >= 6 && !decode(fields[5], stream.sink, error)) {
           return false;
         }
         rollback.captures.push_back(std::move(stream));

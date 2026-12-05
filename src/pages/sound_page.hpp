@@ -87,6 +87,8 @@ class SoundPage : public SettingsPage {
   void update_apps();
   void update_captures();
   std::string sink_name_for(std::uint32_t index) const;
+  std::string source_name_for(std::uint32_t index) const;
+  void sync_balance(Gtk::Scale& scale, Gtk::Label* label, const PaDevice* device, bool dragging);
   void take_snapshot();
   void save_sound_journal() const;
   void restore_sound_journal();
@@ -105,6 +107,8 @@ class SoundPage : public SettingsPage {
   int freeze_ = 0;
   bool output_dragging_ = false;
   bool input_dragging_ = false;
+  bool output_balance_dragging_ = false;
+  bool input_balance_dragging_ = false;
   bool sound_dirty_ = false;
   bool have_snapshot_ = false;
   SoundEdit edit_;
@@ -132,6 +136,10 @@ class SoundPage : public SettingsPage {
   Gtk::Label* input_port_label_ = nullptr;
   Gtk::Label* profile_label_ = nullptr;
   Gtk::Scale output_volume_;
+  Gtk::Scale output_balance_;
+  Gtk::Scale input_balance_;
+  Gtk::Label* output_balance_label_ = nullptr;
+  Gtk::Label* input_balance_label_ = nullptr;
   Gtk::CheckButton output_mute_;
   Gtk::ComboBoxText input_;
   Gtk::ComboBoxText input_port_;

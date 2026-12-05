@@ -43,6 +43,28 @@ enum class PowerChoiceKind { Inactivity, Button, Lid, Dpms };
 std::vector<PowerChoice> power_choices(PowerChoiceKind kind, bool can_suspend, bool can_hibernate,
                                        bool can_hybrid, bool capabilities_known);
 
+// xfce4-screensaver /saver/mode. Single uses the first id in /saver/themes/list.
+inline constexpr int kSaverModeBlank = 0;
+inline constexpr int kSaverModeRandom = 1;
+inline constexpr int kSaverModeSingle = 2;
+
+struct SaverTheme {
+  std::string id;    // "screensavers-" + desktop file stem, as xfce4-screensaver names it
+  std::string name;  // Name= from the desktop file
+};
+
+// Reads <root>/screensavers/*.desktop for each applications root. The first
+// root with an id wins. Sorted by name. Hidden=true is ignored on purpose:
+// the stock theme files set it to stay out of the menu, not to be disabled.
+std::vector<SaverTheme> scan_saver_themes(const std::vector<std::string>& application_roots);
+// Unknown stored values are blank, which is what xfce4-screensaver does.
+int saver_mode_from_stored(int stored);
+// The /saver/themes/list to store for a mode. Random keeps every theme,
+// single keeps the chosen one, blank keeps the list as it was.
+std::vector<std::string> saver_theme_list_for(int mode, const std::string& single,
+                                              const std::vector<SaverTheme>& themes,
+                                              const std::vector<std::string>& current);
+
 }  // namespace lcos
 
 #endif

@@ -198,4 +198,81 @@ std::string format_upower_measure(double value, const char* unit) {
   return buffer;
 }
 
+std::vector<SaverTheme> scan_saver_themes(const std::vector<std::string>& application_roots) {
+  std::vector<SaverTheme> themes;
+  for (const auto& root : application_roots) {
+    const std::string directory = root + "/screensavers";
+    GDir* dir = g_dir_open(directory.c_str(), 0, nullptr);
+    if (dir == nullptr) {
+      continue;
+    }
+    std::vector<std::string> names;
+    while (const char* name = g_dir_read_name(dir)) {
+      names.emplace_back(name);
+    }
+    g_dir_close(dir);
+    std::sort(names.begin(), names.end());
+    for (const auto& file : names) {
+      if (file.size() <= 8 || file.compare(file.size() - 8, 8, ".desktop") != 0) {
+        continue;
+      }
+      SaverTheme theme;
+      theme.id = "screensavers-" + file.substr(0, file.size() - 8);
+      bool seen = false;
+      for (const auto& have : themes) {
+        seen = seen || have.id == theme.id;
+      }
+      if (seen) {
+        continue;
+      }
+      GKeyFile* key_file = g_key_file_new();
+      const std::string path = directory + "/" + file;
+      if (!g_key_file_load_from_file(key_file, path.c_str(), G_KEY_FILE_NONE, nullptr)) {
+        g_key_file_free(key_file);
+        continue;
+      }
+      gchar* exec = g_key_file_get_string(key_file, "Desktop Entry", "Exec", nullptr);
+      gchar* label = g_key_file_get_locale_string(key_file, "Desktop Entry", "Name", nullptr, nullptr);
+      if (exec != nullptr && exec[0] != '\0') {
+        theme.name = label != nullptr && label[0] != '\0' ? label : theme.id;
+        themes.push_back(theme);
+      }
+      g_free(exec);
+      g_free(label);
+      g_key_file_free(key_file);
+    }
+  }
+  std::stable_sort(themes.begin(), themes.end(),
+                   [](const SaverTheme& a, const SaverTheme& b) { return a.name < b.name; });
+  return themes;
+}
+
+int saver_mode_from_stored(int stored) {
+  if (stored == kSaverModeRandom || stored == kSaverModeSingle) {
+    return stored;
+  }
+  return kSaverModeBlank;
+}
+
+std::vector<std::string> saver_theme_list_for(int mode, const std::string& single,
+                                              const std::vector<SaverTheme>& themes,
+                                              const std::vector<std::string>& current) {
+  if (mode == kSaverModeRandom) {
+    std::vector<std::string> ids;
+    for (const auto& theme : themes) {
+      ids.push_back(theme.id);
+    }
+    return ids;
+  }
+  if (mode == kSaverModeSingle) {
+    if (!single.empty()) {
+      return {single};
+    }
+    if (!themes.empty()) {
+      return {themes.front().id};
+    }
+  }
+  return current;
+}
+
 }  // namespace lcos

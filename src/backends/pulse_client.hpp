@@ -25,6 +25,8 @@ struct PaDevice {
   int volume_percent = 0;
   bool mute = false;
   std::vector<std::uint32_t> channel_volumes;
+  // pa_channel_position_t per channel, for balance.
+  std::vector<int> channel_positions;
   std::string active_port;
   std::vector<PaPort> ports;
 };
@@ -107,6 +109,10 @@ class PulseClient {
   void set_capture_volume(std::uint32_t index, int percent);
   void set_capture_volumes(std::uint32_t index, const std::vector<std::uint32_t>& volumes);
   void set_capture_mute(std::uint32_t index, bool mute);
+  void move_capture_to_source(std::uint32_t index, const std::string& source_name);
+  // -1 left to 1 right. Does nothing for a device without left and right channels.
+  void set_sink_balance(std::uint32_t index, double balance);
+  void set_source_balance(std::uint32_t index, double balance);
   void set_peak_source(const std::string& source_name);
   void set_card_profile(std::uint32_t index, const std::string& profile);
 

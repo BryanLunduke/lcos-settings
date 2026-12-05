@@ -14,6 +14,15 @@
 namespace lcos {
 namespace {
 
+// logic/volume.hpp keeps these numbers so balance is testable without libpulse.
+static_assert(PA_CHANNEL_POSITION_FRONT_LEFT == 1 && PA_CHANNEL_POSITION_FRONT_RIGHT == 2, "positions");
+static_assert(PA_CHANNEL_POSITION_REAR_LEFT == 5 && PA_CHANNEL_POSITION_REAR_RIGHT == 6, "positions");
+static_assert(PA_CHANNEL_POSITION_FRONT_LEFT_OF_CENTER == 8 && PA_CHANNEL_POSITION_FRONT_RIGHT_OF_CENTER == 9,
+              "positions");
+static_assert(PA_CHANNEL_POSITION_SIDE_LEFT == 10 && PA_CHANNEL_POSITION_SIDE_RIGHT == 11, "positions");
+static_assert(PA_CHANNEL_POSITION_TOP_FRONT_LEFT == 45 && PA_CHANNEL_POSITION_TOP_FRONT_RIGHT == 46, "positions");
+static_assert(PA_CHANNEL_POSITION_TOP_REAR_LEFT == 48 && PA_CHANNEL_POSITION_TOP_REAR_RIGHT == 49, "positions");
+
 void unref_op(pa_operation* operation) {
   if (operation != nullptr) {
     pa_operation_unref(operation);
@@ -39,6 +48,9 @@ void sink_cb(pa_context*, const pa_sink_info* info, int eol, void* user) {
   device.mute = info->mute != 0;
   for (uint8_t channel = 0; channel < info->volume.channels; ++channel) {
     device.channel_volumes.push_back(info->volume.values[channel]);
+    device.channel_positions.push_back(channel < info->channel_map.channels
+                                           ? static_cast<int>(info->channel_map.map[channel])
+                                           : -1);
   }
   if (info->active_port != nullptr && info->active_port->name != nullptr) {
     device.active_port = info->active_port->name;
@@ -80,6 +92,9 @@ void source_cb(pa_context*, const pa_source_info* info, int eol, void* user) {
   device.mute = info->mute != 0;
   for (uint8_t channel = 0; channel < info->volume.channels; ++channel) {
     device.channel_volumes.push_back(info->volume.values[channel]);
+    device.channel_positions.push_back(channel < info->channel_map.channels
+                                           ? static_cast<int>(info->channel_map.map[channel])
+                                           : -1);
   }
   if (info->active_port != nullptr && info->active_port->name != nullptr) {
     device.active_port = info->active_port->name;
@@ -554,6 +569,31 @@ void PulseClient::set_capture_mute(std::uint32_t index, bool mute) {
     return;
   }
   unref_op(pa_context_set_source_output_mute(impl_->context, index, mute ? 1 : 0, nullptr, nullptr));
+}
+
+void PulseClient::move_capture_to_source(std::uint32_t index, const std::string& source_name) {
+  if (impl_->context == nullptr || source_name.empty()) {
+    return;
+  }
+  unref_op(pa_context_move_source_output_by_name(impl_->context, index, source_name.c_str(), nullptr,
+                                                 nullptr));
+}
+
+void PulseClient::set_sink_balance(std::uint32_t index, double balance) {
+  const PaDevice* device = find_sink(index);
+  if (device == nullptr || !can_balance(device->channel_positions)) {
+    return;
+  }
+  set_sink_volumes(index, set_channel_balance(device->channel_volumes, device->channel_positions, balance));
+}
+
+void PulseClient::set_source_balance(std::uint32_t index, double balance) {
+  const PaDevice* device = find_source(index);
+  if (device == nullptr || !can_balance(device->channel_positions)) {
+    return;
+  }
+  set_source_volumes(index,
+                     set_channel_balance(device->channel_volumes, device->channel_positions, balance));
 }
 
 void PulseClient::set_peak_source(const std::string& source_name) {

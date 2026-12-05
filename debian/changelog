@@ -1,3 +1,29 @@
+lcos-settings (1.1.0-4) unstable; urgency=medium
+
+  * LCOS 1.1 drops the XFCE Settings menu. Command Center covers its jobs
+    and never runs nm-connection-editor, system-config-printer, blueman,
+    pavucontrol, xfce4-settings-manager, the panel preferences, or another
+    XFCE settings dialog. A test checks the source for those names.
+  * --page ids for the 1.1 wrappers, --list-pages, and Overview for an
+    unknown page. XFCE dialog options are ignored.
+  * Power: screen saver style, cycle time, and lock delays.
+  * Sound: move recording streams between inputs, and output balance.
+  * Network: Wi-Fi list with connect, disconnect, rescan, and hidden
+    networks; add Wi-Fi and wired connections; IPv6; link-local and
+    disabled IPv4; WPA-Enterprise with PEAP, TTLS, and TLS.
+  * Printers: add a printer through CUPS, driverless (IPP Everywhere) or
+    with a PPD driver, and set paper, two-sided, colour, quality, and the
+    default printer.
+  * Bluetooth: rename devices, discoverable time, send files, and an
+    asynchronous Pair. New session agent, lcos-settings --bt-agent, started
+    from /etc/xdg/autostart: BlueZ default agent with PIN, passkey, and
+    confirm dialogs, and obexd agent that saves accepted files in
+    Downloads.
+  * Recommends: drop system-config-printer, network-manager-gnome, and
+    blueman; add bluez, bluez-obexd, and cups-client.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Fri, 04 Dec 2026 23:50:00 -0600
+
 lcos-settings (1.1.0-3) unstable; urgency=medium
 
   * Restore both the GTK theme and the window borders when Cancel undoes
