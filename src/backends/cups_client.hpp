@@ -5,6 +5,7 @@
 #include "logic/printers.hpp"
 
 #include <string>
+#include <vector>
 
 namespace lcos {
 
@@ -17,6 +18,17 @@ class CupsClient {
   std::string print_test_page(const std::string& name);
   std::string remove_printer(const std::string& name);
   std::string cancel_job(const std::string& printer, int job_id);
+
+  // CUPS-Get-Devices. Blocks for up to timeout seconds while the backends
+  // look; call it from a worker thread. Safe to call from any thread.
+  std::vector<PrinterDevice> devices(int timeout, std::string* error) const;
+  // CUPS-Get-PPDs. Also blocks; call it from a worker thread.
+  std::vector<PrinterDriver> drivers(std::string* error) const;
+  // CUPS-Add-Modify-Printer for a new queue, enabled and accepting jobs.
+  std::string add_printer(const NewPrinter& printer);
+  std::string options(const std::string& name, PrinterOptions& out) const;
+  // Saves media, sides, color mode, and quality as the queue's job defaults.
+  std::string set_options(const std::string& name, const PrinterOptions& options);
 };
 
 }  // namespace lcos

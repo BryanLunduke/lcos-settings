@@ -19,7 +19,7 @@ class PrintersPage : public SettingsPage {
  public:
   PrintersPage();
   Glib::ustring title() const override { return "Printers"; }
-  Glib::ustring summary() const override { return "Queues, jobs, and a test page."; }
+  Glib::ustring summary() const override { return "Add printers, queues, job defaults, jobs, and a test page."; }
   bool has_pending() const override { return dirty_; }
   bool commit_pending() override;
   void revert_page() override;

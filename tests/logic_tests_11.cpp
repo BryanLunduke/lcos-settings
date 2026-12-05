@@ -3,8 +3,11 @@
 // page ids for the XFCE wrappers, screen saver, sound balance, Wi-Fi,
 // printers, and Bluetooth.
 
+#include "backends/nm_build.hpp"
+#include "logic/network_model.hpp"
 #include "logic/page_ids.hpp"
 #include "logic/power.hpp"
+#include "logic/printers.hpp"
 #include "logic/rollback_journal.hpp"
 #include "logic/volume.hpp"
 
@@ -12,6 +15,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -96,20 +100,41 @@ void test_no_external_settings_programs() {
   if (root == nullptr) {
     return;
   }
-  const char* banned[] = {"\"pavucontrol",           "\"nm-connection-editor", "\"system-config-printer",
-                          "\"blueman-",              "\"xfce4-panel --preferences",
-                          "\"xfce4-settings-manager", "\"xfce4-screensaver-preferences"};
+  // The packaging diverts most of these to wrappers that open Command
+  // Center, so running one from here would loop back into this program.
+  const char* banned[] = {"\"pavucontrol",
+                          "\"nm-connection-editor",
+                          "\"system-config-printer",
+                          "\"blueman-",
+                          "\"xfce4-panel --preferences",
+                          "\"xfce4-panel -p",
+                          "\"xfce4-settings-manager",
+                          "\"xfce4-screensaver-preferences",
+                          "\"xfce4-notifyd-config",
+                          "\"xfdesktop-settings",
+                          "\"xfce4-power-manager-settings",
+                          "\"xfce4-display-settings",
+                          "\"xfce4-keyboard-settings",
+                          "\"xfce4-mouse-settings",
+                          "\"xfce4-appearance-settings",
+                          "\"xfwm4-settings",
+                          "\"xfwm4-tweaks-settings",
+                          "\"xfce4-accessibility-settings",
+                          "\"xfce4-mime-settings",
+                          "\"xfce4-session-settings",
+                          "\"xfce4-color-settings",
+                          "\"thunar-volman-settings",
+                          "\"xfce4-clipman-settings"};
   int scanned = 0;
   for (const auto& entry : fs::recursive_directory_iterator(fs::path(root) / "src")) {
     if (!entry.is_regular_file()) {
       continue;
     }
     const auto ext = entry.path().extension();
-    if (ext != ".cpp" && ext != ".hpp") {
+    // Only .cpp: headers may name these programs in comments. Aliases live
+    // in page_ids.cpp so wrappers can land on a page.
+    if (ext != ".cpp" || entry.path().filename() == "page_ids.cpp") {
       continue;
-    }
-    if (entry.path().filename() == "page_ids.cpp") {
-      continue;  // Aliases name those programs so their wrappers land on a page.
     }
     ++scanned;
     const std::string text = read_file(entry.path());
@@ -213,6 +238,200 @@ void test_sound_balance_and_capture_move() {
   EXPECT(older.captures.size() == 1 && older.captures[0].sink.empty());
 }
 
+using namespace lcos;
+
+void test_network_helpers() {
+  EXPECT(wifi_security_from_flags(0, 0, 0) == WifiSecurity::Open);
+  EXPECT(wifi_security_from_flags(0x1, 0, 0) == WifiSecurity::Wep);  // privacy, no WPA
+  EXPECT(wifi_security_from_flags(0, 0x108, 0x108) == WifiSecurity::WpaPsk);
+  EXPECT(wifi_security_from_flags(0, 0, 0x400) == WifiSecurity::Wpa3Sae);
+  EXPECT(wifi_security_from_flags(0, 0x208, 0x208) == WifiSecurity::Enterprise);
+  EXPECT(wifi_security_from_flags(0, 0, 0x800) == WifiSecurity::Owe);
+  EXPECT(wifi_security_label(WifiSecurity::WpaPsk).find("WPA") != std::string::npos);
+  EXPECT(wifi_key_mgmt(WifiSecurity::Wpa3Sae) == "sae");
+  EXPECT(wifi_needs_secret(WifiSecurity::WpaPsk));
+  EXPECT(!wifi_needs_secret(WifiSecurity::Open));
+  EXPECT(wifi_signal_icon(90) == "network-wireless-signal-excellent");
+  EXPECT(wifi_signal_icon(10) == "network-wireless-signal-weak");
+
+  std::vector<WifiNetwork> raw = {
+      {"Home", "/ap/1", "/dev/1", "wlan0", 40, 2412, WifiSecurity::WpaPsk, false, {}},
+      {"Home", "/ap/2", "/dev/1", "wlan0", 80, 5180, WifiSecurity::WpaPsk, true, "uuid-home"},
+      {"Cafe", "/ap/3", "/dev/1", "wlan0", 50, 2437, WifiSecurity::Open, false, {}},
+      {"", "/ap/4", "/dev/1", "wlan0", 99, 5180, WifiSecurity::Open, false, {}},
+  };
+  const auto merged = merge_wifi_networks(raw);
+  EXPECT(merged.size() == 2);
+  EXPECT(merged.size() == 2 && merged[0].ssid == "Home" && merged[0].active && merged[0].strength == 80);
+  EXPECT(merged.size() == 2 && merged[0].saved_uuid == "uuid-home");
+  EXPECT(merged.size() == 2 && merged[1].ssid == "Cafe");
+
+  Ipv6Edit six;
+  six.method = "manual";
+  six.address = "2001:db8::1/64";
+  EXPECT(ipv6_edit_error(six).empty());
+  six.address = "not-an-ip";
+  EXPECT(!ipv6_edit_error(six).empty());
+  EXPECT(ipv6_host_ok("::1"));
+  EXPECT(!ipv6_host_ok("192.168.1.1"));
+
+  ConnectionDraft draft;
+  draft.ssid = "Home";
+  draft.security = WifiSecurity::WpaPsk;
+  draft.secret = "short";
+  EXPECT(!connection_draft_error(draft).empty());
+  draft.secret = "long enough";
+  EXPECT(connection_draft_error(draft).empty());
+  draft.security = WifiSecurity::Enterprise;
+  draft.eap.method = "peap";
+  draft.eap.identity = "user";
+  draft.eap.password = "pass";
+  draft.eap.no_ca = true;
+  EXPECT(connection_draft_error(draft).empty());
+  draft.eap.no_ca = false;
+  EXPECT(!connection_draft_error(draft).empty());
+
+  draft = ConnectionDraft();
+  draft.ssid = "Home";
+  draft.security = WifiSecurity::WpaPsk;
+  draft.secret = "long enough";
+  std::string error;
+  NMConnection* connection = build_connection(draft, &error);
+  EXPECT(connection != nullptr);
+  EXPECT(error.empty());
+  if (connection != nullptr) {
+    NetConnection info;
+    read_connection_details(connection, info);
+    EXPECT(info.ssid == "Home");
+    EXPECT(info.key_mgmt == "wpa-psk");
+    EXPECT(info.ipv4_method == "auto");
+    EXPECT(info.ipv6_method == "auto");
+    g_object_unref(connection);
+  }
+
+  draft = ConnectionDraft();
+  draft.kind = "ethernet";
+  draft.name = "Desk";
+  draft.ipv4.method = "manual";
+  draft.ipv4.address = "10.0.0.5/24";
+  draft.ipv4.gateway = "10.0.0.1";
+  draft.ipv6.method = "disabled";
+  connection = build_connection(draft, &error);
+  EXPECT(connection != nullptr);
+  if (connection != nullptr) {
+    NetConnection info;
+    read_connection_details(connection, info);
+    EXPECT(info.ipv4_method == "manual");
+    EXPECT(info.addresses.size() == 1 && info.addresses[0].address == "10.0.0.5");
+    EXPECT(info.ipv6_method == "disabled");
+    g_object_unref(connection);
+  }
+}
+
+// TLS and PEAP-with-CA need real certificate files; libnm parses them.
+void test_enterprise_builder() {
+  const fs::path dir = fs::temp_directory_path() / ("lcos-eap-" + std::to_string(getpid()));
+  fs::create_directories(dir);
+  const std::string ca = (dir / "ca.pem").string();
+  const std::string key = (dir / "client.key").string();
+  const std::string cert = (dir / "client.pem").string();
+  const std::string command = "openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=lcos-test-ca -keyout '" +
+                              (dir / "ca.key").string() + "' -out '" + ca +
+                              "' >/dev/null 2>&1 && openssl req -x509 -newkey rsa:2048 -nodes -days 2 "
+                              "-subj /CN=lcos-test-user -keyout '" +
+                              key + "' -out '" + cert + "' >/dev/null 2>&1";
+  if (std::system(command.c_str()) != 0) {
+    std::cout << "SKIP: openssl not available for the 802.1X certificate checks\n";
+    fs::remove_all(dir);
+    return;
+  }
+  ConnectionDraft draft;
+  draft.ssid = "Campus";
+  draft.security = WifiSecurity::Enterprise;
+  draft.eap.method = "peap";
+  draft.eap.phase2 = "mschapv2";
+  draft.eap.identity = "user";
+  draft.eap.password = "pass";
+  draft.eap.anonymous_identity = "anon@example.org";
+  draft.eap.ca_cert = ca;
+  draft.eap.domain = "example.org";
+  std::string error;
+  NMConnection* connection = build_connection(draft, &error);
+  EXPECT(connection != nullptr);
+  if (connection != nullptr) {
+    NMSetting8021x* x = nm_connection_get_setting_802_1x(connection);
+    EXPECT(x != nullptr);
+    if (x != nullptr) {
+      EXPECT(nm_setting_802_1x_get_num_eap_methods(x) == 1);
+      EXPECT(std::string(nm_setting_802_1x_get_eap_method(x, 0)) == "peap");
+      EXPECT(std::string(nm_setting_802_1x_get_phase2_auth(x)) == "mschapv2");
+      EXPECT(std::string(nm_setting_802_1x_get_anonymous_identity(x)) == "anon@example.org");
+      EXPECT(std::string(nm_setting_802_1x_get_ca_cert_path(x)) == ca);
+      EXPECT(std::string(nm_setting_802_1x_get_domain_suffix_match(x)) == "example.org");
+    }
+    g_object_unref(connection);
+  }
+  draft.eap = EapSettings();
+  draft.eap.method = "tls";
+  draft.eap.identity = "user";
+  draft.eap.ca_cert = ca;
+  draft.eap.client_cert = cert;
+  draft.eap.private_key = key;
+  connection = build_connection(draft, &error);
+  EXPECT(connection != nullptr);
+  if (connection == nullptr) {
+    std::cerr << "tls build: " << error << "\n";
+  } else {
+    NMSetting8021x* x = nm_connection_get_setting_802_1x(connection);
+    EXPECT(x != nullptr && std::string(nm_setting_802_1x_get_eap_method(x, 0)) == "tls");
+    EXPECT(x != nullptr && std::string(nm_setting_802_1x_get_client_cert_path(x)) == cert);
+    g_object_unref(connection);
+  }
+  draft.eap.ca_cert = (dir / "missing.pem").string();
+  connection = build_connection(draft, &error);
+  EXPECT(connection == nullptr);
+  EXPECT(error.find("CA certificate") != std::string::npos);
+  fs::remove_all(dir);
+}
+
+void test_printer_helpers() {
+  EXPECT(printer_queue_name("Office Laser!") == "Office_Laser");
+  EXPECT(printer_queue_name("") == "Printer");
+  EXPECT(printer_queue_error("Office").empty());
+  EXPECT(!printer_queue_error("Bad Name").empty());
+  EXPECT(printer_uri_error("ipp://host/ipp/print").empty());
+  EXPECT(!printer_uri_error("not-a-uri").empty());
+  EXPECT(printer_uri_driverless("ipp://host/ipp/print"));
+  EXPECT(printer_uri_driverless("ipps://host/ipp/print"));
+  EXPECT(printer_uri_driverless("dnssd://Name._ipp._tcp.local/"));
+  EXPECT(!printer_uri_driverless("socket://192.168.1.50"));
+  EXPECT(media_label("na_letter_8.5x11in") == "US Letter");
+  EXPECT(sides_label("two-sided-long-edge").find("Long") != std::string::npos);
+  EXPECT(color_mode_label("monochrome") == "Black and white");
+  EXPECT(quality_label(5) == "High");
+
+  std::vector<PrinterDevice> devices = {
+      {"socket", "Socket", "Unknown", "network", "", ""},
+      {"ipp://a/ipp/print", "Alpha", "Brother HL", "network", "MFG:Brother;MDL:HL;", ""},
+      {"usb://Lunduke/Label", "Label", "Lunduke Label", "direct", "MFG:Lunduke;", ""},
+      {"ipp://a/ipp/print", "Alpha again", "Brother HL", "network", "MFG:Brother;", ""},
+  };
+  const auto sorted = sort_printer_devices(devices);
+  EXPECT(sorted.size() == 2);
+  EXPECT(sorted.size() == 2 && sorted[0].uri == "ipp://a/ipp/print");
+  EXPECT(sorted.size() == 2 && sorted[1].uri.rfind("usb://", 0) == 0);
+  EXPECT(!sorted.empty() && printer_make_guess(sorted[0]) == "Brother");
+
+  std::vector<PrinterDriver> drivers = {
+      {"drv://a", "HP", "HP DeskJet"},
+      {"drv://b", "Brother", "Brother HL-L2350DW"},
+      {"drv://c", "HP", "HP LaserJet"},
+  };
+  EXPECT(driver_makes(drivers).size() == 2);
+  EXPECT(drivers_for_make(drivers, "HP").size() == 2);
+  EXPECT(drivers_for_make(drivers, "Brother").size() == 1);
+}
+
 }  // namespace
 
 int run_settings_11_logic_tests() {
@@ -220,6 +439,9 @@ int run_settings_11_logic_tests() {
   test_page_ids();
   test_screen_saver();
   test_sound_balance_and_capture_move();
-  // LCOS11-BANNED test_no_external_settings_programs();
+  test_network_helpers();
+  test_enterprise_builder();
+  test_printer_helpers();
+  test_no_external_settings_programs();
   return failures;
 }

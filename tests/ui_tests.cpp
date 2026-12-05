@@ -5,6 +5,8 @@
 #include "backends/xfconf_store.hpp"
 #include "logic/page_ids.hpp"
 #include "main_window.hpp"
+#include "pages/network_dialogs.hpp"
+#include "pages/printer_dialogs.hpp"
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
@@ -887,6 +889,161 @@ void test_settings_11(lcos::MainWindow& window) {
   flush_ui();
 }
 
+// Visible mnemonics in a dialog must be unique and its accessible names clean.
+void check_dialog(Gtk::Dialog& dialog, const std::string& what) {
+  dialog.show();
+  flush_ui();
+  std::map<gunichar, std::string> owners;
+  walk(dialog, [&](Gtk::Widget& widget) {
+    for (Gtk::Widget* at = &widget; at != nullptr; at = at->get_parent()) {
+      if (!at->get_visible()) {
+        return;
+      }
+    }
+    Glib::ustring marked;
+    if (auto* button = dynamic_cast<Gtk::Button*>(&widget)) {
+      if (button->get_use_underline()) {
+        marked = button->get_label();
+      }
+    } else if (auto* label = dynamic_cast<Gtk::Label*>(&widget)) {
+      bool inside_button = false;
+      for (auto* parent = label->get_parent(); parent != nullptr; parent = parent->get_parent()) {
+        if (dynamic_cast<Gtk::Button*>(parent) != nullptr) {
+          inside_button = true;
+        }
+      }
+      if (!inside_button && label->get_use_underline()) {
+        marked = label->get_label();
+      }
+    }
+    const gunichar letter = lcos::mnemonic_letter(marked);
+    if (letter == 0) {
+      return;
+    }
+    const std::string owner = lcos::strip_mnemonic_marks(marked);
+    auto existing = owners.find(letter);
+    if (existing != owners.end()) {
+      expect(false, what + " mnemonic Alt+" + static_cast<char>(letter) + " on \"" + existing->second + "\" and \"" +
+                        owner + "\"");
+    } else {
+      owners.emplace(letter, owner);
+    }
+  });
+  int minimum = 0;
+  int natural = 0;
+  dialog.get_preferred_height(minimum, natural);
+  // Gdk::Screen reports logical pixels, so this is already scale-adjusted.
+  const int screen = dialog.get_screen()->get_height();
+  expect(minimum <= screen, what + " is taller (" + std::to_string(minimum) + ") than the screen (" +
+                                std::to_string(screen) + ")");
+}
+
+void test_dialogs_11(lcos::MainWindow& window) {
+  using namespace lcos;
+  ConnectionDraft psk;
+  psk.ssid = "LCOS-Home";
+  psk.security = WifiSecurity::WpaPsk;
+  {
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Join, psk, {});
+    check_dialog(dialog, "Wi-Fi password dialog");
+    expect(dialog.secret_visible(), "the Wi-Fi password field is shown for WPA2");
+    expect(!dialog.enterprise_visible(), "802.1X fields are hidden for WPA2");
+    dialog.secret_entry().set_text("short");
+    expect(!dialog.validate().empty(), "a 5-character WPA password is refused");
+    dialog.secret_entry().set_text("long enough");
+    expect(dialog.validate().empty(), "an 11-character WPA password is accepted");
+    expect(dialog.draft().secret == "long enough" && dialog.draft().ssid == "LCOS-Home", "the draft keeps the SSID");
+  }
+  ConnectionDraft eap;
+  eap.ssid = "Campus-Secure";
+  eap.security = WifiSecurity::Enterprise;
+  {
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Join, eap, {});
+    check_dialog(dialog, "Enterprise dialog");
+    expect(dialog.enterprise_visible(), "802.1X fields are shown for Enterprise");
+    expect(!dialog.secret_visible(), "the PSK field is hidden for Enterprise");
+    expect(!dialog.validate().empty(), "Enterprise without an identity is refused");
+    dialog.identity_entry().set_text("bryan");
+    dialog.eap_password_entry().set_text("secret");
+    dialog.no_ca_check().set_active(true);
+    expect(dialog.validate().empty(), "PEAP with identity, password, and no CA is accepted");
+    dialog.eap_combo().set_active_id("tls");
+    flush_ui();
+    expect(!dialog.validate().empty(), "TLS without a certificate is refused");
+    check_dialog(dialog, "Enterprise TLS dialog");
+  }
+  {
+    ConnectionDraft hidden;
+    hidden.hidden = true;
+    hidden.security = WifiSecurity::WpaPsk;
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Hidden, hidden, {});
+    check_dialog(dialog, "Hidden network dialog");
+    dialog.ssid_entry().set_text("Back Office");
+    dialog.security_combo().set_active_id("eap");
+    flush_ui();
+    expect(dialog.enterprise_visible(), "choosing Enterprise shows the 802.1X fields");
+    expect(dialog.draft().hidden, "a hidden network draft is marked hidden");
+  }
+  {
+    ConnectionDraft wired;
+    wired.kind = "ethernet";
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Add, wired, {"eth0", "eth1"});
+    check_dialog(dialog, "Add connection dialog");
+    expect(!dialog.enterprise_visible() && !dialog.secret_visible(), "a wired draft shows no Wi-Fi fields");
+    expect(dialog.validate().empty(), "an automatic wired profile is accepted");
+    dialog.kind_combo().set_active_id("wifi");
+    flush_ui();
+    expect(!dialog.validate().empty(), "a Wi-Fi profile without an SSID is refused");
+  }
+  {
+    AddPrinterDialog dialog(&window);
+    dialog.use_results(
+        {{"ipp://office.local/ipp/print", "Office Laser", "Brother HL-L2350DW", "network", "MFG:Brother;", ""},
+         {"usb://Lunduke/Label", "Label Writer", "Lunduke Label", "direct", "MFG:Lunduke;", ""}},
+        {{"drv:///a.ppd", "Brother", "Brother HL Series"}, {"drv:///b.ppd", "Lunduke", "Lunduke Label"}});
+    check_dialog(dialog, "Add printer dialog");
+    if (auto* row = dialog.device_list().get_row_at_index(0)) {
+      dialog.device_list().select_row(*row);
+    }
+    flush_ui();
+    expect(dialog.uri_entry().get_text() == "ipp://office.local/ipp/print", "choosing a found printer fills the address");
+    expect(dialog.driverless_radio().get_active(), "an IPP printer defaults to driverless");
+    expect(dialog.request().name == "Office_Laser", "the queue name comes from the printer");
+    expect(dialog.validate().empty(), "a driverless IPP printer is accepted");
+    if (auto* row = dialog.device_list().get_row_at_index(1)) {
+      dialog.device_list().select_row(*row);
+    }
+    flush_ui();
+    expect(dialog.driver_radio().get_active(), "a USB printer needs a driver");
+    expect(dialog.make_combo().get_active_id() == "Lunduke", "the driver make follows the device id");
+    expect(dialog.request().driver == "drv:///b.ppd", "the matching driver is chosen");
+    expect(dialog.validate().empty(), "a USB printer with a driver is accepted");
+    check_dialog(dialog, "Add printer dialog with drivers");
+  }
+  {
+    PrinterOptions options;
+    options.media = "na_letter_8.5x11in";
+    options.media_supported = {"na_letter_8.5x11in", "iso_a4_210x297mm"};
+    options.sides = "one-sided";
+    options.sides_supported = {"one-sided", "two-sided-long-edge"};
+    options.color_mode = "color";
+    options.color_supported = {"monochrome", "color"};
+    options.quality = 4;
+    options.quality_supported = {3, 4, 5};
+    PrinterOptionsDialog dialog(&window, "Office", options);
+    check_dialog(dialog, "Printer options dialog");
+    dialog.media_combo().set_active_id("iso_a4_210x297mm");
+    dialog.sides_combo().set_active_id("two-sided-long-edge");
+    dialog.color_combo().set_active_id("monochrome");
+    dialog.quality_combo().set_active_id("5");
+    const PrinterOptions chosen = dialog.options();
+    expect(chosen.media == "iso_a4_210x297mm" && chosen.sides == "two-sided-long-edge" &&
+               chosen.color_mode == "monochrome" && chosen.quality == 5,
+           "the options dialog returns the chosen defaults");
+  }
+  flush_ui();
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -920,6 +1077,7 @@ int run_checks(int scale) {
   test_panel_tab_order(*window);
   test_swatch(*window);
   test_settings_11(*window);
+  test_dialogs_11(*window);
   window.reset();
   if (failures != 0) {
     std::cerr << failures << " ui check(s) failed at scale " << scale << "\n";

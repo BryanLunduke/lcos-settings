@@ -2,6 +2,9 @@
 
 #include "logic/network_model.hpp"
 
+#include <arpa/inet.h>
+
+#include <algorithm>
 #include <cctype>
 #include <sstream>
 
@@ -454,5 +457,318 @@ VpnFile parse_vpn_file(const std::string& text, const std::string& filename) {
 }
 
 std::string vpn_connection_name(const std::string& filename) { return filename_stem(filename); }
+
+
+bool ipv6_host_ok(const std::string& host) {
+  if (host.empty() || host.find(':') == std::string::npos) {
+    return false;
+  }
+  in6_addr address{};
+  return inet_pton(AF_INET6, host.c_str(), &address) == 1;
+}
+
+std::string ipv6_edit_error(const Ipv6Edit& edit) {
+  if (edit.method != "manual") {
+    return {};
+  }
+  std::string host = trim(edit.address);
+  int prefix = edit.prefix;
+  if (host.empty()) {
+    return "Enter an IPv6 address such as 2001:db8::20.";
+  }
+  const auto slash = host.find('/');
+  if (slash != std::string::npos) {
+    const std::string bits = host.substr(slash + 1);
+    host = host.substr(0, slash);
+    if (bits.empty() || bits.size() > 3 ||
+        !std::all_of(bits.begin(), bits.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+      return "Enter an IPv6 address such as 2001:db8::20/64.";
+    }
+    prefix = std::stoi(bits);
+  }
+  if (!ipv6_host_ok(host)) {
+    return "Enter an IPv6 address such as 2001:db8::20.";
+  }
+  if (prefix < 1 || prefix > 128) {
+    return "The IPv6 prefix must be from 1 to 128.";
+  }
+  if (!trim(edit.gateway).empty() && !ipv6_host_ok(trim(edit.gateway))) {
+    return "The IPv6 gateway must be an IPv6 address.";
+  }
+  for (const auto& dns : split_dns_list(edit.dns)) {
+    if (!ipv6_host_ok(dns)) {
+      return "Each IPv6 DNS server must be an IPv6 address.";
+    }
+  }
+  return {};
+}
+
+namespace {
+
+// NM80211ApSecurityFlags
+constexpr unsigned kSecKeyMgmtPsk = 0x100;
+constexpr unsigned kSecKeyMgmt8021x = 0x200;
+constexpr unsigned kSecKeyMgmtSae = 0x400;
+constexpr unsigned kSecKeyMgmtOwe = 0x800;
+constexpr unsigned kSecKeyMgmtOweTm = 0x1000;
+constexpr unsigned kSecKeyMgmtEapSuiteB = 0x2000;
+constexpr unsigned kApFlagPrivacy = 0x1;
+
+bool hex_text(const std::string& text) {
+  return std::all_of(text.begin(), text.end(), [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; });
+}
+
+}  // namespace
+
+WifiSecurity wifi_security_from_flags(unsigned flags, unsigned wpa_flags, unsigned rsn_flags) {
+  const unsigned both = wpa_flags | rsn_flags;
+  if ((both & (kSecKeyMgmt8021x | kSecKeyMgmtEapSuiteB)) != 0) {
+    return WifiSecurity::Enterprise;
+  }
+  if ((rsn_flags & kSecKeyMgmtSae) != 0 && (both & kSecKeyMgmtPsk) == 0) {
+    return WifiSecurity::Wpa3Sae;
+  }
+  if ((both & kSecKeyMgmtPsk) != 0) {
+    return WifiSecurity::WpaPsk;
+  }
+  if ((rsn_flags & kSecKeyMgmtSae) != 0) {
+    return WifiSecurity::Wpa3Sae;
+  }
+  if ((rsn_flags & (kSecKeyMgmtOwe | kSecKeyMgmtOweTm)) != 0) {
+    return WifiSecurity::Owe;
+  }
+  if ((flags & kApFlagPrivacy) != 0 && both == 0) {
+    return WifiSecurity::Wep;
+  }
+  if ((flags & kApFlagPrivacy) != 0) {
+    // Privacy with only cipher bits and no key management: treat as WPA Personal.
+    return WifiSecurity::WpaPsk;
+  }
+  return WifiSecurity::Open;
+}
+
+WifiSecurity wifi_security_from_key_mgmt(const std::string& key_mgmt) {
+  if (key_mgmt == "wpa-psk") {
+    return WifiSecurity::WpaPsk;
+  }
+  if (key_mgmt == "sae") {
+    return WifiSecurity::Wpa3Sae;
+  }
+  if (key_mgmt == "owe") {
+    return WifiSecurity::Owe;
+  }
+  if (key_mgmt == "none" || key_mgmt == "ieee8021x") {
+    return WifiSecurity::Wep;
+  }
+  if (key_mgmt.rfind("wpa-eap", 0) == 0) {
+    return WifiSecurity::Enterprise;
+  }
+  return WifiSecurity::Open;
+}
+
+std::string wifi_security_label(WifiSecurity security) {
+  switch (security) {
+    case WifiSecurity::Open:
+      return "Open";
+    case WifiSecurity::Owe:
+      return "Enhanced Open";
+    case WifiSecurity::Wep:
+      return "WEP";
+    case WifiSecurity::WpaPsk:
+      return "WPA/WPA2 Personal";
+    case WifiSecurity::Wpa3Sae:
+      return "WPA3 Personal";
+    case WifiSecurity::Enterprise:
+      return "WPA/WPA2/WPA3 Enterprise";
+  }
+  return "Open";
+}
+
+std::string wifi_key_mgmt(WifiSecurity security) {
+  switch (security) {
+    case WifiSecurity::Open:
+      return {};
+    case WifiSecurity::Owe:
+      return "owe";
+    case WifiSecurity::Wep:
+      return "none";
+    case WifiSecurity::WpaPsk:
+      return "wpa-psk";
+    case WifiSecurity::Wpa3Sae:
+      return "sae";
+    case WifiSecurity::Enterprise:
+      return "wpa-eap";
+  }
+  return {};
+}
+
+bool wifi_needs_secret(WifiSecurity security) {
+  return security == WifiSecurity::Wep || security == WifiSecurity::WpaPsk ||
+         security == WifiSecurity::Wpa3Sae;
+}
+
+std::string wifi_signal_icon(int strength) {
+  if (strength >= 75) {
+    return "network-wireless-signal-excellent";
+  }
+  if (strength >= 50) {
+    return "network-wireless-signal-good";
+  }
+  if (strength >= 25) {
+    return "network-wireless-signal-ok";
+  }
+  if (strength > 0) {
+    return "network-wireless-signal-weak";
+  }
+  return "network-wireless-signal-none";
+}
+
+std::string wifi_row_detail(const WifiNetwork& network) {
+  std::string detail = wifi_security_label(network.security);
+  detail += " · " + std::to_string(std::clamp(network.strength, 0, 100)) + "%";
+  if (network.frequency >= 5925) {
+    detail += " · 6 GHz";
+  } else if (network.frequency >= 4900) {
+    detail += " · 5 GHz";
+  } else if (network.frequency > 0) {
+    detail += " · 2.4 GHz";
+  }
+  if (network.active) {
+    detail += " · Connected";
+  } else if (!network.saved_uuid.empty()) {
+    detail += " · Saved";
+  }
+  return detail;
+}
+
+std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& access_points) {
+  std::vector<WifiNetwork> merged;
+  for (const auto& point : access_points) {
+    if (point.ssid.empty()) {
+      continue;
+    }
+    auto found = std::find_if(merged.begin(), merged.end(),
+                              [&](const WifiNetwork& have) { return have.ssid == point.ssid; });
+    if (found == merged.end()) {
+      merged.push_back(point);
+      continue;
+    }
+    const bool take = (point.active && !found->active) ||
+                      (point.active == found->active && point.strength > found->strength);
+    const std::string saved = found->saved_uuid.empty() ? point.saved_uuid : found->saved_uuid;
+    const bool active = found->active || point.active;
+    if (take) {
+      *found = point;
+    }
+    found->saved_uuid = saved;
+    found->active = active;
+  }
+  std::stable_sort(merged.begin(), merged.end(), [](const WifiNetwork& a, const WifiNetwork& b) {
+    if (a.active != b.active) {
+      return a.active;
+    }
+    if (a.strength != b.strength) {
+      return a.strength > b.strength;
+    }
+    return a.ssid < b.ssid;
+  });
+  return merged;
+}
+
+std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid) {
+  std::string uuid;
+  for (const auto& connection : connections) {
+    if (!connection.wifi || connection.ssid != ssid) {
+      continue;
+    }
+    if (connection.active) {
+      return connection.uuid;
+    }
+    if (uuid.empty()) {
+      uuid = connection.uuid;
+    }
+  }
+  return uuid;
+}
+
+std::string connection_draft_error(const ConnectionDraft& draft) {
+  if (draft.kind == "wifi") {
+    if (draft.ssid.empty()) {
+      return "Enter the network name (SSID).";
+    }
+    if (draft.ssid.size() > 32) {
+      return "A network name can be at most 32 bytes.";
+    }
+    const std::string& secret = draft.secret;
+    if (draft.security == WifiSecurity::WpaPsk) {
+      const bool hex64 = secret.size() == 64 && hex_text(secret);
+      if (!hex64 && (secret.size() < 8 || secret.size() > 63)) {
+        return "A WPA password has 8 to 63 characters.";
+      }
+    } else if (draft.security == WifiSecurity::Wpa3Sae) {
+      if (secret.empty()) {
+        return "Enter the WPA3 password.";
+      }
+    } else if (draft.security == WifiSecurity::Wep) {
+      const bool ascii = secret.size() == 5 || secret.size() == 13;
+      const bool hex = (secret.size() == 10 || secret.size() == 26) && hex_text(secret);
+      if (!ascii && !hex) {
+        return "A WEP key has 5 or 13 characters, or 10 or 26 hex digits.";
+      }
+    } else if (draft.security == WifiSecurity::Enterprise) {
+      const EapSettings& eap = draft.eap;
+      if (eap.method != "peap" && eap.method != "ttls" && eap.method != "tls") {
+        return "Choose PEAP, TTLS, or TLS.";
+      }
+      if (eap.identity.empty()) {
+        return "Enter the identity (user name).";
+      }
+      if (eap.method == "tls") {
+        if (eap.client_cert.empty()) {
+          return "TLS needs a user certificate.";
+        }
+        if (eap.private_key.empty()) {
+          return "TLS needs a private key.";
+        }
+      } else {
+        if (eap.password.empty()) {
+          return "Enter the password.";
+        }
+        if (eap.phase2.empty()) {
+          return "Choose the inner authentication.";
+        }
+      }
+      if (eap.ca_cert.empty() && !eap.no_ca) {
+        return "Choose a CA certificate, or tick that none is required.";
+      }
+    }
+  } else if (draft.kind != "ethernet") {
+    return "Choose Wi-Fi or Wired.";
+  }
+  if (draft.ipv4.method != "auto" && draft.ipv4.method != "manual" && draft.ipv4.method != "disabled" &&
+      draft.ipv4.method != "link-local" && draft.ipv4.method != "shared") {
+    return "Choose an IPv4 method.";
+  }
+  const std::string ipv4 = ipv4_edit_error(draft.ipv4);
+  if (!ipv4.empty()) {
+    return ipv4;
+  }
+  const std::string& six = draft.ipv6.method;
+  if (six != "auto" && six != "dhcp" && six != "manual" && six != "link-local" && six != "disabled" &&
+      six != "ignore") {
+    return "Choose an IPv6 method.";
+  }
+  return ipv6_edit_error(draft.ipv6);
+}
+
+std::string connection_draft_name(const ConnectionDraft& draft) {
+  if (!draft.name.empty()) {
+    return draft.name;
+  }
+  if (draft.kind == "wifi") {
+    return draft.ssid;
+  }
+  return draft.iface.empty() ? "Wired connection" : "Wired connection (" + draft.iface + ")";
+}
 
 }  // namespace lcos
