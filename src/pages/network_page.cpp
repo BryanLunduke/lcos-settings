@@ -124,11 +124,9 @@ NetworkPage::NetworkPage()
   auto* save = Gtk::manage(new Gtk::Button("_Save", true));
   auto* forget = Gtk::manage(new Gtk::Button("_Forget", true));
   auto* import_vpn = Gtk::manage(new Gtk::Button("Import _VPN…", true));
-  auto* advanced = Gtk::manage(new Gtk::Button("Ad_vanced…", true));
   buttons->pack_start(*save, Gtk::PACK_SHRINK);
   buttons->pack_start(*forget, Gtk::PACK_SHRINK);
   buttons->pack_start(*import_vpn, Gtk::PACK_SHRINK);
-  buttons->pack_end(*advanced, Gtk::PACK_SHRINK);
   editor_->pack_start(*buttons, Gtk::PACK_SHRINK);
   plugin_note_ = make_note("OpenVPN and WireGuard import need those NetworkManager plugins.");
   editor_->pack_start(*plugin_note_, Gtk::PACK_SHRINK);
@@ -226,7 +224,6 @@ NetworkPage::NetworkPage()
     }
     refresh(false);
   });
-  advanced->signal_clicked().connect([this] { launch_program(*this, "nm-connection-editor"); });
   show_all();
   manual_->hide();
   refresh(false);

@@ -77,13 +77,11 @@ BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true
   auto* connect = Gtk::manage(new Gtk::Button("_Connect", true));
   auto* disconnect = Gtk::manage(new Gtk::Button("_Disconnect", true));
   auto* remove = Gtk::manage(new Gtk::Button("_Remove", true));
-  auto* advanced = Gtk::manage(new Gtk::Button("Ad_vanced…", true));
   actions->pack_start(scan_, Gtk::PACK_SHRINK);
   actions->pack_start(*pair, Gtk::PACK_SHRINK);
   actions->pack_start(*connect, Gtk::PACK_SHRINK);
   actions->pack_start(*disconnect, Gtk::PACK_SHRINK);
   actions->pack_start(*remove, Gtk::PACK_SHRINK);
-  actions->pack_end(*advanced, Gtk::PACK_SHRINK);
   devices->pack_start(*actions, Gtk::PACK_SHRINK);
   body_->pack_start(*make_frame("Devices", *devices), Gtk::PACK_SHRINK);
   page->pack_start(*body_, Gtk::PACK_SHRINK);
@@ -243,7 +241,6 @@ BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true
     }
     refresh();
   });
-  advanced->signal_clicked().connect([this] { launch_program(*this, "blueman-manager"); });
   show_all();
   refresh();
 }

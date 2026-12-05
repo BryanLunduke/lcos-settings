@@ -2,6 +2,7 @@
 
 #include "backends/pointer_backend.hpp"
 #include "backends/pulse_client.hpp"
+#include "logic/volume.hpp"
 #include "backends/xfconf_store.hpp"
 #include "backends/xrandr_backend.hpp"
 #include "logic/display_layout.hpp"
@@ -16,6 +17,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -281,6 +283,33 @@ void test_pulse() {
       std::cerr << "card profile " << client.state().cards.front().active_profile << "\n";
     }
     EXPECT(!client.state().sources.empty());
+    // Balance: the null sink is stereo, so left/right is settable.
+    const auto& sink_after = client.state().sinks.front();
+    EXPECT(lcos::can_balance(sink_after.channel_positions));
+    if (lcos::can_balance(sink_after.channel_positions)) {
+      client.set_sink_balance(sink_after.index, -0.5);
+      bool balance_ok = false;
+      sigc::connection bal = client.changed.connect([&] {
+        for (const auto& item : client.state().sinks) {
+          if (item.index != sink_after.index) {
+            continue;
+          }
+          const double balance = lcos::channel_balance(item.channel_volumes, item.channel_positions);
+          if (std::abs(balance + 0.5) < 0.05) {
+            balance_ok = true;
+            g_main_loop_quit(loop);
+          }
+        }
+      });
+      g_timeout_add(4000, [](gpointer data) {
+        g_main_loop_quit(static_cast<GMainLoop*>(data));
+        return G_SOURCE_REMOVE;
+      }, loop);
+      g_main_loop_run(loop);
+      bal.disconnect();
+      EXPECT(balance_ok);
+      client.set_sink_balance(sink_after.index, 0.0);
+    }
   }
   g_main_loop_unref(loop);
   stop_pulse();

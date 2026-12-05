@@ -3,6 +3,7 @@
 // every page fits the window at scale 1 and at scale 2 on a 1920×1200 screen.
 
 #include "backends/xfconf_store.hpp"
+#include "logic/page_ids.hpp"
 #include "main_window.hpp"
 #include "ui_util.hpp"
 
@@ -837,6 +838,55 @@ void test_swatch(lcos::MainWindow& window) {
          "colour swatches showed " + std::to_string(reddish) + " of " + std::to_string(sampled));
 }
 
+
+// LCOS 1.1: every id the XFCE wrappers use is a page, aliases land on the
+// right one, and no page offers a button into the XFCE or other dialogs
+// that the 1.1 menu removal hides or drops.
+void test_settings_11(lcos::MainWindow& window) {
+  Gtk::Stack* pages = page_stack(window);
+  expect(pages != nullptr, "the page stack exists");
+  if (pages == nullptr) {
+    return;
+  }
+  for (const auto& id : lcos::page_ids()) {
+    if (pages->get_child_by_name(id) == nullptr) {
+      std::cerr << "page id " << id << " is not in the window\n";
+      ++failures;
+    }
+  }
+  const std::pair<const char*, const char*> routes[] = {
+      {"wifi", "network"},           {"xfce4-notifyd-config", "notifications"},
+      {"printer", "printers"},       {"blueman-manager", "bluetooth"},
+      {"screensaver", "power"},      {"xfdesktop-settings", "desktop"},
+      {"pavucontrol", "sound"},      {"nonsense", "overview"},
+  };
+  for (const auto& route : routes) {
+    window.show_page(lcos::resolve_page_id(route.first));
+    flush_ui();
+    const std::string shown = pages->get_visible_child_name();
+    if (shown != route.second) {
+      std::cerr << route.first << " opened " << shown << ", expected " << route.second << "\n";
+      ++failures;
+    }
+  }
+  const char* banned[] = {"Advanced…", "Ad_vanced…", "More options…"};
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    if (button == nullptr) {
+      return;
+    }
+    const std::string label = button->get_label();
+    for (const char* name : banned) {
+      if (label == name) {
+        std::cerr << "button " << label << " is still in the window\n";
+        ++failures;
+      }
+    }
+  });
+  window.show_page("overview");
+  flush_ui();
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -869,6 +919,7 @@ int run_checks(int scale) {
   test_named_lists(*window);
   test_panel_tab_order(*window);
   test_swatch(*window);
+  test_settings_11(*window);
   window.reset();
   if (failures != 0) {
     std::cerr << failures << " ui check(s) failed at scale " << scale << "\n";

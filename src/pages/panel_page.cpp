@@ -88,13 +88,11 @@ PanelPage::PanelPage(XfconfStore& store)
   auto* down = Gtk::manage(new Gtk::Button("_Down", true));
   auto* remove = Gtk::manage(new Gtk::Button("_Remove", true));
   auto* add = Gtk::manage(new Gtk::Button("_Add", true));
-  auto* advanced = Gtk::manage(new Gtk::Button("Ad_vanced…", true));
   actions->pack_start(*up, Gtk::PACK_SHRINK);
   actions->pack_start(*down, Gtk::PACK_SHRINK);
   actions->pack_start(*remove, Gtk::PACK_SHRINK);
   actions->pack_start(add_kind_, Gtk::PACK_SHRINK);
   actions->pack_start(*add, Gtk::PACK_SHRINK);
-  actions->pack_end(*advanced, Gtk::PACK_SHRINK);
   items->pack_start(*actions, Gtk::PACK_SHRINK);
   body_->pack_start(*make_frame("Items", *items), Gtk::PACK_SHRINK);
   page->pack_start(*body_, Gtk::PACK_SHRINK);
@@ -205,7 +203,6 @@ PanelPage::PanelPage(XfconfStore& store)
     write_plugins(ids);
     show_panel(panel_id_);
   });
-  advanced->signal_clicked().connect([this] { launch_program(*this, "xfce4-panel --preferences"); });
   show_all();
   load();
 }

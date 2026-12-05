@@ -229,7 +229,6 @@ struct ToolSpec {
 };
 
 const ToolSpec kTools[] = {
-    {"Advanced sound", "audio-volume-high", "pavucontrol", "pavucontrol"},
     {"Settings Editor", "gtk-preferences", "xfce4-settings-editor", "xfce4-settings-editor"},
 };
 
