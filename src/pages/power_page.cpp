@@ -4,6 +4,7 @@
 
 #include "logic/power.hpp"
 #include "logic/themes.hpp"
+#include "logic/ui_copy.hpp"
 #include "ui_util.hpp"
 
 #include <gio/gio.h>
@@ -120,12 +121,31 @@ void fill_profiles(Gtk::ComboBoxText& combo) {
   combo.append("performance", "Performance");
 }
 
+// Shows "Never" (or "At once") for 0 and "15 minutes" otherwise, and reads
+// either back, so the caption no longer has to explain "0 = never".
+void minutes_in_words(Gtk::SpinButton& spin, const char* zero_word) {
+  spin.set_numeric(false);
+  spin.set_width_chars(10);
+  spin.signal_output().connect([&spin, zero_word] {
+    spin.set_text(minutes_text(spin.get_value_as_int(), zero_word));
+    return true;
+  });
+  spin.signal_input().connect([&spin, zero_word](double* value) -> int {
+    int minutes = 0;
+    if (!parse_minutes_text(spin.get_text(), zero_word, &minutes)) {
+      return GTK_INPUT_ERROR;
+    }
+    *value = minutes;
+    return TRUE;
+  });
+}
+
 Gtk::SpinButton* minutes_spin() {
   auto* spin = Gtk::manage(new Gtk::SpinButton());
   spin->set_range(0, 120);
   spin->set_increments(1, 5);
   spin->set_digits(0);
-  spin->set_numeric(true);
+  minutes_in_words(*spin, "Never");
   return spin;
 }
 
@@ -206,7 +226,7 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     fill_power_choices(*mode, PowerChoiceKind::Inactivity, caps);
     auto* profile = Gtk::manage(new Gtk::ComboBoxText());
     fill_profiles(*profile);
-    form.add("_When inactive for\n(minutes, 0 = never)", *inactive);
+    form.add("_When inactive for", *inactive);
     form.add("System sleep mode", *mode);
     Gtk::ComboBoxText* lid_action = nullptr;
     if (lid) {
@@ -263,14 +283,10 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     hide_without_show_all(*battery_system);
   }
   auto* lock_box = make_vbox(8);
-  auto* lock = Gtk::manage(
-      new Gtk::CheckButton("Lock screen when the system is going to sleep"));
-  auto* lock_note = make_label(
+  auto* lock = Gtk::manage(new Gtk::CheckButton("Lock the screen when the computer sleeps"));
+  lock->set_tooltip_text(
       "xfce4-power-manager asks light-locker, or whichever locker is installed, to lock on suspend and hibernate.");
-  lock_note->set_line_wrap(true);
-  lock_note->set_max_width_chars(70);
   lock_box->pack_start(*lock, Gtk::PACK_SHRINK);
-  lock_box->pack_start(*lock_note, Gtk::PACK_SHRINK);
   system->pack_start(*make_frame("Lock", *lock_box), Gtk::PACK_SHRINK);
   auto* saver_box = make_vbox(8);
   auto* saver_on = Gtk::manage(new Gtk::CheckButton("Turn the screen saver on"));
@@ -278,12 +294,19 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   saver_delay->set_range(1, 240);
   saver_delay->set_increments(1, 5);
   saver_delay->set_digits(0);
+  minutes_in_words(*saver_delay, "Never");
+  set_accessible_name(*saver_delay, "Start the screen saver after");
   auto* saver_lock = Gtk::manage(new Gtk::CheckButton("Lock the screen with the saver"));
-  FormGrid saver_form(220);
-  saver_form.add_control(*saver_on);
-  saver_form.add("Wait before blanking (minutes)", *saver_delay);
-  saver_form.add_control(*saver_lock);
-  saver_box->pack_start(saver_form.grid(), Gtk::PACK_SHRINK);
+  // On its own at the start of the card, like the Lock checkbox above it.
+  saver_box->pack_start(*saver_on, Gtk::PACK_SHRINK);
+  // Everything below only matters while the saver is on, so it is hidden,
+  // not just greyed out, while the saver is off.
+  auto* saver_details = make_vbox(8);
+  saver_details->set_name("lcos-saver-details");
+  FormGrid details_form(220);
+  details_form.add("Start after", *saver_delay);
+  details_form.add_control(*saver_lock);
+  saver_details->pack_start(details_form.grid(), Gtk::PACK_SHRINK);
   auto* saver_style = Gtk::manage(new Gtk::ComboBoxText());
   saver_style->append(std::to_string(kSaverModeBlank), "Blank screen");
   saver_style->append(std::to_string(kSaverModeRandom), "Random theme");
@@ -297,38 +320,59 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   saver_cycle->set_range(1, 240);
   saver_cycle->set_increments(1, 5);
   saver_cycle->set_digits(0);
+  minutes_in_words(*saver_cycle, "Never");
   auto* lock_delay = Gtk::manage(new Gtk::SpinButton());
   lock_delay->set_range(0, 240);
   lock_delay->set_increments(1, 5);
   lock_delay->set_digits(0);
+  minutes_in_words(*lock_delay, "At once");
   set_accessible_name(*saver_style, "Screen saver style");
   set_accessible_name(*saver_theme, "Screen saver theme");
   set_accessible_name(*saver_cycle, "Change theme every, minutes");
   set_accessible_name(*lock_delay, "Lock after the saver starts, minutes");
   FormGrid style_form(220);
   style_form.add("Style", *saver_style);
-  style_form.add("Theme", *saver_theme);
-  style_form.add("Change theme every (minutes)", *saver_cycle);
-  style_form.add("Lock after the saver starts\n(minutes, 0 = at once)", *lock_delay);
-  saver_box->pack_start(style_form.grid(), Gtk::PACK_SHRINK);
+  Gtk::Label* theme_caption = style_form.add("Theme", *saver_theme);
+  Gtk::Label* cycle_caption = style_form.add("Change theme every", *saver_cycle);
+  Gtk::Label* lock_delay_caption = style_form.add("Lock after the saver starts", *lock_delay);
+  saver_details->pack_start(style_form.grid(), Gtk::PACK_SHRINK);
   if (saver_themes.empty()) {
-    saver_box->pack_start(*make_note("No screen saver themes are installed, so the saver blanks the screen."),
-                          Gtk::PACK_SHRINK);
+    saver_details->pack_start(
+        *make_note("No screen saver themes are installed, so the saver blanks the screen."), Gtk::PACK_SHRINK);
   }
+  saver_details->foreach([](Gtk::Widget& child) { child.show_all(); });
+  saver_details->set_no_show_all(true);
+  for (Gtk::Widget* widget : std::vector<Gtk::Widget*>{theme_caption, saver_theme, cycle_caption, saver_cycle,
+                                                        lock_delay_caption, lock_delay}) {
+    if (widget != nullptr) {
+      widget->set_no_show_all(true);
+    }
+  }
+  saver_box->pack_start(*saver_details, Gtk::PACK_SHRINK);
   saver_box->pack_start(
       *make_note("The screen saver and the lock stay off until you turn them on. Opening Command "
                  "Center does not turn them on."),
       Gtk::PACK_SHRINK);
   system->pack_start(*make_frame("Screen saver and lock", *saver_box), Gtk::PACK_SHRINK);
   constexpr const char* kSaver = "xfce4-screensaver";
-  auto sync_saver = [saver_on, saver_style, saver_theme, saver_cycle, saver_lock, lock_delay,
-                     have_themes = !saver_themes.empty()] {
+  auto sync_saver = [saver_on, saver_style, saver_theme, saver_cycle, saver_lock, lock_delay, saver_details,
+                     theme_caption, cycle_caption, lock_delay_caption, have_themes = !saver_themes.empty()] {
     const bool on = saver_on->get_active();
     const int mode = saver_mode_from_stored(std::atoi(saver_style->get_active_id().c_str()));
+    saver_details->set_visible(on);
     saver_style->set_sensitive(on);
-    saver_theme->set_sensitive(on && have_themes && mode == kSaverModeSingle);
-    saver_cycle->set_sensitive(on && have_themes && mode == kSaverModeRandom);
-    lock_delay->set_sensitive(on && saver_lock->get_active());
+    const bool theme = on && have_themes && mode == kSaverModeSingle;
+    const bool cycle = on && have_themes && mode == kSaverModeRandom;
+    const bool delay = on && saver_lock->get_active();
+    saver_theme->set_visible(theme);
+    theme_caption->set_visible(theme);
+    saver_cycle->set_visible(cycle);
+    cycle_caption->set_visible(cycle);
+    lock_delay->set_visible(delay);
+    lock_delay_caption->set_visible(delay);
+    saver_theme->set_sensitive(theme);
+    saver_cycle->set_sensitive(cycle);
+    lock_delay->set_sensitive(delay);
   };
   auto load_saver = [this, saver_on, saver_delay, saver_lock, saver_style, saver_theme, saver_cycle,
                      lock_delay, sync_saver, saver_themes, kSaver] {

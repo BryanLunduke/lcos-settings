@@ -16,34 +16,11 @@
 namespace lcos {
 namespace {
 
-Gtk::ListBoxRow* device_row(const BtDevice& device) {
-  auto* row = Gtk::manage(new Gtk::ListBoxRow());
-  auto* line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 10));
-  line->set_margin_top(4);
-  line->set_margin_bottom(4);
-  line->set_margin_start(8);
-  line->set_margin_end(8);
-  auto* icon = Gtk::manage(new Gtk::Image());
-  icon->set_from_icon_name(bluetooth_device_icon(device.icon), Gtk::ICON_SIZE_LARGE_TOOLBAR);
-  auto* text = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 1));
-  auto* name = make_label(device.name.empty() ? device.address : device.name);
-  name->get_style_context()->add_class("lcos-strong");
-  name->set_ellipsize(Pango::ELLIPSIZE_END);
-  auto* detail = make_label(bluetooth_device_status(device));
-  detail->get_style_context()->add_class("lcos-row-sub");
-  detail->set_ellipsize(Pango::ELLIPSIZE_END);
-  text->pack_start(*name, Gtk::PACK_SHRINK);
-  text->pack_start(*detail, Gtk::PACK_SHRINK);
-  line->pack_start(*icon, Gtk::PACK_SHRINK);
-  line->pack_start(*text, Gtk::PACK_EXPAND_WIDGET);
-  row->add(*line);
-  row->set_name(device.path);
-  return row;
-}
+std::string device_label(const BtDevice& device) { return device.name.empty() ? device.address : device.name; }
 
 }  // namespace
 
-BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true) {
+BluetoothPage::BluetoothPage() : scan_("_Scan", true) {
   begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
@@ -65,42 +42,27 @@ BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true
   form.add("Stay discoverable for", timeout_);
   form.add("Name", name_);
   adapter->pack_start(form.grid(), Gtk::PACK_SHRINK);
-  agent_note_ = make_note("Pairing codes and incoming files are asked about by the LCOS Bluetooth agent.");
+  agent_note_ = make_note("Pairing codes and incoming files are asked about in a small window.");
   adapter->pack_start(*agent_note_, Gtk::PACK_SHRINK);
   body_->pack_start(*make_frame("Adapter", *adapter), Gtk::PACK_SHRINK);
 
-  devices_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  // Each row carries its own Pair, Connect, or Disconnect, Send file, and
+  // a "…" menu for Rename, Trusted, and Remove. Scan is the page's button.
+  devices_.set_selection_mode(Gtk::SELECTION_NONE);
   set_accessible_name(devices_, "Bluetooth devices");
   auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   list_scroll->get_style_context()->add_class("lcos-list");
   list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   list_scroll->set_shadow_type(Gtk::SHADOW_IN);
-  list_scroll->set_size_request(-1, 160);
-  list_scroll->set_propagate_natural_height(false);
+
   list_scroll->add(devices_);
   auto* devices = make_vbox(8);
   devices->pack_start(*list_scroll, Gtk::PACK_SHRINK);
-  devices->pack_start(trusted_, Gtk::PACK_SHRINK);
   auto* actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
   actions->get_style_context()->add_class("lcos-actions");
-  auto* pair = Gtk::manage(new Gtk::Button("_Pair", true));
-  pair_ = pair;
-  auto* connect = Gtk::manage(new Gtk::Button("_Connect", true));
-  auto* disconnect = Gtk::manage(new Gtk::Button("_Disconnect", true));
-  auto* remove = Gtk::manage(new Gtk::Button("_Remove", true));
+  scan_.set_tooltip_text("Look for nearby devices for about 15 seconds");
   actions->pack_start(scan_, Gtk::PACK_SHRINK);
-  actions->pack_start(*pair, Gtk::PACK_SHRINK);
-  actions->pack_start(*connect, Gtk::PACK_SHRINK);
-  actions->pack_start(*disconnect, Gtk::PACK_SHRINK);
-  actions->pack_start(*remove, Gtk::PACK_SHRINK);
   devices->pack_start(*actions, Gtk::PACK_SHRINK);
-  auto* more = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
-  more->get_style_context()->add_class("lcos-actions");
-  rename_ = Gtk::manage(new Gtk::Button("Re_name…", true));
-  send_ = Gtk::manage(new Gtk::Button("Send _file…", true));
-  more->pack_start(*rename_, Gtk::PACK_SHRINK);
-  more->pack_start(*send_, Gtk::PACK_SHRINK);
-  devices->pack_start(*more, Gtk::PACK_SHRINK);
   transfer_note_ = make_note("Files sent to this computer are saved in Downloads after you accept them.");
   devices->pack_start(*transfer_note_, Gtk::PACK_SHRINK);
   body_->pack_start(*make_frame("Devices", *devices), Gtk::PACK_SHRINK);
@@ -140,8 +102,6 @@ BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true
     dirty_ = true;
     pending_changed.emit();
   });
-  rename_->signal_clicked().connect([this] { rename_device(); });
-  send_->signal_clicked().connect([this] { send_file(); });
   discoverable_.property_active().signal_changed().connect([this] {
     if (freeze_ > 0 || !snapshot_.adapter) {
       return;
@@ -184,37 +144,6 @@ BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true
     }
     return false;
   });
-  devices_.signal_row_selected().connect([this](Gtk::ListBoxRow* row) {
-    if (freeze_ > 0) {
-      return;
-    }
-    selected_ = row != nullptr ? std::string(row->get_name()) : std::string();
-    const BtDevice* device = selected();
-    Freeze freeze(freeze_);
-    trusted_.set_sensitive(device != nullptr);
-    trusted_.set_active(device != nullptr && device->trusted);
-    sync_device_buttons();
-  });
-  trusted_.signal_toggled().connect([this] {
-    if (freeze_ > 0) {
-      return;
-    }
-    const BtDevice* device = selected();
-    if (device == nullptr) {
-      return;
-    }
-    if (original_trust_.count(device->path) == 0) {
-      original_trust_[device->path] = device->trusted;
-    }
-    const std::string error = client_.set_trusted(device->path, trusted_.get_active());
-    if (!error.empty()) {
-      tell(error);
-      refresh();
-      return;
-    }
-    dirty_ = true;
-    pending_changed.emit();
-  });
   scan_.signal_clicked().connect([this] {
     if (!snapshot_.adapter) {
       return;
@@ -229,74 +158,6 @@ BluetoothPage::BluetoothPage() : trusted_("_Trusted", true), scan_("_Scan", true
     if (!scan_timer_.connected()) {
       scan_timer_ = Glib::signal_timeout().connect(sigc::mem_fun(*this, &BluetoothPage::scan_tick), 2000);
     }
-  });
-  pair->signal_clicked().connect([this] {
-    const BtDevice* device = selected();
-    if (device == nullptr || pairing_) {
-      return;
-    }
-    // The agent shows the code dialogs. Pair is asynchronous so this window
-    // keeps drawing while the person compares codes.
-    ensure_agent();
-    pairing_ = true;
-    pair_->set_sensitive(false);
-    transfer_note_->set_text("Pairing with " + (device->name.empty() ? device->address : device->name) + "…");
-    const std::weak_ptr<bool> alive = alive_;
-    client_.pair_device_async(device->path, [this, alive](const std::string& error) {
-      if (alive.expired()) {
-        return;
-      }
-      pairing_ = false;
-      pair_->set_sensitive(true);
-      transfer_note_->set_text(error.empty() ? "Paired." : error);
-      if (!error.empty() && error != "Pairing was canceled.") {
-        tell(error);
-      }
-      refresh();
-    });
-  });
-  connect->signal_clicked().connect([this] {
-    const BtDevice* device = selected();
-    if (device == nullptr) {
-      return;
-    }
-    const std::string error = client_.connect_device(device->path);
-    if (!error.empty()) {
-      tell(error);
-    }
-    refresh();
-  });
-  disconnect->signal_clicked().connect([this] {
-    const BtDevice* device = selected();
-    if (device == nullptr) {
-      return;
-    }
-    const std::string error = client_.disconnect_device(device->path);
-    if (!error.empty()) {
-      tell(error);
-    }
-    refresh();
-  });
-  remove->signal_clicked().connect([this] {
-    const BtDevice* device = selected();
-    if (device == nullptr || !snapshot_.adapter) {
-      return;
-    }
-    const std::string name = device->name.empty() ? device->address : device->name;
-    const std::string path = device->path;
-    if (!confirm_action(*this, "Remove " + name + "?", "This forgets the device.", "_Remove")) {
-      return;
-    }
-    const std::string error = client_.remove_device(snapshot_.adapter_info.path, path);
-    if (!error.empty()) {
-      tell(error);
-      return;
-    }
-    original_trust_.erase(path);
-    if (selected_ == path) {
-      selected_.clear();
-    }
-    refresh();
   });
   show_all();
   refresh();
@@ -326,13 +187,136 @@ void BluetoothPage::remember_adapter() {
   have_adapter_ = true;
 }
 
-const BtDevice* BluetoothPage::selected() const {
+const BtDevice* BluetoothPage::find(const std::string& path) const {
   for (const auto& device : snapshot_.devices) {
-    if (device.path == selected_) {
+    if (device.path == path) {
       return &device;
     }
   }
   return nullptr;
+}
+
+// Row buttons run after their click returns, because the action rebuilds
+// the list and so destroys the row that was clicked.
+void BluetoothPage::later(std::function<void()> action) {
+  Glib::signal_idle().connect_once(sigc::track_obj(action, *this));
+}
+
+void BluetoothPage::pair_device(const std::string& path) {
+  const BtDevice* device = find(path);
+  if (device == nullptr || pairing_) {
+    return;
+  }
+  // The agent shows the code dialogs. Pair is asynchronous so this window
+  // keeps drawing while the person compares codes.
+  ensure_agent();
+  pairing_ = true;
+  transfer_note_->set_text("Pairing with " + device_label(*device) + "…");
+  rebuild_devices();
+  const std::weak_ptr<bool> alive = alive_;
+  client_.pair_device_async(path, [this, alive](const std::string& error) {
+    if (alive.expired()) {
+      return;
+    }
+    pairing_ = false;
+    transfer_note_->set_text(error.empty() ? "Paired." : error);
+    if (!error.empty() && error != "Pairing was canceled.") {
+      tell(error);
+    }
+    refresh();
+  });
+}
+
+void BluetoothPage::connect_device(const std::string& path, bool on) {
+  if (find(path) == nullptr) {
+    return;
+  }
+  const std::string error = on ? client_.connect_device(path) : client_.disconnect_device(path);
+  if (!error.empty()) {
+    tell(error);
+  }
+  refresh();
+}
+
+void BluetoothPage::set_trust(const std::string& path, bool trusted) {
+  const BtDevice* device = find(path);
+  if (device == nullptr) {
+    return;
+  }
+  if (original_trust_.count(path) == 0) {
+    original_trust_[path] = device->trusted;
+  }
+  const std::string error = client_.set_trusted(path, trusted);
+  if (!error.empty()) {
+    tell(error);
+    refresh();
+    return;
+  }
+  dirty_ = true;
+  pending_changed.emit();
+  refresh();
+}
+
+void BluetoothPage::remove_device(const std::string& path) {
+  const BtDevice* device = find(path);
+  if (device == nullptr || !snapshot_.adapter) {
+    return;
+  }
+  const std::string name = device_label(*device);
+  if (!confirm_action(*this, "Remove " + name + "?", "This forgets the device.", "_Remove")) {
+    return;
+  }
+  const std::string error = client_.remove_device(snapshot_.adapter_info.path, path);
+  if (!error.empty()) {
+    tell(error);
+    return;
+  }
+  original_trust_.erase(path);
+  refresh();
+}
+
+Gtk::ListBoxRow* BluetoothPage::device_row(const BtDevice& device) {
+  auto* icon = Gtk::manage(new Gtk::Image());
+  icon->set_from_icon_name(bluetooth_device_icon(device.icon), Gtk::ICON_SIZE_LARGE_TOOLBAR);
+  const std::string name = device_label(device);
+  RowParts parts = make_action_row(icon, name, bluetooth_pills(device), bluetooth_row_summary(device));
+  parts.row->set_name(device.path);
+  parts.row->set_tooltip_text(bluetooth_row_tooltip(device));
+  const std::string path = device.path;
+  const bool ready = snapshot_.adapter && snapshot_.adapter_info.powered;
+  Gtk::Button* main = nullptr;
+  if (!device.paired) {
+    main = make_row_button("Pair", "Pair with " + name);
+    main->set_sensitive(ready && !pairing_);
+    main->signal_clicked().connect([this, path] { later([this, path] { pair_device(path); }); });
+  } else if (device.connected) {
+    main = make_row_button("Disconnect", "Disconnect " + name);
+    main->set_sensitive(ready);
+    main->signal_clicked().connect([this, path] { later([this, path] { connect_device(path, false); }); });
+  } else {
+    main = make_row_button("Connect", "Connect " + name);
+    main->set_sensitive(ready);
+    main->signal_clicked().connect([this, path] { later([this, path] { connect_device(path, true); }); });
+  }
+  parts.actions->pack_start(*main, Gtk::PACK_SHRINK);
+  if (device.paired) {
+    auto* send = make_row_button("Send file…", "Send a file to " + name);
+    send->set_sensitive(ready && transfer_.empty());
+    send->signal_clicked().connect([this, path] { later([this, path] { send_file(path); }); });
+    parts.actions->pack_start(*send, Gtk::PACK_SHRINK);
+  }
+  const bool trusted = device.trusted;
+  std::vector<RowMenuItem> more;
+  more.push_back({"Rename…", [this, path] { later([this, path] { rename_device(path); }); }});
+  RowMenuItem trust{"Trusted", [this, path, trusted] { later([this, path, trusted] { set_trust(path, !trusted); }); }};
+  trust.check = true;
+  trust.active = trusted;
+  more.push_back(trust);
+  more.push_back({"Remove…", [this, path] { later([this, path] { remove_device(path); }); }});
+  auto* menu = make_row_menu("More actions for " + name, more);
+  menu->set_sensitive(snapshot_.adapter);
+  parts.actions->pack_start(*menu, Gtk::PACK_SHRINK);
+  return parts.row;
 }
 
 bool BluetoothPage::scan_tick() {
@@ -387,6 +371,19 @@ void BluetoothPage::rebuild() {
   if (!name_.has_focus()) {
     name_.set_text(snapshot_.adapter_info.name);
   }
+  scan_.set_sensitive(snapshot_.adapter && scans_left_ <= 0);
+  rebuild_devices();
+  if (!settings_sample()) {
+    const bool running = bluetooth_agent_running();
+    agent_note_->set_text(running ? "Pairing codes and incoming files are asked about in a small window."
+                                  : "The pairing helper starts when you pair.");
+    agent_note_->set_tooltip_text(running ? "The LCOS Bluetooth agent (lcos-settings --bt-agent) is running."
+                                          : "The LCOS Bluetooth agent is not running yet.");
+  }
+}
+
+void BluetoothPage::rebuild_devices() {
+  Freeze freeze(freeze_);
   for (auto* child : devices_.get_children()) {
     devices_.remove(*child);
   }
@@ -404,34 +401,10 @@ void BluetoothPage::rebuild() {
     devices_.append(*row);
   }
   devices_.show_all();
-  bool found = false;
-  for (auto* child : devices_.get_children()) {
-    if (child->get_name() == selected_) {
-      devices_.select_row(*static_cast<Gtk::ListBoxRow*>(child));
-      found = true;
-    }
-  }
-  const BtDevice* device = found ? selected() : nullptr;
-  trusted_.set_sensitive(device != nullptr && snapshot_.adapter);
-  trusted_.set_active(device != nullptr && device->trusted);
-  scan_.set_sensitive(snapshot_.adapter && scans_left_ <= 0);
-  sync_device_buttons();
-  if (!settings_sample()) {
-    agent_note_->set_text(bluetooth_agent_running()
-                              ? "The LCOS Bluetooth agent is running. It asks for pairing codes and incoming files."
-                              : "The LCOS Bluetooth agent is not running. It starts when you pair.");
-  }
+  fit_list_height(devices_, 240);
 }
 
-void BluetoothPage::sync_device_buttons() {
-  const BtDevice* device = selected();
-  const bool ready = snapshot_.adapter && snapshot_.adapter_info.powered;
-  rename_->set_sensitive(ready && device != nullptr);
-  send_->set_sensitive(ready && device != nullptr && device->paired && transfer_.empty());
-  if (pair_ != nullptr) {
-    pair_->set_sensitive(ready && device != nullptr && !device->paired && !pairing_);
-  }
-}
+void BluetoothPage::sync_device_buttons() { rebuild_devices(); }
 
 void BluetoothPage::ensure_agent() {
   if (settings_sample() || bluetooth_agent_running()) {
@@ -449,24 +422,25 @@ void BluetoothPage::ensure_agent() {
   }
 }
 
-void BluetoothPage::rename_device() {
-  const BtDevice* device = selected();
+void BluetoothPage::rename_device(const std::string& path) {
+  const BtDevice* device = find(path);
   if (device == nullptr) {
     return;
   }
-  const std::string path = device->path;
   Gtk::Dialog dialog("Rename Device", true);
   if (auto* parent = dynamic_cast<Gtk::Window*>(get_toplevel())) {
     dialog.set_transient_for(*parent);
   }
   prepare_dialog(dialog);
-  auto* label = make_label("The name Command Center and other apps show for " + device->address + ".");
+  auto* label = make_label("Name for " + device_label(*device));
+  label->get_style_context()->add_class("lcos-strong");
   label->set_line_wrap(true);
   label->set_max_width_chars(44);
   dialog.get_content_area()->pack_start(*label, Gtk::PACK_SHRINK);
   Gtk::Entry entry;
   entry.set_text(device->name);
   entry.set_activates_default(true);
+  entry.set_tooltip_text("Address " + device->address);
   set_accessible_name(entry, "Device name");
   dialog.get_content_area()->pack_start(entry, Gtk::PACK_SHRINK);
   dialog.add_button("_Cancel", Gtk::RESPONSE_CANCEL);
@@ -484,8 +458,8 @@ void BluetoothPage::rename_device() {
   refresh();
 }
 
-void BluetoothPage::send_file() {
-  const BtDevice* device = selected();
+void BluetoothPage::send_file(const std::string& path) {
+  const BtDevice* device = find(path);
   if (device == nullptr || !transfer_.empty()) {
     return;
   }

@@ -22,6 +22,13 @@ class BtPrompter {
   // RequestConfirmation, RequestAuthorization, AuthorizeService, AuthorizePush.
   virtual void ask_yes_no(int id, const std::string& title, const std::string& question,
                           std::function<void(bool)> done) = 0;
+  // RequestConfirmation: the same yes/no question, with the code given on
+  // its own so the GTK prompt can show it in large type. The default asks
+  // the plain question, so test prompters need not override it.
+  virtual void ask_confirm_code(int id, const std::string& device, const std::string& code,
+                                std::function<void(bool)> done) {
+    ask_yes_no(id, "Pair with " + device + "?", "Does " + device + " show the code " + code + "?", std::move(done));
+  }
   // DisplayPinCode and DisplayPasskey: shown until Cancel or the pairing ends.
   virtual void show_code(int id, const std::string& device, const std::string& code) = 0;
   // Closes the prompt for id without calling its done (BlueZ canceled it).

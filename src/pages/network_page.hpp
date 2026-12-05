@@ -23,7 +23,7 @@ class NetworkPage : public SettingsPage {
   NetworkPage();
   Glib::ustring title() const override { return "Network"; }
   Glib::ustring summary() const override {
-    return "Wi-Fi networks, wired, saved connections, IPv4 and IPv6, and VPN import.";
+    return "Wi-Fi, wired, and saved connections.";
   }
   bool has_pending() const override { return form_dirty_ || !baseline_.empty(); }
   bool commit_pending() override;
@@ -49,6 +49,9 @@ class NetworkPage : public SettingsPage {
   void fill_wifi();
   const WifiNetwork* selected_wifi() const;
   void sync_wifi_buttons();
+  void later(std::function<void()> action);
+  Gtk::ListBoxRow* wifi_row(const WifiNetwork& network);
+  Gtk::ListBoxRow* saved_row(const NetConnection& connection);
   void join(const WifiNetwork& network);
   void join_hidden();
   void add_connection();
@@ -68,6 +71,9 @@ class NetworkPage : public SettingsPage {
   Gtk::Label* status_ = nullptr;
   Gtk::Label* wired_ = nullptr;
   Gtk::Label* wifi_ = nullptr;
+  Gtk::Label* wired_pill_ = nullptr;
+  Gtk::Label* wifi_pill_ = nullptr;
+  Gtk::Label* editor_title_ = nullptr;
   Gtk::ListBox list_;
   Gtk::Entry name_;
   Gtk::CheckButton autoconnect_;
@@ -87,11 +93,8 @@ class NetworkPage : public SettingsPage {
   Gtk::ListBox wifi_list_;
   Gtk::Label* wifi_note_ = nullptr;
   Gtk::Box* wifi_frame_ = nullptr;
-  Gtk::Button* connect_wifi_ = nullptr;
-  Gtk::Button* disconnect_wifi_ = nullptr;
   Gtk::Button* rescan_ = nullptr;
   Gtk::Button* hidden_ = nullptr;
-  Gtk::Button* activate_ = nullptr;
   Gtk::ComboBoxText method6_;
   Gtk::Entry address6_;
   Gtk::SpinButton prefix6_;

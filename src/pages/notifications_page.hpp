@@ -26,7 +26,7 @@ class NotificationsPage : public SettingsPage {
 
   Glib::ustring title() const override { return "Notifications"; }
   Glib::ustring summary() const override {
-    return "Theme, position, timeout, and per-application notification settings.";
+    return "How and where notifications appear.";
   }
   void on_page_shown() override;
   void reload_from_store() override { on_page_shown(); }

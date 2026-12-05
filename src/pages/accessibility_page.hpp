@@ -19,7 +19,7 @@ class AccessibilityPage : public SettingsPage {
 
   Glib::ustring title() const override { return "Accessibility"; }
   Glib::ustring summary() const override {
-    return "Assistive technologies, sticky keys, slow keys, bounce keys, and mouse keys.";
+    return "Assistive technologies and keyboard helpers.";
   }
   void on_page_shown() override;
   void reload_from_store() override { load(); }

@@ -48,12 +48,14 @@ void install_css() {
       "label.lcos-note { font-size: 11.5px; }"
       ".lcos-empty { margin-top: 8px; margin-bottom: 8px; }"
       "box.lcos-group {"
-      "  background-color: alpha(@theme_base_color, 0.55);"
-      "  border: 1px solid alpha(@theme_fg_color, 0.14);"
-      "  border-radius: 6px;"
-      "  padding: 2px 12px 8px 4px;"
+      "  background-color: alpha(@theme_base_color, 0.7);"
+      "  background-image: none;"
+      "  border: 1px solid alpha(@theme_fg_color, 0.12);"
+      "  border-radius: 8px;"
+      "  padding: 8px 14px 10px 8px;"
       "  margin-top: 8px;"
       "}"
+      "box.lcos-group label.lcos-group-title { margin-left: 4px; }"
       "label.lcos-badge {"
       "  font-size: 11px;"
       "  font-weight: 700;"
@@ -64,6 +66,27 @@ void install_css() {
       "}"
       "label.lcos-badge-busy { color: #1d4f86; }"
       "label.lcos-badge-paused { color: #8a5a12; }"
+      "label.lcos-badge-on {"
+      "  color: mix(@theme_selected_bg_color, @theme_fg_color, 0.45);"
+      "  background-color: alpha(@theme_selected_bg_color, 0.16);"
+      "  border-color: alpha(@theme_selected_bg_color, 0.6);"
+      "}"
+      // The chosen printer or saved connection: a light tint, so the row's
+      // text, pills, and buttons keep their normal colours.
+      "scrolledwindow.lcos-list list.lcos-select row:selected {"
+      "  background-color: alpha(@theme_selected_bg_color, 0.2); }"
+      "button.lcos-row-action {"
+      "  min-height: 24px; min-width: 0; padding: 0 10px;"
+      "  border-image: none; border-style: solid; border-width: 1px;"
+      "  border-color: alpha(@theme_fg_color, 0.32); border-radius: 4px;"
+      "  background-color: @theme_bg_color; background-image: none; }"
+      "button.lcos-row-action:hover { background-color: shade(@theme_bg_color, 1.06); }"
+      "button.lcos-row-action label { color: @theme_fg_color; }"
+      "button.lcos-row-action:disabled label { color: alpha(@theme_fg_color, 0.4); }"
+      "button.lcos-row-more { padding: 0 7px; }"
+      "button.lcos-mute { padding: 2px 4px; min-width: 0; min-height: 0; }"
+      "label.lcos-code { font-size: 26px; font-weight: 700; letter-spacing: 2px; color: @theme_fg_color; }"
+      "expander.lcos-more title label { color: @theme_fg_color; }"
       "box.lcos-actions { margin-top: 8px; }"
       "levelbar.lcos-meter trough {"
       "  min-height: 16px;"
@@ -100,7 +123,10 @@ void install_css() {
       "  background-color: @theme_base_color; color: alpha(@theme_fg_color, 0.45); }"
       ".lcos-volume label { min-width: 3.2em; margin-left: 8px; }"
       "scale.lcos-scale label { margin-left: 10px; min-width: 3em; }"
-      "entry.lcos-search image { color: @theme_fg_color; }");
+      "entry.lcos-search image { color: @theme_fg_color; }"
+      // A gutter between the magnifier and "Search settings".
+      "entry.lcos-search { padding-left: 6px; }"
+      "entry.lcos-search image.left { margin-left: 0; margin-right: 8px; }");
   Gtk::StyleContext::add_provider_for_screen(screen, extra,
                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }

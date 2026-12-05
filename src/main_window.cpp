@@ -265,23 +265,23 @@ MainWindow::MainWindow(XfconfStore& store)
       {"desktop", "Desktop", "preferences-desktop-wallpaper", "wallpaper background icons menus", "Look and Feel", PrivKind::Off, desktop},
       {"window-manager", "Window Manager", "preferences-system-windows", "focus shortcuts title bar button layout theme placement", "Look and Feel", PrivKind::Off, windows},
       {"window-tweaks", "Window Manager Tweaks", "preferences-system", "compositor cycling focus accessibility zoom placement tweaks", "Look and Feel", PrivKind::Off, tweaks},
-      {"notifications", "Notifications", "preferences-system-notifications", "notify theme position log applications", "Look and Feel", PrivKind::Off, notifications},
+      {"notifications", "Notifications", "preferences-system-notifications", "notify theme position log applications timeout per-application", "Look and Feel", PrivKind::Off, notifications},
       {"panel", "Panel", "org.xfce.panel", "xfce panel position size autohide length opacity plugins", "Look and Feel", PrivKind::Off, panel},
       {"display", "Display", "preferences-desktop-display", "resolution refresh scale rotation mirror extend monitor primary reflection", "Hardware", PrivKind::Off, display},
       {"sound", "Sound", "audio-volume-high", "volume mute output input microphone profile stream recording meter", "Hardware", PrivKind::Off, sound},
-      {"printers", "Printers", "printer", "cups queue default pause test page jobs", "Hardware", PrivKind::Off, printers},
-      {"power", "Power", "battery", "battery sleep lid blank brightness lock screensaver", "Hardware", PrivKind::Off, power},
+      {"printers", "Printers", "printer", "cups queue default pause test page jobs add options", "Hardware", PrivKind::Off, printers},
+      {"power", "Power", "battery", "battery sleep lid blank brightness lock screensaver buttons display blanking", "Hardware", PrivKind::Off, power},
       {"keyboard", "Keyboard", "preferences-desktop-keyboard", "layout repeat shortcut model compose", "Hardware", PrivKind::Off, keyboard},
       {"mouse", "Mouse", "input-mouse", "pointer touchpad scrolling cursor speed", "Hardware", PrivKind::Off, mouse},
-      {"removable-media", "Removable Drives and Media", "drive-removable-media", "usb camera mount cd dvd printer tablet", "Hardware", PrivKind::Off, media},
-      {"network", "Network", "network-wired", "wired wifi vpn ipv4 dhcp connection password networkmanager", "Network", PrivKind::Off, network},
-      {"bluetooth", "Bluetooth", "bluetooth", "adapter pair trust discover bluez", "Network", PrivKind::Off, bluetooth},
+      {"removable-media", "Removable Drives and Media", "drive-removable-media", "usb camera mount cd dvd printer tablet automount autorun multimedia input devices", "Hardware", PrivKind::Off, media},
+      {"network", "Network", "network-wired", "wired wifi vpn ipv4 ipv6 dhcp connection password networkmanager saved import", "Network", PrivKind::Off, network},
+      {"bluetooth", "Bluetooth", "bluetooth", "adapter pair trust trusted discover bluez device names send files", "Network", PrivKind::Off, bluetooth},
       {"date-time", "Date and Time", "appointment-soon", "clock timezone ntp calendar", "System", PrivKind::System, datetime},
       {"language", "Language", "preferences-desktop-locale", "locale region format language", "System", PrivKind::Locale, language},
       {"users", "Users", "system-users", "account password autologin real name picture administrator", "System", PrivKind::Accounts, users},
       {"startup", "Startup", "system-run", "autostart session login logout suspend hibernate switch user", "System", PrivKind::Off, startup},
       {"default-software", "Default Software", "preferences-other", "browser mail terminal mime utilities", "System", PrivKind::Off, software},
-      {"accessibility", "Accessibility", "preferences-desktop-accessibility", "keyboard mouse assistive sticky keys", "System", PrivKind::Off, accessibility},
+      {"accessibility", "Accessibility", "preferences-desktop-accessibility", "keyboard mouse assistive sticky keys slow keys bounce keys mouse keys", "System", PrivKind::Off, accessibility},
   };
 
   auto* root = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
@@ -1262,11 +1262,13 @@ void MainWindow::update_apply() {
       ++count;
     }
   }
-  const bool overview = current_index_ >= 0 && nav_[static_cast<std::size_t>(current_index_)].id == "overview";
+  const std::string page_id =
+      current_index_ >= 0 ? std::string(nav_[static_cast<std::size_t>(current_index_)].id) : std::string();
+  const bool overview = page_id == "overview";
   const int changes = pending_total();
-  status_.set_text(visit_status_text(changes, overview));
+  status_.set_text(visit_status_text(changes, overview, page_is_live(page_id)));
   status_.get_style_context()->add_class("lcos-faint");
-  if (changes <= 0 && overview) {
+  if (footer_close_only(changes, page_id)) {
     ok_.hide();
     apply_.hide();
     cancel_.set_label("Close");

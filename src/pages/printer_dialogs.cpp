@@ -25,7 +25,7 @@ Gtk::ListBoxRow* device_row(const PrinterDevice& device) {
     detail += " · " + device.make_model;
   }
   if (printer_uri_driverless(device.uri)) {
-    detail += " · Driverless";
+    detail += " · No extra driver needed";
   }
   auto* line = make_label(detail);
   line->get_style_context()->add_class("lcos-row-sub");
@@ -51,9 +51,10 @@ void prepare_error(Gtk::Label& label) {
 
 AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
     : Gtk::Dialog("Add Printer", true),
-      driverless_("_Driverless (IPP Everywhere)", true),
+      driverless_("_No extra driver needed", true),
       pick_driver_("Choose a dri_ver", true),
-      default_("Make this the _default printer", true) {
+      default_("Make this the _default printer", true),
+      address_more_("_Or enter an address", true) {
   if (parent != nullptr) {
     set_transient_for(*parent);
   }
@@ -71,7 +72,7 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
   scroll->get_style_context()->add_class("lcos-list");
   scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   scroll->set_shadow_type(Gtk::SHADOW_IN);
-  scroll->set_size_request(460, 104);
+  scroll->set_size_request(460, 88);
   scroll->add(devices_list_);
   content->pack_start(*scroll, Gtk::PACK_SHRINK);
   auto* state = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
@@ -83,12 +84,16 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
   state->pack_end(*again, Gtk::PACK_SHRINK);
   content->pack_start(*state, Gtk::PACK_SHRINK);
 
+  // Picking a found printer is the main act. Typing an address, the
+  // driver, and the name live behind one disclosure, like Hidden Wi-Fi's
+  // IP settings.
   FormGrid form;
   uri_.set_placeholder_text("ipp://printer.local/ipp/print");
   uri_.set_tooltip_text("Also socket://192.168.1.50, lpd://host/queue, or ipps://, usb:// addresses");
   form.add("Address", uri_);
   auto* drivers = make_vbox(4);
   pick_driver_.join_group(driverless_);
+  driverless_.set_tooltip_text("Driverless (IPP Everywhere): the printer describes itself to CUPS.");
   drivers->pack_start(driverless_, Gtk::PACK_SHRINK);
   drivers->pack_start(pick_driver_, Gtk::PACK_SHRINK);
   form.add("Driver", *drivers);
@@ -103,8 +108,15 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
   form.add("Description", info_);
   location_.set_placeholder_text("Optional, such as Office");
   form.add("Location", location_);
-  form.add_control(default_);
-  content->pack_start(form.grid(), Gtk::PACK_SHRINK);
+  auto* more = make_vbox(8);
+  more->set_margin_top(2);
+  more->pack_start(form.grid(), Gtk::PACK_SHRINK);
+  address_more_.add(*more);
+  address_more_.get_style_context()->add_class("lcos-more");
+  content->pack_start(address_more_, Gtk::PACK_SHRINK);
+  FormGrid after;
+  after.add_control(default_);
+  content->pack_start(after.grid(), Gtk::PACK_SHRINK);
   prepare_error(error_);
   content->pack_start(error_, Gtk::PACK_SHRINK);
 
@@ -183,6 +195,7 @@ void AddPrinterDialog::worker_done() {
     search_state_.set_text(error);
   } else if (devices_.empty()) {
     search_state_.set_text("No printers found. Enter the printer's address below.");
+    address_more_.set_expanded(true);
   } else {
     search_state_.set_text(std::to_string(devices_.size()) + (devices_.size() == 1 ? " printer" : " printers") +
                            " found.");
@@ -281,6 +294,10 @@ void AddPrinterDialog::sync() {
     pick_driver_.set_active(true);
   }
   driver_box_->set_visible(pick_driver_.get_active());
+  // A printer that needs a driver cannot be added without opening this.
+  if (pick_driver_.get_active() && !uri_.get_text().empty()) {
+    address_more_.set_expanded(true);
+  }
   resize(1, 1);
 }
 
@@ -335,6 +352,7 @@ bool AddPrinterDialog::ask(NewPrinter& added) {
     }
     error_.set_text(error);
     error_.show();
+    address_more_.set_expanded(true);
   }
 }
 

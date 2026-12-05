@@ -16,90 +16,57 @@
 namespace lcos {
 namespace {
 
-Gtk::Box* link_row(const char* icon, const char* caption, Gtk::Label** state) {
-  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
-  row->set_margin_top(2);
-  row->set_margin_bottom(2);
+Gtk::Image* small_icon(const char* name, const char* fallback = nullptr) {
   auto* image = Gtk::manage(new Gtk::Image());
-  image->set_pixel_size(16);
+  image->set_pixel_size(24);
   image->set_valign(Gtk::ALIGN_CENTER);
-  if (auto pixbuf = load_legacy_pixbuf(icon, 16)) {
+  if (auto pixbuf = load_legacy_pixbuf(name, 24)) {
     image->set(pixbuf);
-  }
-  auto* title = make_label(caption);
-  title->set_size_request(64, -1);
-  *state = make_label("—");
-  (*state)->get_style_context()->add_class("lcos-strong");
-  (*state)->set_ellipsize(Pango::ELLIPSIZE_END);
-  (*state)->set_hexpand(true);
-  row->pack_start(*image, Gtk::PACK_SHRINK);
-  row->pack_start(*title, Gtk::PACK_SHRINK);
-  row->pack_start(**state, Gtk::PACK_EXPAND_WIDGET);
-  return row;
-}
-
-Gtk::ListBoxRow* connection_row(const NetConnection& connection) {
-  auto* row = Gtk::manage(new Gtk::ListBoxRow());
-  auto* box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 1));
-  box->set_margin_top(4);
-  box->set_margin_bottom(4);
-  box->set_margin_start(8);
-  box->set_margin_end(8);
-  auto* name = make_label(connection.name);
-  name->get_style_context()->add_class("lcos-strong");
-  name->set_ellipsize(Pango::ELLIPSIZE_END);
-  std::string detail = connection_type_label(connection.type);
-  detail += connection.autoconnect ? " · Connect automatically" : " · Manual connect";
-  auto* line = make_label(detail);
-  line->get_style_context()->add_class("lcos-row-sub");
-  line->set_ellipsize(Pango::ELLIPSIZE_END);
-  box->pack_start(*name, Gtk::PACK_SHRINK);
-  box->pack_start(*line, Gtk::PACK_SHRINK);
-  row->add(*box);
-  row->set_name(connection.uuid);
-  return row;
-}
-
-Gtk::ListBoxRow* wifi_row(const WifiNetwork& network) {
-  auto* row = Gtk::manage(new Gtk::ListBoxRow());
-  auto* box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
-  box->set_margin_top(3);
-  box->set_margin_bottom(3);
-  box->set_margin_start(8);
-  box->set_margin_end(8);
-  auto* image = Gtk::manage(new Gtk::Image());
-  image->set_pixel_size(16);
-  image->set_valign(Gtk::ALIGN_CENTER);
-  if (auto pixbuf = load_legacy_pixbuf(wifi_signal_icon(network.strength), 16)) {
-    image->set(pixbuf);
-  } else if (auto fallback = load_legacy_pixbuf("network-wireless", 16)) {
-    image->set(fallback);
-  }
-  auto* text = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 1));
-  auto* name = make_label(network.ssid);
-  name->get_style_context()->add_class("lcos-strong");
-  name->set_ellipsize(Pango::ELLIPSIZE_END);
-  auto* line = make_label(wifi_row_detail(network));
-  line->get_style_context()->add_class("lcos-row-sub");
-  line->set_ellipsize(Pango::ELLIPSIZE_END);
-  text->pack_start(*name, Gtk::PACK_SHRINK);
-  text->pack_start(*line, Gtk::PACK_SHRINK);
-  box->pack_start(*image, Gtk::PACK_SHRINK);
-  box->pack_start(*text, Gtk::PACK_EXPAND_WIDGET);
-  if (network.security != WifiSecurity::Open && network.security != WifiSecurity::Owe) {
-    auto* lock = Gtk::manage(new Gtk::Image());
-    lock->set_pixel_size(16);
-    if (auto pixbuf = load_legacy_pixbuf("changes-prevent", 16)) {
-      lock->set(pixbuf);
-      box->pack_end(*lock, Gtk::PACK_SHRINK);
+  } else if (fallback != nullptr) {
+    if (auto other = load_legacy_pixbuf(fallback, 24)) {
+      image->set(other);
     }
   }
-  row->add(*box);
-  row->set_name(network.ssid);
-  if (auto accessible = row->get_accessible()) {
-    accessible->set_name(network.ssid + ", " + wifi_row_detail(network));
-  }
+  return image;
+}
+
+// Icon, a dim kind ("Wired"), the connection name, and one state pill.
+Gtk::Box* link_row(const char* icon, const char* caption, Gtk::Label** title, Gtk::Label** pill) {
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 10));
+  row->set_margin_top(2);
+  row->set_margin_bottom(2);
+  auto* kind = make_label(caption);
+  kind->get_style_context()->add_class("lcos-faint");
+  kind->set_size_request(56, -1);
+  *title = make_label("—");
+  (*title)->get_style_context()->add_class("lcos-strong");
+  (*title)->set_ellipsize(Pango::ELLIPSIZE_END);
+  *pill = make_pill({"—", PillTone::Neutral});
+  row->pack_start(*small_icon(icon), Gtk::PACK_SHRINK);
+  row->pack_start(*kind, Gtk::PACK_SHRINK);
+  row->pack_start(**title, Gtk::PACK_SHRINK);
+  row->pack_start(**pill, Gtk::PACK_SHRINK);
   return row;
+}
+
+const char* connection_icon(const NetConnection& connection) {
+  if (connection.wifi) {
+    return "network-wireless";
+  }
+  if (connection.vpn || connection.type == "wireguard") {
+    return "network-vpn";
+  }
+  return "network-wired";
+}
+
+Gtk::ScrolledWindow* row_scroll(Gtk::ListBox& list) {
+  auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
+  scroll->get_style_context()->add_class("lcos-list");
+  scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  scroll->set_shadow_type(Gtk::SHADOW_IN);
+
+  scroll->add(list);
+  return scroll;
 }
 
 }  // namespace
@@ -120,44 +87,27 @@ NetworkPage::NetworkPage()
   page->pack_start(*banner, Gtk::PACK_SHRINK);
   page->set_margin_bottom(16);
   auto* links = make_vbox(4);
-  links->pack_start(*link_row("network-wired", "Wired", &wired_), Gtk::PACK_SHRINK);
-  links->pack_start(*link_row("network-wireless", "Wi-Fi", &wifi_), Gtk::PACK_SHRINK);
+  links->pack_start(*link_row("network-wired", "Wired", &wired_, &wired_pill_), Gtk::PACK_SHRINK);
+  links->pack_start(*link_row("network-wireless", "Wi-Fi", &wifi_, &wifi_pill_), Gtk::PACK_SHRINK);
   page->pack_start(*make_frame("Status", *links), Gtk::PACK_SHRINK);
 
-  wifi_list_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  // Each row carries its own Connect or Disconnect; double-click still joins.
+  wifi_list_.set_selection_mode(Gtk::SELECTION_NONE);
   wifi_list_.set_activate_on_single_click(false);
   set_accessible_name(wifi_list_, "Wi-Fi networks");
-  auto* wifi_scroll = Gtk::manage(new Gtk::ScrolledWindow());
-  wifi_scroll->get_style_context()->add_class("lcos-list");
-  wifi_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
-  wifi_scroll->set_shadow_type(Gtk::SHADOW_IN);
-  wifi_scroll->set_size_request(-1, 150);
-  wifi_scroll->set_propagate_natural_height(false);
-  wifi_scroll->add(wifi_list_);
   auto* wifi_body = make_vbox(8);
-  wifi_body->pack_start(*wifi_scroll, Gtk::PACK_SHRINK);
+  wifi_body->pack_start(*row_scroll(wifi_list_), Gtk::PACK_SHRINK);
   auto* wifi_buttons = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
   wifi_buttons->get_style_context()->add_class("lcos-actions");
-  connect_wifi_ = Gtk::manage(new Gtk::Button("Co_nnect", true));
-  disconnect_wifi_ = Gtk::manage(new Gtk::Button("_Disconnect", true));
   rescan_ = Gtk::manage(new Gtk::Button("Re_scan", true));
   hidden_ = Gtk::manage(new Gtk::Button("_Hidden network…", true));
-  wifi_buttons->pack_start(*connect_wifi_, Gtk::PACK_SHRINK);
-  wifi_buttons->pack_start(*disconnect_wifi_, Gtk::PACK_SHRINK);
   wifi_buttons->pack_start(*rescan_, Gtk::PACK_SHRINK);
   wifi_buttons->pack_start(*hidden_, Gtk::PACK_SHRINK);
   wifi_body->pack_start(*wifi_buttons, Gtk::PACK_SHRINK);
-  wifi_note_ = make_note("Double-click a network to connect. Saved networks join without asking again.");
+  wifi_note_ = make_note("Saved networks join without asking again.");
   wifi_body->pack_start(*wifi_note_, Gtk::PACK_SHRINK);
   wifi_frame_ = make_frame("Wi-Fi networks", *wifi_body);
   page->pack_start(*wifi_frame_, Gtk::PACK_SHRINK);
-  wifi_list_.signal_row_selected().connect([this](Gtk::ListBoxRow* row) {
-    if (freeze_ > 0) {
-      return;
-    }
-    wifi_selected_ = row != nullptr ? std::string(row->get_name()) : std::string();
-    sync_wifi_buttons();
-  });
   wifi_list_.signal_row_activated().connect([this](Gtk::ListBoxRow* row) {
     wifi_selected_ = std::string(row->get_name());
     if (const WifiNetwork* network = selected_wifi()) {
@@ -165,22 +115,6 @@ NetworkPage::NetworkPage()
         join(*network);
       }
     }
-  });
-  connect_wifi_->signal_clicked().connect([this] {
-    if (const WifiNetwork* network = selected_wifi()) {
-      join(*network);
-    }
-  });
-  disconnect_wifi_->signal_clicked().connect([this] {
-    const WifiNetwork* network = selected_wifi();
-    if (network == nullptr || network->saved_uuid.empty()) {
-      return;
-    }
-    const std::string error = client_.disconnect(network->saved_uuid);
-    if (!error.empty()) {
-      tell(error);
-    }
-    refresh_soon();
   });
   rescan_->signal_clicked().connect([this] {
     const std::string error = client_.request_scan();
@@ -194,14 +128,9 @@ NetworkPage::NetworkPage()
   hidden_->signal_clicked().connect([this] { join_hidden(); });
 
   list_.set_selection_mode(Gtk::SELECTION_SINGLE);
+  list_.get_style_context()->add_class("lcos-select");
   set_accessible_name(list_, "Network connections");
-  auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
-  list_scroll->get_style_context()->add_class("lcos-list");
-  list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
-  list_scroll->set_shadow_type(Gtk::SHADOW_IN);
-  list_scroll->set_size_request(-1, 96);
-  list_scroll->set_propagate_natural_height(false);
-  list_scroll->add(list_);
+  auto* list_scroll = row_scroll(list_);
 
   method_.append("auto", "Automatic (DHCP)");
   method_.append("manual", "Manual");
@@ -227,6 +156,10 @@ NetworkPage::NetworkPage()
   prefix_.set_digits(0);
 
   editor_ = make_vbox(8);
+  editor_title_ = make_label("");
+  editor_title_->get_style_context()->add_class("lcos-strong");
+  editor_title_->set_margin_top(4);
+  editor_->pack_start(*editor_title_, Gtk::PACK_SHRINK);
   FormGrid form;
   form.add("Name", name_);
   form.add_control(autoconnect_);
@@ -259,12 +192,10 @@ NetworkPage::NetworkPage()
   buttons->get_style_context()->add_class("lcos-actions");
   auto* save = Gtk::manage(new Gtk::Button("_Save", true));
   auto* forget = Gtk::manage(new Gtk::Button("_Forget", true));
-  activate_ = Gtk::manage(new Gtk::Button("Connec_t", true));
   auto* add = Gtk::manage(new Gtk::Button("Add connection…", true));
   auto* import_vpn = Gtk::manage(new Gtk::Button("Import _VPN…", true));
   buttons->pack_start(*save, Gtk::PACK_SHRINK);
   buttons->pack_start(*forget, Gtk::PACK_SHRINK);
-  buttons->pack_start(*activate_, Gtk::PACK_SHRINK);
   buttons->pack_start(*add, Gtk::PACK_SHRINK);
   buttons->pack_start(*import_vpn, Gtk::PACK_SHRINK);
   editor_->pack_start(*buttons, Gtk::PACK_SHRINK);
@@ -301,7 +232,6 @@ NetworkPage::NetworkPage()
     manual6_->set_visible(method6_.get_active_id() == "manual");
     mark_form();
   });
-  activate_->signal_clicked().connect([this] { toggle_saved(); });
   add->signal_clicked().connect([this] { add_connection(); });
   method_.signal_changed().connect([this] {
     manual_->set_visible(method_.get_active_id() == "manual");
@@ -394,12 +324,80 @@ const WifiNetwork* NetworkPage::selected_wifi() const {
 }
 
 void NetworkPage::sync_wifi_buttons() {
-  const WifiNetwork* network = selected_wifi();
   const bool ready = snapshot_.available && snapshot_.wifi_device;
-  connect_wifi_->set_sensitive(ready && network != nullptr && !network->active);
-  disconnect_wifi_->set_sensitive(ready && network != nullptr && network->active && !network->saved_uuid.empty());
   rescan_->set_sensitive(ready);
   hidden_->set_sensitive(ready);
+}
+
+// Row buttons run after their click returns, because the action rebuilds
+// the list and so destroys the row that was clicked.
+void NetworkPage::later(std::function<void()> action) {
+  Glib::signal_idle().connect_once(sigc::track_obj(action, *this));
+}
+
+Gtk::ListBoxRow* NetworkPage::wifi_row(const WifiNetwork& network) {
+  const std::string icon = wifi_signal_icon(network.strength);
+  RowParts parts = make_action_row(small_icon(icon.c_str(), "network-wireless"), network.ssid, wifi_pills(network),
+                                   wifi_row_summary(network));
+  parts.row->set_name(network.ssid);
+  parts.row->set_tooltip_text(wifi_row_tooltip(network));
+  const bool ready = snapshot_.available && snapshot_.wifi_device;
+  const std::string ssid = network.ssid;
+  if (network.active) {
+    if (!network.saved_uuid.empty()) {
+      auto* off = make_row_button("Disconnect", "Disconnect from " + ssid);
+      off->set_sensitive(ready);
+      const std::string uuid = network.saved_uuid;
+      off->signal_clicked().connect([this, uuid] {
+        later([this, uuid] {
+          const std::string error = client_.disconnect(uuid);
+          if (!error.empty()) {
+            tell(error);
+          }
+          refresh_soon();
+        });
+      });
+      parts.actions->pack_start(*off, Gtk::PACK_SHRINK);
+    }
+  } else {
+    auto* on = make_row_button("Connect", "Connect to " + ssid);
+    on->set_sensitive(ready);
+    on->signal_clicked().connect([this, ssid] {
+      later([this, ssid] {
+        wifi_selected_ = ssid;
+        if (const WifiNetwork* current = selected_wifi()) {
+          join(*current);
+        }
+      });
+    });
+    parts.actions->pack_start(*on, Gtk::PACK_SHRINK);
+  }
+  return parts.row;
+}
+
+Gtk::ListBoxRow* NetworkPage::saved_row(const NetConnection& connection) {
+  RowParts parts = make_action_row(small_icon(connection_icon(connection), "network-wired"), connection.name,
+                                   connection_pills(connection), connection_row_summary(connection));
+  parts.row->set_name(connection.uuid);
+  const std::string uuid = connection.uuid;
+  auto* toggle = make_row_button(connection.active ? "Disconnect" : "Connect",
+                                 (connection.active ? "Disconnect " : "Connect ") + connection.name);
+  toggle->set_sensitive(snapshot_.available);
+  toggle->signal_clicked().connect([this, uuid] {
+    later([this, uuid] {
+      // Same as choosing the row, then its Connect.
+      for (auto* child : list_.get_children()) {
+        if (child->get_name() == uuid) {
+          list_.select_row(*static_cast<Gtk::ListBoxRow*>(child));
+        }
+      }
+      if (selected_ == uuid) {
+        toggle_saved();
+      }
+    });
+  });
+  parts.actions->pack_start(*toggle, Gtk::PACK_SHRINK);
+  return parts.row;
 }
 
 void NetworkPage::fill_wifi() {
@@ -411,20 +409,7 @@ void NetworkPage::fill_wifi() {
     wifi_list_.append(*wifi_row(network));
   }
   wifi_list_.show_all();
-  bool found = false;
-  for (auto* child : wifi_list_.get_children()) {
-    if (!wifi_selected_.empty() && child->get_name() == wifi_selected_) {
-      wifi_list_.select_row(*static_cast<Gtk::ListBoxRow*>(child));
-      found = true;
-    }
-  }
-  if (!found) {
-    wifi_selected_.clear();
-    if (auto* row = wifi_list_.get_row_at_index(0)) {
-      wifi_list_.select_row(*row);
-      wifi_selected_ = std::string(row->get_name());
-    }
-  }
+  fit_list_height(wifi_list_, 230);
   if (!snapshot_.available) {
     wifi_note_->set_text("Wi-Fi needs NetworkManager.");
   } else if (!snapshot_.wifi_device) {
@@ -434,7 +419,7 @@ void NetworkPage::fill_wifi() {
   } else if (snapshot_.wifi.empty()) {
     wifi_note_->set_text("No networks found yet. Press Rescan to look again.");
   } else if (soon_left_ == 0) {
-    wifi_note_->set_text("Double-click a network to connect. Saved networks join without asking again.");
+    wifi_note_->set_text("Saved networks join without asking again.");
   }
   sync_wifi_buttons();
 }
@@ -687,11 +672,10 @@ void NetworkPage::fill_form(const NetConnection* connection) {
     manual_->hide();
     manual6_->hide();
     wifi_box_->hide();
-    activate_->set_label("Connec_t");
+    editor_title_->set_text("Choose a saved connection to edit it.");
     return;
   }
-  activate_->set_label(connection->active ? "Disconnec_t" : "Connec_t");
-  activate_->set_sensitive(!connection->vpn || snapshot_.available);
+  editor_title_->set_text("Edit " + connection->name);
   const std::string method6 = connection->ipv6_method.empty() ? "auto" : connection->ipv6_method;
   method6_.set_active_id(method6);
   if (method6_.get_active_id().empty()) {
@@ -748,8 +732,10 @@ void NetworkPage::refresh(bool keep_form) {
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
-    wired_->set_text("Unavailable");
-    wifi_->set_text("Unavailable");
+    wired_->set_text("Wired");
+    wifi_->set_text("Wi-Fi");
+    set_pill(*wired_pill_, {"Unavailable", PillTone::Neutral});
+    set_pill(*wifi_pill_, {"Unavailable", PillTone::Neutral});
     editor_->set_sensitive(false);
   } else {
     status_->set_text("");
@@ -760,22 +746,24 @@ void NetworkPage::refresh(bool keep_form) {
     bool saw_wifi = false;
     for (const auto& link : snapshot_.links) {
       if (link.kind == "wifi" && !saw_wifi) {
-        const std::string line = link_status_text(link);
-        const auto colon = line.find(": ");
-        wifi_->set_text(colon == std::string::npos ? line : line.substr(colon + 2));
+        wifi_->set_text(link_title(link));
+        set_pill(*wifi_pill_, link_pill(link));
+        wifi_->set_tooltip_text(link_status_text(link));
         saw_wifi = true;
       } else if (link.kind != "wifi" && !saw_wired) {
-        const std::string line = link_status_text(link);
-        const auto colon = line.find(": ");
-        wired_->set_text(colon == std::string::npos ? line : line.substr(colon + 2));
+        wired_->set_text(link_title(link));
+        set_pill(*wired_pill_, link_pill(link));
+        wired_->set_tooltip_text(link_status_text(link));
         saw_wired = true;
       }
     }
     if (!saw_wired) {
-      wired_->set_text("No device");
+      wired_->set_text("Wired");
+      set_pill(*wired_pill_, {"No device", PillTone::Neutral});
     }
     if (!saw_wifi) {
-      wifi_->set_text("No device");
+      wifi_->set_text("Wi-Fi");
+      set_pill(*wifi_pill_, {"No device", PillTone::Neutral});
     }
     editor_->set_sensitive(true);
   }
@@ -796,9 +784,10 @@ void NetworkPage::refresh(bool keep_form) {
     list_.remove(*child);
   }
   for (const auto& connection : snapshot_.connections) {
-    list_.append(*connection_row(connection));
+    list_.append(*saved_row(connection));
   }
   list_.show_all();
+  fit_list_height(list_, 180);
   bool found = false;
   for (auto* child : list_.get_children()) {
     if (child->get_name() == selected_) {
@@ -819,8 +808,6 @@ void NetworkPage::refresh(bool keep_form) {
   if (!keep_form) {
     form_dirty_ = false;
     fill_form(selected());
-  } else if (const NetConnection* current = selected()) {
-    activate_->set_label(current->active ? "Disconnec_t" : "Connec_t");
   }
   fill_wifi();
 }

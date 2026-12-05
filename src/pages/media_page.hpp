@@ -19,7 +19,7 @@ class MediaPage : public SettingsPage {
 
   Glib::ustring title() const override { return "Removable Drives and Media"; }
   Glib::ustring summary() const override {
-    return "Automount, autorun, cameras, multimedia, printers, and input devices.";
+    return "What happens when you plug something in.";
   }
   void reload_from_store() override;
   int screenshot_count() const override { return 5; }

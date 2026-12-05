@@ -14,6 +14,7 @@
 
 #include <gtkmm/comboboxtext.h>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -25,7 +26,7 @@ class BluetoothPage : public SettingsPage {
   BluetoothPage();
   ~BluetoothPage() override;
   Glib::ustring title() const override { return "Bluetooth"; }
-  Glib::ustring summary() const override { return "Adapter, pairing, device names, trusted devices, and sending files."; }
+  Glib::ustring summary() const override { return "Turn Bluetooth on, pair devices, and send files."; }
   bool has_pending() const override { return dirty_; }
   bool commit_pending() override;
   void revert_page() override;
@@ -45,17 +46,23 @@ class BluetoothPage : public SettingsPage {
   void rebuild();
   void tell(const std::string& message);
   void remember_adapter();
-  const BtDevice* selected() const;
+  const BtDevice* find(const std::string& path) const;
+  void later(std::function<void()> action);
+  void pair_device(const std::string& path);
+  void connect_device(const std::string& path, bool on);
+  void set_trust(const std::string& path, bool trusted);
+  void remove_device(const std::string& path);
+  Gtk::ListBoxRow* device_row(const BtDevice& device);
+  void rebuild_devices();
   bool scan_tick();
   void ensure_agent();
-  void rename_device();
-  void send_file();
+  void rename_device(const std::string& path);
+  void send_file(const std::string& path);
   bool transfer_tick();
   void sync_device_buttons();
 
   BluezClient client_;
   BtSnapshot snapshot_;
-  std::string selected_;
   bool dirty_ = false;
   bool have_adapter_ = false;
   AdapterBaseline original_;
@@ -78,12 +85,8 @@ class BluetoothPage : public SettingsPage {
   Gtk::Switch discoverable_;
   Gtk::Entry name_;
   Gtk::ListBox devices_;
-  Gtk::CheckButton trusted_;
   Gtk::Button scan_;
   Gtk::ComboBoxText timeout_;
-  Gtk::Button* pair_ = nullptr;
-  Gtk::Button* rename_ = nullptr;
-  Gtk::Button* send_ = nullptr;
   Gtk::Label* agent_note_ = nullptr;
   Gtk::Label* transfer_note_ = nullptr;
   Gtk::Box* body_ = nullptr;
