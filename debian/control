@@ -28,12 +28,15 @@ Build-Depends: debhelper-compat (= 13),
 Package: lcos-settings
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}, xfconf, desktop-file-utils, gtk-update-icon-cache, adwaita-icon-theme-legacy, pkexec, passwd, adduser
-Recommends: system-config-printer, network-manager, network-manager-gnome, blueman, xfce4-panel, lcos-updates, network-manager-openvpn, network-manager-wireguard
+Recommends: network-manager, bluez, bluez-obexd, cups-client, xfce4-panel, lcos-updates, network-manager-openvpn, network-manager-wireguard
 Description: LCOS Command Center, unified settings for LCOS
  LCOS Command Center is a GTK 3 settings window for the Lunduke Computer
  Operating System. It covers display, desktop, appearance, windows,
  notifications, removable media, accessibility, power, keyboard, mouse,
  sound, printers, network, bluetooth, panel, date and time,
  language, users, startup, and default software.
+ It replaces the XFCE settings dialogs, nm-connection-editor,
+ system-config-printer, blueman, and pavucontrol on LCOS 1.1, and ships the
+ session Bluetooth pairing agent (lcos-settings --bt-agent).
  Privileged changes go through pkexec. The section list uses the Adwaita
  Legacy icons.

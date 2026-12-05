@@ -68,6 +68,7 @@ backend_sources = files(
   'src/backends/nm_client.cpp',
   'src/backends/nm_build.cpp',
   'src/backends/bluez_client.cpp',
+  'src/backends/bt_agent.cpp',
 )
 
 page_sources = files(
@@ -97,6 +98,7 @@ page_sources = files(
   'src/pages/panel_page.cpp',
   'src/main_window.cpp',
   'src/application.cpp',
+  'src/bt_agent_app.cpp',
   'src/display_minimal.cpp',
 )
 
@@ -192,6 +194,13 @@ test(
 install_data(
   'data/org.lunduke.LcosSettings.desktop',
   install_dir: join_paths(get_option('datadir'), 'applications'),
+)
+
+# The Bluetooth pairing and file agent (lcos-settings --bt-agent) runs for the
+# whole XFCE session, in place of blueman-applet.
+install_data(
+  'data/org.lunduke.LcosSettings.BluetoothAgent.desktop',
+  install_dir: join_paths(get_option('sysconfdir'), 'xdg', 'autostart'),
 )
 
 install_data(

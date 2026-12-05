@@ -4,6 +4,7 @@
 // printers, and Bluetooth.
 
 #include "backends/nm_build.hpp"
+#include "logic/bluetooth_model.hpp"
 #include "logic/network_model.hpp"
 #include "logic/page_ids.hpp"
 #include "logic/power.hpp"
@@ -394,6 +395,48 @@ void test_enterprise_builder() {
   fs::remove_all(dir);
 }
 
+void test_bluetooth_helpers() {
+  EXPECT(discoverable_timeout_label(180) == "3 minutes");
+  EXPECT(discoverable_timeout_label(0) == "Until turned off");
+  EXPECT(discoverable_timeout_label(120) == "2 minutes");
+  EXPECT(discoverable_timeout_label(45) == "45 seconds");
+  EXPECT(discoverable_timeout_choices().size() == 6);
+  EXPECT(bluetooth_alias_error("Kitchen Speaker").empty());
+  EXPECT(!bluetooth_alias_error("").empty());
+  EXPECT(!bluetooth_alias_error("  ").empty());
+  EXPECT(!bluetooth_alias_error("bad\nname").empty());
+  EXPECT(!bluetooth_alias_error(std::string(249, 'x')).empty());
+  EXPECT(bluetooth_passkey_text(7) == "000007");
+  EXPECT(bluetooth_passkey_text(123456) == "123456");
+  unsigned passkey = 0;
+  EXPECT(bluetooth_passkey_parse("012345", passkey) && passkey == 12345);
+  EXPECT(!bluetooth_passkey_parse("12a456", passkey));
+  EXPECT(!bluetooth_passkey_parse("1234567", passkey));
+  EXPECT(!bluetooth_passkey_parse("", passkey));
+  EXPECT(bluetooth_pin_ok("0000"));
+  EXPECT(!bluetooth_pin_ok(""));
+  EXPECT(!bluetooth_pin_ok(std::string(17, '1')));
+  BtDevice speaker;
+  speaker.uuids = {"0000110b-0000-1000-8000-00805f9b34fb"};
+  EXPECT(!bluetooth_can_receive_files(speaker));
+  speaker.uuids.push_back("00001105-0000-1000-8000-00805F9B34FB");
+  EXPECT(bluetooth_can_receive_files(speaker));
+  EXPECT(bluetooth_service_name("0000110B-0000-1000-8000-00805f9b34fb") == "audio playback (A2DP)");
+  EXPECT(bluetooth_service_name("1234") == "1234");
+
+  // Incoming files never leave the folder and never overwrite.
+  char dir_template[] = "/tmp/lcos-bt-recv-XXXXXX";
+  const std::string dir = mkdtemp(dir_template);
+  EXPECT(bluetooth_receive_path(dir + "/", "photo.jpg") == dir + "/photo.jpg");
+  std::ofstream(dir + "/photo.jpg") << "x";
+  std::ofstream(dir + "/photo (1).jpg") << "x";
+  EXPECT(bluetooth_receive_path(dir, "photo.jpg") == dir + "/photo (2).jpg");
+  EXPECT(bluetooth_receive_path(dir, "../../etc/passwd") == dir + "/_.._etc_passwd");
+  EXPECT(bluetooth_receive_path(dir, "") == dir + "/Bluetooth file");
+  EXPECT(bluetooth_receive_path(dir, ".hidden") == dir + "/hidden");
+  std::filesystem::remove_all(dir);
+}
+
 void test_printer_helpers() {
   EXPECT(printer_queue_name("Office Laser!") == "Office_Laser");
   EXPECT(printer_queue_name("") == "Printer");
@@ -442,6 +485,7 @@ int run_settings_11_logic_tests() {
   test_network_helpers();
   test_enterprise_builder();
   test_printer_helpers();
+  test_bluetooth_helpers();
   test_no_external_settings_programs();
   return failures;
 }

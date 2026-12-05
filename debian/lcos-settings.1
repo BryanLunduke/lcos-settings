@@ -1,12 +1,19 @@
-.TH LCOS-SETTINGS 1 "December 2026" "1.1.0-3" "LCOS Command Center"
+.TH LCOS-SETTINGS 1 "December 2026" "1.1.0-4" "LCOS Command Center"
 .SH NAME
 lcos-settings \- settings window for the Lunduke Computer Operating System
 .SH SYNOPSIS
 .B lcos-settings
-.RI [ page ]
+.RB [ \-\-page
+.IR page ]
 .br
 .B lcos-settings
 .B \-\-display-minimal
+.br
+.B lcos-settings
+.B \-\-list-pages
+.br
+.B lcos-settings
+.B \-\-bt-agent
 .SH DESCRIPTION
 LCOS Command Center writes the xfconf channels the XFCE 4.20 tools already
 watch, so a change made here is the same change those tools would make.
@@ -19,11 +26,24 @@ The window width is fixed. On a small screen, including a 1920x1200
 display drawn at scale 2, the width shrinks to the work area.
 .SH OPTIONS
 .TP
-.I page
+\fB\-\-page\fR \fIpage\fR, \fB\-\-page=\fR\fIpage\fR, \fIpage\fR
 Open that page. A slash selects a section, as in
 .B power/system
 or
 .BR window-manager/advanced .
+An unknown page opens Overview. Without a page the window opens on the last
+page used. XFCE dialog options such as
+.B \-\-socket-id
+are ignored.
+.TP
+.B \-\-list-pages
+Print the page ids, one per line.
+.TP
+.B \-\-bt-agent
+Run the Bluetooth pairing and file agent with no window. It asks for PINs,
+passkeys, and confirmations, and for incoming files, which it saves in the
+Downloads folder. One runs per session; it is started from
+.IR /etc/xdg/autostart/org.lunduke.LcosSettings.BluetoothAgent.desktop .
 .TP
 .B \-\-display-minimal
 Show the small hot-plug display chooser.

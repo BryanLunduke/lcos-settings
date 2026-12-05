@@ -3,7 +3,7 @@
 # Runs the service tests against stand-ins, never the real system services:
 #   * a private bus used as the system bus, with python-dbusmock's
 #     NetworkManager and BlueZ templates on it,
-#   * python-dbusmock's bluez5-obex template on a private session bus,
+#   * tests/dbusmock/bluez5_obex_lcos.py (obexd) on a private session bus,
 #   * a private cupsd (LCOS_TEST_CUPS_ROOT or /usr/sbin/cupsd) on a loopback
 #     port, with tests/mock-ipp-printer.py as an IPP Everywhere printer.
 # A part whose tools are missing is skipped. If every part is missing the
@@ -41,11 +41,12 @@ if python3 -c 'import dbusmock' 2>/dev/null; then
   pids="$pids $!"
   python3 -m dbusmock --system --template bluez5 >"$work/bluez.log" 2>&1 &
   pids="$pids $!"
-  python3 -m dbusmock --session --template bluez5-obex >"$work/obex.log" 2>&1 &
+  python3 -m dbusmock --session --template "$here/dbusmock/bluez5_obex_lcos.py" >"$work/obex.log" 2>&1 &
   pids="$pids $!"
   for _ in $(seq 1 50); do
     if busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" list 2>/dev/null | grep -q org.bluez &&
-       busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" list 2>/dev/null | grep -q org.freedesktop.NetworkManager; then
+       busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" list 2>/dev/null | grep -q org.freedesktop.NetworkManager &&
+       busctl --address="$DBUS_SESSION_BUS_ADDRESS" list 2>/dev/null | grep -q org.bluez.obex; then
       break
     fi
     sleep 0.1

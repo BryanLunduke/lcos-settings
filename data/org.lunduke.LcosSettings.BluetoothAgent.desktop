@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=LCOS Bluetooth Agent
+Comment=Asks for Bluetooth pairing codes and incoming files
+Exec=lcos-settings --bt-agent
+Icon=bluetooth
+Terminal=false
+NoDisplay=true
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true

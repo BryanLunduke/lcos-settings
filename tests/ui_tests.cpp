@@ -3,6 +3,7 @@
 // every page fits the window at scale 1 and at scale 2 on a 1920×1200 screen.
 
 #include "backends/xfconf_store.hpp"
+#include "bt_agent_app.hpp"
 #include "logic/page_ids.hpp"
 #include "main_window.hpp"
 #include "pages/network_dialogs.hpp"
@@ -938,7 +939,80 @@ void check_dialog(Gtk::Dialog& dialog, const std::string& what) {
                                 std::to_string(screen) + ")");
 }
 
+Gtk::Entry* find_entry(Gtk::Widget& widget) {
+  if (auto* entry = dynamic_cast<Gtk::Entry*>(&widget)) {
+    return entry;
+  }
+  if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+    for (auto* child : container->get_children()) {
+      if (auto* found = find_entry(*child)) {
+        return found;
+      }
+    }
+  }
+  return nullptr;
+}
+
+void test_bt_prompter() {
+  lcos::GtkBtPrompter prompter;
+  bool pin_ok = false;
+  std::string pin;
+  prompter.ask_pin(1, "Keyboard K380", [&](bool ok, std::string value) {
+    pin_ok = ok;
+    pin = value;
+  });
+  Gtk::Dialog* dialog = prompter.dialog(1);
+  expect(dialog != nullptr, "the PIN prompt opens");
+  if (dialog != nullptr) {
+    check_dialog(*dialog, "Bluetooth PIN prompt");
+    Gtk::Entry* entry = find_entry(*dialog);
+    expect(entry != nullptr, "the PIN prompt has an entry");
+    if (entry != nullptr) {
+      entry->set_text("4821");
+    }
+    dialog->response(Gtk::RESPONSE_OK);
+    flush_ui();
+    expect(pin_ok && pin == "4821", "the PIN prompt answers with the typed PIN");
+    expect(prompter.dialog(1) == nullptr, "the PIN prompt closes after answering");
+  }
+  bool passkey_ok = true;
+  prompter.ask_passkey(2, "Phone", [&](bool ok, unsigned) { passkey_ok = ok; });
+  if (Gtk::Dialog* passkey = prompter.dialog(2)) {
+    check_dialog(*passkey, "Bluetooth passkey prompt");
+    find_entry(*passkey)->set_text("12x");
+    passkey->response(Gtk::RESPONSE_OK);
+    flush_ui();
+    expect(!passkey_ok, "a passkey with a letter in it is not sent");
+  } else {
+    expect(false, "the passkey prompt opens");
+  }
+  bool yes = false;
+  prompter.ask_yes_no(3, "Pair with Phone?", "Does Phone show 004821?", [&](bool answer) { yes = answer; });
+  if (Gtk::Dialog* question = prompter.dialog(3)) {
+    check_dialog(*question, "Bluetooth confirm prompt");
+    question->response(Gtk::RESPONSE_OK);
+    flush_ui();
+    expect(yes, "accepting the confirm prompt says yes");
+  } else {
+    expect(false, "the confirm prompt opens");
+  }
+  bool asked = false;
+  prompter.ask_yes_no(4, "Accept a file from Phone?", "photo.jpg (1 KB)", [&](bool) { asked = true; });
+  prompter.close(4);
+  flush_ui();
+  expect(prompter.dialog(4) == nullptr && !asked, "a canceled prompt closes without answering");
+  prompter.show_code(5, "Keyboard K380", "004821");
+  if (Gtk::Dialog* code = prompter.dialog(0)) {
+    check_dialog(*code, "Bluetooth code display");
+  } else {
+    expect(false, "the passkey display opens");
+  }
+  prompter.close(5);
+  flush_ui();
+}
+
 void test_dialogs_11(lcos::MainWindow& window) {
+  test_bt_prompter();
   using namespace lcos;
   ConnectionDraft psk;
   psk.ssid = "LCOS-Home";
