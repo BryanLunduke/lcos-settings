@@ -52,9 +52,38 @@ void tune_balance(Gtk::Scale& scale) {
   });
 }
 
+// Mute is a speaker icon at the end of its volume row, as on Overview.
+void refresh_mute_icon(Gtk::ToggleButton& button) {
+  const bool muted = button.get_active();
+  auto* image = Gtk::manage(new Gtk::Image());
+  image->set_pixel_size(16);
+  if (auto pixbuf = load_legacy_pixbuf(muted ? "audio-volume-muted" : "audio-volume-high", 16)) {
+    image->set(pixbuf);
+  }
+  button.set_image(*image);
+  button.set_always_show_image(true);
+  button.set_tooltip_text(muted ? "Unmute" : "Mute");
+}
+
+void style_mute(Gtk::ToggleButton& button) {
+  button.set_relief(Gtk::RELIEF_NONE);
+  button.set_valign(Gtk::ALIGN_CENTER);
+  button.set_focus_on_click(false);
+  button.get_style_context()->add_class("lcos-mute");
+  refresh_mute_icon(button);
+  button.signal_toggled().connect([&button] { refresh_mute_icon(button); });
+}
+
+Gtk::ToggleButton* make_mute(const Glib::ustring& accessible) {
+  auto* button = Gtk::manage(new Gtk::ToggleButton());
+  style_mute(*button);
+  set_accessible_name(*button, accessible);
+  return button;
+}
+
 Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails,
                              const Glib::RefPtr<Gtk::SizeGroup>& names, const Glib::ustring& name,
-                             Gtk::Scale& scale, Gtk::ComboBoxText* device, Gtk::CheckButton& mute) {
+                             Gtk::Scale& scale, Gtk::ComboBoxText* device, Gtk::ToggleButton& mute) {
   configure_scale(scale);
   show_percent(scale);
   guard_scroll_unless_focused(scale);
@@ -86,6 +115,22 @@ Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails,
   grid->attach(scale, 1, 0, 1, 1);
   grid->attach(*tail, 2, 0, 1, 1);
   return grid;
+}
+
+// The device volume row: slider, then the mute icon in the shared tail
+// column, so it lines up with the stream rows' mute icons.
+Gtk::Widget* volume_with_mute(const Glib::RefPtr<Gtk::SizeGroup>& tails, Gtk::Scale& scale,
+                              Gtk::ToggleButton& mute) {
+  configure_scale(scale);
+  guard_scroll_unless_focused(scale);
+  auto* line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
+  auto* tail = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+  tail->set_valign(Gtk::ALIGN_CENTER);
+  tail->pack_end(mute, Gtk::PACK_SHRINK);
+  tails->add_widget(*tail);
+  line->pack_start(scale, Gtk::PACK_EXPAND_WIDGET);
+  line->pack_start(*tail, Gtk::PACK_SHRINK);
+  return line;
 }
 
 Gtk::Widget* volume_with_tail(const Glib::RefPtr<Gtk::SizeGroup>& tails, Gtk::Scale& scale) {
@@ -135,8 +180,8 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   input_volume_.get_style_context()->add_class("lcos-scale");
   set_accessible_name(output_volume_, "Output volume");
   set_accessible_name(input_volume_, "Input volume");
-  output_mute_.set_label("Mute");
-  input_mute_.set_label("Mute");
+  style_mute(output_mute_);
+  style_mute(input_mute_);
   set_accessible_name(output_mute_, "Mute output");
   set_accessible_name(input_mute_, "Mute input");
   set_accessible_name(input_meter_, "Input level");
@@ -151,9 +196,8 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   FormGrid out_form;
   out_form.add("Device", output_);
   output_port_label_ = out_form.add("Port", output_port_);
-  out_form.add("Volume", *volume_with_tail(stream_tail_, output_volume_));
+  out_form.add("Volume", *volume_with_mute(stream_tail_, output_volume_, output_mute_));
   output_balance_label_ = out_form.add("Balance", *volume_with_tail(stream_tail_, output_balance_));
-  out_form.add_control(output_mute_);
   out->pack_start(out_form.grid(), Gtk::PACK_SHRINK);
   page->pack_start(*make_frame("Output", *out), Gtk::PACK_SHRINK);
 
@@ -161,9 +205,8 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   FormGrid in_form;
   in_form.add("Device", input_);
   input_port_label_ = in_form.add("Port", input_port_);
-  in_form.add("Volume", *volume_with_tail(stream_tail_, input_volume_));
+  in_form.add("Volume", *volume_with_mute(stream_tail_, input_volume_, input_mute_));
   input_balance_label_ = in_form.add("Balance", *volume_with_tail(stream_tail_, input_balance_));
-  in_form.add_control(input_mute_);
   input_meter_.set_mode(Gtk::LEVEL_BAR_MODE_CONTINUOUS);
   input_meter_.set_min_value(0);
   input_meter_.set_max_value(1);
@@ -1330,9 +1373,7 @@ void SoundPage::update_apps() {
       row.scale->set_value(input.volume_percent);
       set_accessible_name(*row.scale, input.application.empty() ? "Application volume"
                                                                 : input.application + " volume");
-      row.mute = Gtk::manage(new Gtk::CheckButton("Mute"));
-      set_accessible_name(*row.mute, input.application.empty() ? "Mute application"
-                                                               : "Mute " + input.application);
+      row.mute = make_mute(input.application.empty() ? "Mute application" : "Mute " + input.application);
       row.mute->set_active(input.mute);
       row.device = Gtk::manage(new Gtk::ComboBoxText());
       cap_combo_width(*row.device);
@@ -1467,9 +1508,7 @@ void SoundPage::update_captures() {
       row.scale->set_value(capture.volume_percent);
       set_accessible_name(*row.scale, capture.application.empty() ? "Recording volume"
                                                                   : capture.application + " volume");
-      row.mute = Gtk::manage(new Gtk::CheckButton("Mute"));
-      set_accessible_name(*row.mute, capture.application.empty() ? "Mute recording"
-                                                                 : "Mute " + capture.application);
+      row.mute = make_mute(capture.application.empty() ? "Mute recording" : "Mute " + capture.application);
       row.mute->set_active(capture.mute);
       row.device = Gtk::manage(new Gtk::ComboBoxText());
       cap_combo_width(*row.device);
@@ -1642,7 +1681,7 @@ void SoundPage::show_sample() {
     device->append("alsa_output.headset", "USB Headset");
     device->set_active(std::stoi(app[2]));
     cap_combo_width(*device);
-    auto* mute = Gtk::manage(new Gtk::CheckButton("Mute"));
+    auto* mute = make_mute(std::string("Mute ") + app[0]);
     apps_->pack_start(*make_stream_row(stream_tail_, stream_names_, app[0], *scale, device, *mute),
                       Gtk::PACK_SHRINK);
   }
@@ -1655,7 +1694,7 @@ void SoundPage::show_sample() {
   record_scale->set_range(0, 150);
   record_scale->set_digits(0);
   record_scale->set_value(60);
-  auto* record_mute = Gtk::manage(new Gtk::CheckButton("Mute"));
+  auto* record_mute = make_mute("Mute Voice");
   auto* record_device = Gtk::manage(new Gtk::ComboBoxText());
   record_device->append("alsa_input.built_in", "Built-in Microphone");
   record_device->append("alsa_input.headset", "USB Headset Microphone");

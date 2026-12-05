@@ -21,6 +21,8 @@ class GtkBtPrompter : public BtPrompter {
   void ask_passkey(int id, const std::string& device, std::function<void(bool, unsigned)> done) override;
   void ask_yes_no(int id, const std::string& title, const std::string& question,
                   std::function<void(bool)> done) override;
+  void ask_confirm_code(int id, const std::string& device, const std::string& code,
+                        std::function<void(bool)> done) override;
   void show_code(int id, const std::string& device, const std::string& code) override;
   void close(int id) override;
 

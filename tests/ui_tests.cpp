@@ -292,7 +292,8 @@ void test_focus(lcos::MainWindow& window) {
     Glib::ustring name = accessible_name(*focused);
     if (auto* button = dynamic_cast<Gtk::Button*>(focused)) {
       const Glib::ustring plain = lcos::strip_mnemonic_marks(button->get_label());
-      if (plain == "OK" || plain == "Cancel" || plain == "Apply") {
+      // Live pages (Sound here) show only Close while nothing is pending.
+      if (plain == "OK" || plain == "Cancel" || plain == "Apply" || plain == "Close") {
         reached_footer = true;
         break;
       }
@@ -1118,6 +1119,243 @@ void test_dialogs_11(lcos::MainWindow& window) {
   flush_ui();
 }
 
+// 1.1 polish: the Close footer on live pages, per-row actions and pills,
+// the dialog disclosures, the large pairing code, and screen saver
+// controls hidden while the saver is off.
+Gtk::Button* footer_button(lcos::MainWindow& window, const char* plain) {
+  return dynamic_cast<Gtk::Button*>(find_if(window, [plain](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    return button != nullptr && button->get_style_context()->has_class("lcos-action") &&
+           lcos::strip_mnemonic_marks(button->get_label()) == plain;
+  }));
+}
+
+bool shown_in_window(Gtk::Widget& widget) {
+  for (Gtk::Widget* node = &widget; node != nullptr; node = node->get_parent()) {
+    if (!node->get_visible()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+Gtk::Widget* named_on_page(Gtk::Widget& page, const Glib::ustring& name) {
+  return find_if(page, [&name](Gtk::Widget& widget) { return accessible_name(widget) == name; });
+}
+
+void test_polish_footer(lcos::MainWindow& window) {
+  for (const char* id : {"network", "printers", "bluetooth", "sound"}) {
+    window.show_page(id);
+    flush_ui();
+    Gtk::Button* close = footer_button(window, "Close");
+    Gtk::Button* ok = footer_button(window, "OK");
+    expect(close != nullptr && close->get_visible(), std::string(id) + ": a live page shows Close");
+    expect(ok == nullptr || !ok->get_visible(), std::string(id) + ": a live page hides OK with nothing pending");
+  }
+  for (const char* id : {"appearance", "power", "keyboard"}) {
+    window.show_page(id);
+    flush_ui();
+    Gtk::Button* cancel = footer_button(window, "Cancel");
+    Gtk::Button* ok = footer_button(window, "OK");
+    expect(cancel != nullptr && cancel->get_visible(), std::string(id) + ": an Apply page keeps Cancel");
+    expect(ok != nullptr && ok->get_visible(), std::string(id) + ": an Apply page keeps OK");
+  }
+}
+
+void test_polish_rows(lcos::MainWindow& window, int scale) {
+  // The sample data has a connected network, printers, and devices, so the
+  // row actions and pills are all on screen.
+  g_setenv("LCOS_SETTINGS_SAMPLE", "1", TRUE);
+  struct Want {
+    const char* page;
+    std::vector<const char*> names;
+    std::vector<const char*> pills;
+  };
+  const std::vector<Want> wants = {
+      {"network", {"Disconnect from LCOS"}, {"Connected"}},
+      {"printers",
+       {"Print a test page on Office", "Options for Office", "Pause Office", "More actions for Office",
+        "Resume Label", "Cancel job Notes"},
+       {"Default", "Ready", "Paused", "Printing"}},
+      {"bluetooth",
+       {"Disconnect Pocket Phone", "Send a file to Pocket Phone", "More actions for Pocket Phone"},
+       {"Connected", "Trusted", "Paired"}},
+  };
+  for (const auto& want : wants) {
+    window.show_page(want.page);
+    flush_ui();
+    auto* pages = page_stack(window);
+    Gtk::Widget* page = pages != nullptr ? pages->get_visible_child() : nullptr;
+    expect(page != nullptr, std::string(want.page) + " page was not shown");
+    if (page == nullptr) {
+      continue;
+    }
+    for (const char* name : want.names) {
+      Gtk::Widget* widget = named_on_page(*page, name);
+      expect(widget != nullptr, std::string(want.page) + ": no row action named " + name);
+      if (widget != nullptr) {
+        expect(widget->get_can_focus(), std::string(want.page) + ": " + name + " is not a Tab stop");
+        expect(shown_in_window(*widget), std::string(want.page) + ": " + name + " is hidden");
+        if (auto* button = dynamic_cast<Gtk::Button*>(widget)) {
+          expect(!button->get_use_underline(), std::string(want.page) + ": row action " + name + " has a mnemonic");
+        }
+      }
+    }
+    int connect_rows = 0;
+    walk(*page, [&](Gtk::Widget& widget) {
+      if (accessible_name(widget).find("Connect to ") == 0) {
+        ++connect_rows;
+      }
+    });
+    if (std::string(want.page) == "network") {
+      expect(connect_rows > 0, "network: Wi-Fi rows have their own Connect");
+    }
+    for (const char* text : want.pills) {
+      Gtk::Widget* pill = find_if(*page, [text](Gtk::Widget& widget) {
+        auto* label = dynamic_cast<Gtk::Label*>(&widget);
+        return label != nullptr && label->get_style_context()->has_class("lcos-badge") && label->get_text() == text;
+      });
+      expect(pill != nullptr, std::string(want.page) + ": no " + text + " pill");
+    }
+    // No MAC addresses or security suites on the first line any more.
+    walk(*page, [&](Gtk::Widget& widget) {
+      auto* label = dynamic_cast<Gtk::Label*>(&widget);
+      if (label == nullptr || !shown_in_window(widget)) {
+        return;
+      }
+      const std::string text = label->get_text();
+      expect(text.find("AA:BB:") == std::string::npos, std::string(want.page) + ": a MAC is on screen: " + text);
+      expect(text.find("WPA") == std::string::npos, std::string(want.page) + ": a WPA suite is on screen: " + text);
+      expect(text.find("IPP Everywhere") == std::string::npos, std::string(want.page) + ": IPP jargon: " + text);
+    });
+  }
+  // The row actions still fit (no sideways scroll) and keep mnemonics
+  // unique, with sample rows in every list.
+  test_mnemonics(window);
+  test_page_fit(window, scale);
+  g_unsetenv("LCOS_SETTINGS_SAMPLE");
+  for (const char* id : {"network", "printers", "bluetooth", "sound"}) {
+    window.show_page(id);
+    flush_ui();
+  }
+}
+
+void test_polish_dialogs(lcos::MainWindow& window) {
+  using namespace lcos;
+  {
+    ConnectionDraft eap;
+    eap.ssid = "Campus-Secure";
+    eap.security = WifiSecurity::Enterprise;
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Join, eap, {});
+    flush_ui();
+    expect(shown_in_window(dialog.identity_entry()), "Enterprise: Username is up front");
+    expect(shown_in_window(dialog.eap_password_entry()), "Enterprise: Password is up front");
+    expect(!dialog.eap_more_expander().get_expanded(), "Enterprise: More options starts closed");
+    expect(is_under(&dialog.eap_combo(), dialog.eap_more_expander()), "Enterprise: the method is behind More options");
+    dialog.eap_more_expander().set_expanded(true);
+    flush_ui();
+    check_dialog(dialog, "Enterprise dialog with More options");
+    dialog.eap_combo().set_active_id("tls");
+    flush_ui();
+    expect(!shown_in_window(dialog.eap_password_entry()), "Enterprise TLS: no password row");
+    check_dialog(dialog, "Enterprise TLS dialog with More options");
+  }
+  {
+    ConnectionDraft psk;
+    psk.ssid = "LCOS-Home";
+    psk.security = WifiSecurity::WpaPsk;
+    ConnectionDialog dialog(&window, ConnectionDialogMode::Join, psk, {});
+    flush_ui();
+    expect(!dialog.eap_more_expander().get_visible(), "WPA2 join: no More options");
+  }
+  {
+    AddPrinterDialog dialog(&window);
+    dialog.use_results(
+        {{"ipp://office.local/ipp/print", "Office Laser", "Brother HL-L2350DW", "network", "MFG:Brother;", ""}},
+        {{"drv:///a.ppd", "Brother", "Brother HL Series"}});
+    flush_ui();
+    expect(!dialog.address_expander().get_expanded(), "Add printer: the address form starts closed");
+    expect(is_under(&dialog.uri_entry(), dialog.address_expander()), "Add printer: the address is behind the disclosure");
+    if (auto* row = dialog.device_list().get_row_at_index(0)) {
+      dialog.device_list().select_row(*row);
+    }
+    flush_ui();
+    expect(dialog.validate().empty(), "Add printer: a found driverless printer is accepted without opening it");
+    expect(lcos::strip_mnemonic_marks(dialog.driverless_radio().get_label()) == "No extra driver needed",
+           "Add printer: driverless reads No extra driver needed");
+  }
+  {
+    GtkBtPrompter prompter;
+    bool yes = false;
+    prompter.ask_confirm_code(7, "Pocket Phone", "004821", [&](bool answer) { yes = answer; });
+    Gtk::Dialog* dialog = prompter.dialog(7);
+    expect(dialog != nullptr, "the pairing code prompt opens");
+    if (dialog != nullptr) {
+      check_dialog(*dialog, "Bluetooth pairing code prompt");
+      Gtk::Widget* code = find_if(*dialog, [](Gtk::Widget& widget) {
+        auto* label = dynamic_cast<Gtk::Label*>(&widget);
+        return label != nullptr && label->get_style_context()->has_class("lcos-code");
+      });
+      expect(code != nullptr && dynamic_cast<Gtk::Label*>(code)->get_text() == "004 821",
+             "the pairing code is shown in large type as 004 821");
+      dialog->response(Gtk::RESPONSE_OK);
+      flush_ui();
+      expect(yes && prompter.dialog(7) == nullptr, "Pair answers yes and closes the prompt");
+    }
+    prompter.show_code(8, "Keyboard K380", "123456");
+    if (Gtk::Dialog* shown = prompter.dialog(0)) {
+      Gtk::Widget* code = find_if(*shown, [](Gtk::Widget& widget) {
+        auto* label = dynamic_cast<Gtk::Label*>(&widget);
+        return label != nullptr && label->get_style_context()->has_class("lcos-code");
+      });
+      expect(code != nullptr && dynamic_cast<Gtk::Label*>(code)->get_text() == "123 456",
+             "the passkey display shows the code in large type");
+      prompter.show_code(8, "Keyboard K380", "654321");
+      expect(code != nullptr && dynamic_cast<Gtk::Label*>(code)->get_text() == "654 321",
+             "the passkey display updates in place");
+    } else {
+      expect(false, "the passkey display opens");
+    }
+    prompter.close(8);
+    flush_ui();
+  }
+}
+
+void test_polish_saver(lcos::MainWindow& window) {
+  window.show_page("power");
+  flush_ui();
+  Gtk::Widget* details = find_if(window, [](Gtk::Widget& widget) { return widget.get_name() == "lcos-saver-details"; });
+  auto* saver_on = dynamic_cast<Gtk::CheckButton*>(find_if(window, [](Gtk::Widget& widget) {
+    auto* check = dynamic_cast<Gtk::CheckButton*>(&widget);
+    return check != nullptr && lcos::strip_mnemonic_marks(check->get_label()) == "Turn the screen saver on";
+  }));
+  expect(details != nullptr, "power: the screen saver details were not found");
+  expect(saver_on != nullptr, "power: the screen saver switch was not found");
+  if (details == nullptr || saver_on == nullptr) {
+    return;
+  }
+  const bool was_on = saver_on->get_active();
+  saver_on->set_active(false);
+  flush_ui();
+  expect(!details->get_visible(), "power: screen saver controls are hidden while the saver is off");
+  expect(find_if(*details, [](Gtk::Widget& widget) {
+           return dynamic_cast<Gtk::ComboBoxText*>(&widget) != nullptr && shown_in_window(widget);
+         }) == nullptr,
+         "power: the saver style and theme are hidden while the saver is off");
+  saver_on->set_active(true);
+  flush_ui();
+  expect(details->get_visible(), "power: screen saver controls show when the saver is on");
+  // Style is the combo that is always there while the saver is on; Theme
+  // only shows for "One theme" (FormGrid names both after their captions).
+  Gtk::Widget* style = find_if(*details, [](Gtk::Widget& widget) {
+    return dynamic_cast<Gtk::ComboBoxText*>(&widget) != nullptr && !widget.get_no_show_all();
+  });
+  expect(style != nullptr && shown_in_window(*style), "power: the saver style shows when the saver is on");
+  saver_on->set_active(was_on);
+  flush_ui();
+  expect(details->get_visible() == was_on, "power: turning the saver back restores the controls");
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -1152,6 +1390,10 @@ int run_checks(int scale) {
   test_swatch(*window);
   test_settings_11(*window);
   test_dialogs_11(*window);
+  test_polish_footer(*window);
+  test_polish_rows(*window, scale);
+  test_polish_dialogs(*window);
+  test_polish_saver(*window);
   window.reset();
   if (failures != 0) {
     std::cerr << failures << " ui check(s) failed at scale " << scale << "\n";

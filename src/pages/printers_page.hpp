@@ -9,6 +9,9 @@
 #include <gtkmm/button.h>
 #include <gtkmm/label.h>
 #include <gtkmm/listbox.h>
+#include <gtkmm/listboxrow.h>
+
+#include <functional>
 
 #include <map>
 #include <string>
@@ -19,7 +22,7 @@ class PrintersPage : public SettingsPage {
  public:
   PrintersPage();
   Glib::ustring title() const override { return "Printers"; }
-  Glib::ustring summary() const override { return "Add printers, queues, job defaults, jobs, and a test page."; }
+  Glib::ustring summary() const override { return "Printers, jobs, and a test page."; }
   bool has_pending() const override { return dirty_; }
   bool commit_pending() override;
   void revert_page() override;
@@ -32,12 +35,20 @@ class PrintersPage : public SettingsPage {
   void rebuild();
   void tell(const std::string& message);
   const PrinterRecord* selected() const;
-  const PrintJob* selected_job() const;
+  const PrinterRecord* find(const std::string& name) const;
+  void later(std::function<void()> action);
+  void set_default(const std::string& name);
+  void toggle_pause(const std::string& name);
+  void test_page(const std::string& name);
+  void remove_printer(const std::string& name);
+  void edit_options(const std::string& name);
+  void cancel_job(int id);
+  Gtk::ListBoxRow* printer_row(const PrinterRecord& printer);
+  Gtk::ListBoxRow* job_row(const PrintJob& job);
 
   CupsClient cups_;
   PrinterSnapshot snapshot_;
   std::string selected_name_;
-  int selected_job_ = -1;
   bool dirty_ = false;
   bool have_default_ = false;
   std::string original_default_;
@@ -47,9 +58,6 @@ class PrintersPage : public SettingsPage {
   Gtk::Label* status_ = nullptr;
   Gtk::ListBox printers_;
   Gtk::ListBox jobs_;
-  Gtk::Button pause_;
-  Gtk::Button remove_;
-  Gtk::Button cancel_job_;
   Gtk::Box* body_ = nullptr;
 };
 

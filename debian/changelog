@@ -1,3 +1,31 @@
+lcos-settings (1.1.0-5) unstable; urgency=medium
+
+  * UI polish for LCOS 1.1 Beta. No new features.
+  * Network, Printers, and Bluetooth: each row carries its own actions
+    (Connect or Disconnect; Test page, Options, Pause or Resume; Pair,
+    Connect, Send file) and a "..." menu for the rarer ones (Set as default,
+    Remove, Rename, Trusted). The page buttons are Rescan and Hidden
+    network, Add printer and Refresh, and Scan.
+  * Plain-English rows: "Sign-in required", "Password required", "Ready",
+    "Trusted". Security suites, signal, MAC addresses, queue names, and
+    daemon names move to tooltips. Status, Wi-Fi, Bluetooth, printer, and
+    job states are pills in theme colours.
+  * Enterprise Wi-Fi asks for Username and Password, with the method,
+    certificates, and inner authentication behind More options. Add
+    Printer puts the found printers first and the address, driver, and
+    name behind "Or enter an address". Pairing codes are shown in large
+    type ("004 821") with the Bluetooth icon.
+  * Power: "When inactive for" reads Never or minutes, "Lock the screen
+    when the computer sleeps", and the screen saver settings are hidden
+    while the saver is off. Sound: Mute is a speaker button on each
+    volume row.
+  * Softer group cards (8 px corners, hairline border, theme colours).
+    Network, Printers, Bluetooth, and Sound show Close instead of Cancel,
+    Apply, and OK while nothing is pending. Shorter subtitles, with the
+    dropped words kept as search keywords, and a gap after the search icon.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Sat, 05 Dec 2026 09:10:02 -0600
+
 lcos-settings (1.1.0-4) unstable; urgency=medium
 
   * LCOS 1.1 drops the XFCE Settings menu. Command Center covers its jobs

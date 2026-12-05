@@ -28,7 +28,7 @@ class PowerPage : public SettingsPage {
 
   Glib::ustring title() const override { return "Power"; }
   Glib::ustring summary() const override {
-    return "Power buttons, sleep, display blanking, and the lock screen.";
+    return "Buttons, sleep, and the lock screen.";
   }
   void reload_from_store() override;
   int screenshot_count() const override { return 4; }

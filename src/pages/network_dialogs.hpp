@@ -44,6 +44,7 @@ class ConnectionDialog : public Gtk::Dialog {
   Gtk::Entry& eap_password_entry() { return eap_password_; }
   Gtk::Entry& ssid_entry() { return ssid_; }
   Gtk::CheckButton& no_ca_check() { return no_ca_; }
+  Gtk::Expander& eap_more_expander() { return eap_more_; }
   bool enterprise_visible() const;
   bool secret_visible() const;
 
@@ -82,11 +83,14 @@ class ConnectionDialog : public Gtk::Dialog {
   Gtk::Entry dns6_;
   Gtk::CheckButton autoconnect_;
   Gtk::Expander ip_expander_;
+  Gtk::CheckButton show_eap_password_;
+  Gtk::Expander eap_more_;
   Gtk::Label error_;
   Gtk::Box* wifi_box_ = nullptr;
   Gtk::Box* secret_box_ = nullptr;
   Gtk::Box* eap_box_ = nullptr;
   Gtk::Box* password_box_ = nullptr;
+  Gtk::Box* eap_password_box_ = nullptr;
   Gtk::Box* tls_box_ = nullptr;
   Gtk::Box* wired_box_ = nullptr;
   Gtk::Box* manual4_ = nullptr;

@@ -10,6 +10,7 @@
 
 #include <gtkmm/box.h>
 #include <gtkmm/checkbutton.h>
+#include <gtkmm/togglebutton.h>
 #include <gtkmm/comboboxtext.h>
 #include <gtkmm/levelbar.h>
 #include <gtkmm/scale.h>
@@ -63,7 +64,7 @@ class SoundPage : public SettingsPage {
   struct AppRow {
     Gtk::Widget* row = nullptr;
     Gtk::Scale* scale = nullptr;
-    Gtk::CheckButton* mute = nullptr;
+    Gtk::ToggleButton* mute = nullptr;
     Gtk::ComboBoxText* device = nullptr;
     bool dragging = false;
   };
@@ -140,11 +141,11 @@ class SoundPage : public SettingsPage {
   Gtk::Scale input_balance_;
   Gtk::Label* output_balance_label_ = nullptr;
   Gtk::Label* input_balance_label_ = nullptr;
-  Gtk::CheckButton output_mute_;
+  Gtk::ToggleButton output_mute_;
   Gtk::ComboBoxText input_;
   Gtk::ComboBoxText input_port_;
   Gtk::Scale input_volume_;
-  Gtk::CheckButton input_mute_;
+  Gtk::ToggleButton input_mute_;
   Gtk::ComboBoxText profile_;
   Glib::RefPtr<Gtk::SizeGroup> stream_tail_;
   Glib::RefPtr<Gtk::SizeGroup> stream_names_;

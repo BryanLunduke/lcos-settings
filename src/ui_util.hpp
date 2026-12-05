@@ -18,6 +18,12 @@
 #include <gtkmm/grid.h>
 #include <gtkmm/label.h>
 #include <gtkmm/levelbar.h>
+#include <gtkmm/listbox.h>
+#include <gtkmm/listboxrow.h>
+#include <gtkmm/menu.h>
+#include <gtkmm/menubutton.h>
+#include <gtkmm/menuitem.h>
+#include <gtkmm/checkmenuitem.h>
 #include <gtkmm/scale.h>
 #include <gtkmm/togglebutton.h>
 #include <gtkmm/scrolledwindow.h>
@@ -40,6 +46,7 @@
 #include <gtk/gtk.h>
 
 #include "logic/scroll_guard.hpp"
+#include "logic/ui_copy.hpp"
 
 namespace lcos {
 
@@ -652,8 +659,7 @@ inline void guard_scroll_tree(Gtk::Widget& widget) {
   }
 }
 
-// Heading plus a light rule, in place of a boxed frame, so every page uses
-// the same group chrome.
+// A soft card with a heading, so every page uses the same group chrome.
 inline Gtk::Box* make_frame(const Glib::ustring& title, Gtk::Widget& child) {
   auto* frame = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
   frame->get_style_context()->add_class("lcos-group");
@@ -662,19 +668,204 @@ inline Gtk::Box* make_frame(const Glib::ustring& title, Gtk::Widget& child) {
   auto* label = Gtk::manage(new Gtk::Label(title));
   label->set_halign(Gtk::ALIGN_START);
   label->get_style_context()->add_class("lcos-group-title");
-  auto* rule = Gtk::manage(new Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL));
-  rule->get_style_context()->add_class("lcos-rule");
-  rule->set_hexpand(true);
-  rule->set_valign(Gtk::ALIGN_CENTER);
+  // The card itself is the boundary (8 px corners and a hairline, like the
+  // Overview card), so the title no longer needs a rule beside it.
   head->pack_start(*label, Gtk::PACK_SHRINK);
-  head->pack_start(*rule, Gtk::PACK_EXPAND_WIDGET);
   child.set_margin_start(12);
-  child.set_margin_end(4);
+  child.set_margin_end(6);
   child.set_margin_top(8);
-  child.set_margin_bottom(2);
+  child.set_margin_bottom(4);
   frame->pack_start(*head, Gtk::PACK_SHRINK);
   frame->pack_start(child, Gtk::PACK_SHRINK);
   return frame;
+}
+
+// A small rounded status badge ("Connected", "Default", "Paused") in the
+// theme's greys, its selected blue, or the existing amber.
+inline Gtk::Label* make_pill(const Pill& pill) {
+  auto* label = Gtk::manage(new Gtk::Label(pill.text));
+  auto style = label->get_style_context();
+  style->add_class("lcos-badge");
+  switch (pill.tone) {
+    case PillTone::On:
+      style->add_class("lcos-badge-on");
+      break;
+    case PillTone::Busy:
+      style->add_class("lcos-badge-busy");
+      break;
+    case PillTone::Paused:
+      style->add_class("lcos-badge-paused");
+      break;
+    case PillTone::Neutral:
+      break;
+  }
+  label->set_valign(Gtk::ALIGN_CENTER);
+  return label;
+}
+
+// Changes an existing pill's text and tone in place.
+inline void set_pill(Gtk::Label& label, const Pill& pill) {
+  label.set_text(pill.text);
+  auto style = label.get_style_context();
+  style->remove_class("lcos-badge-on");
+  style->remove_class("lcos-badge-busy");
+  style->remove_class("lcos-badge-paused");
+  if (pill.tone == PillTone::On) {
+    style->add_class("lcos-badge-on");
+  } else if (pill.tone == PillTone::Busy) {
+    style->add_class("lcos-badge-busy");
+  } else if (pill.tone == PillTone::Paused) {
+    style->add_class("lcos-badge-paused");
+  }
+}
+
+inline Gtk::Box* make_pills(const std::vector<Pill>& pills) {
+  auto* box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4));
+  box->set_valign(Gtk::ALIGN_CENTER);
+  for (const auto& pill : pills) {
+    box->pack_start(*make_pill(pill), Gtk::PACK_SHRINK);
+  }
+  return box;
+}
+
+// A button that belongs to one list row. No mnemonic (every row has one);
+// the accessible name says which row it acts on.
+inline Gtk::Button* make_row_button(const Glib::ustring& label, const Glib::ustring& accessible,
+                                    bool primary = false) {
+  auto* button = Gtk::manage(new Gtk::Button(label));
+  button->set_use_underline(false);
+  button->set_valign(Gtk::ALIGN_CENTER);
+  button->get_style_context()->add_class("lcos-row-action");
+  if (primary) {
+    button->get_style_context()->add_class("lcos-primary");
+  }
+  button->set_focus_on_click(false);
+  set_accessible_name(*button, accessible);
+  return button;
+}
+
+// A quiet text link on a row ("Test page").
+inline Gtk::Button* make_row_link(const Glib::ustring& label, const Glib::ustring& accessible) {
+  auto* button = make_row_button(label, accessible);
+  button->get_style_context()->remove_class("lcos-row-action");
+  button->get_style_context()->add_class("lcos-link-button");
+  button->set_relief(Gtk::RELIEF_NONE);
+  return button;
+}
+
+struct RowMenuItem {
+  Glib::ustring label;
+  std::function<void()> run;
+  // A check item when set; the bool is its current state.
+  bool check = false;
+  bool active = false;
+};
+
+// The "…" overflow button at the end of a row, for the rarer actions.
+inline Gtk::MenuButton* make_row_menu(const Glib::ustring& accessible, const std::vector<RowMenuItem>& items) {
+  auto* button = Gtk::manage(new Gtk::MenuButton());
+  button->set_label("…");
+  button->set_valign(Gtk::ALIGN_CENTER);
+  button->get_style_context()->add_class("lcos-row-action");
+  button->get_style_context()->add_class("lcos-row-more");
+  button->set_focus_on_click(false);
+  button->set_tooltip_text(accessible);
+  set_accessible_name(*button, accessible);
+  auto* menu = Gtk::manage(new Gtk::Menu());
+  for (const auto& item : items) {
+    Gtk::MenuItem* entry = nullptr;
+    if (item.check) {
+      auto* check = Gtk::manage(new Gtk::CheckMenuItem(item.label));
+      check->set_active(item.active);
+      entry = check;
+    } else {
+      entry = Gtk::manage(new Gtk::MenuItem(item.label));
+    }
+    auto run = item.run;
+    entry->signal_activate().connect([run] {
+      if (run) {
+        run();
+      }
+    });
+    menu->append(*entry);
+  }
+  menu->show_all();
+  button->set_popup(*menu);
+  return button;
+}
+
+// Sizes a row list's scroller to its rows, up to max_height, then it
+// scrolls. Page viewports hand children their minimum height, so natural
+// height propagation alone would leave the list at its minimum.
+inline void fit_list_height(Gtk::ListBox& list, int max_height) {
+  Gtk::Widget* parent = list.get_parent();
+  auto* scroll = dynamic_cast<Gtk::ScrolledWindow*>(parent);
+  if (scroll == nullptr && parent != nullptr) {
+    scroll = dynamic_cast<Gtk::ScrolledWindow*>(parent->get_parent());
+  }
+  if (scroll == nullptr) {
+    return;
+  }
+  int minimum = 0;
+  int natural = 0;
+  list.get_preferred_height(minimum, natural);
+  scroll->set_min_content_height(std::max(36, std::min(natural, max_height)));
+}
+
+// A list row with an icon, a strong name, pills, an optional dim line, and
+// the row's own actions on the right.
+struct RowParts {
+  Gtk::ListBoxRow* row = nullptr;
+  Gtk::Box* actions = nullptr;
+};
+
+inline RowParts make_action_row(Gtk::Widget* icon, const Glib::ustring& name, const std::vector<Pill>& pills,
+                                const Glib::ustring& detail) {
+  RowParts parts;
+  parts.row = Gtk::manage(new Gtk::ListBoxRow());
+  parts.row->get_style_context()->add_class("lcos-action-row");
+  auto* box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 10));
+  box->set_margin_top(6);
+  box->set_margin_bottom(6);
+  box->set_margin_start(10);
+  box->set_margin_end(8);
+  if (icon != nullptr) {
+    icon->set_valign(Gtk::ALIGN_CENTER);
+    box->pack_start(*icon, Gtk::PACK_SHRINK);
+  }
+  auto* text = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 2));
+  text->set_valign(Gtk::ALIGN_CENTER);
+  auto* top = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+  auto* title = make_label(name);
+  title->get_style_context()->add_class("lcos-strong");
+  title->set_ellipsize(Pango::ELLIPSIZE_END);
+  top->pack_start(*title, Gtk::PACK_SHRINK);
+  if (!pills.empty()) {
+    top->pack_start(*make_pills(pills), Gtk::PACK_SHRINK);
+  }
+  text->pack_start(*top, Gtk::PACK_SHRINK);
+  if (!detail.empty()) {
+    auto* line = make_label(detail);
+    line->get_style_context()->add_class("lcos-row-sub");
+    line->set_ellipsize(Pango::ELLIPSIZE_END);
+    text->pack_start(*line, Gtk::PACK_SHRINK);
+  }
+  box->pack_start(*text, Gtk::PACK_EXPAND_WIDGET);
+  parts.actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
+  parts.actions->set_valign(Gtk::ALIGN_CENTER);
+  box->pack_end(*parts.actions, Gtk::PACK_SHRINK);
+  parts.row->add(*box);
+  Glib::ustring spoken = name;
+  for (const auto& pill : pills) {
+    spoken += ", " + pill.text;
+  }
+  if (!detail.empty()) {
+    spoken += ", " + detail;
+  }
+  if (auto accessible = parts.row->get_accessible()) {
+    accessible->set_name(spoken);
+  }
+  return parts;
 }
 
 class FormGrid {

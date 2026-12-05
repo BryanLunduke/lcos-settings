@@ -58,6 +58,10 @@ inline ScreenFit fit_command_center(int reported_w, int reported_h, int scale) {
 // Footer sentence. Zero changes must not claim that Cancel restores
 // something. Overview with nothing pending keeps the quick-settings line.
 // A toggle that was put back is zero, so it uses this same sentence.
+// Live pages (Network, Printers, Bluetooth, Sound) act at once, so with
+// nothing pending the footer offers Close and says so.
+inline std::string visit_status_text(int changes, bool overview, bool live);
+
 inline std::string visit_status_text(int changes, bool overview) {
   if (changes < 0) {
     changes = 0;
@@ -73,6 +77,13 @@ inline std::string visit_status_text(int changes, bool overview) {
   }
   return "●  " + std::to_string(changes) +
          " unsaved changes. Cancel restores them. OK and Apply keep them.";
+}
+
+inline std::string visit_status_text(int changes, bool overview, bool live) {
+  if (changes <= 0 && live && !overview) {
+    return "Changes on this page take effect right away.";
+  }
+  return visit_status_text(changes, overview);
 }
 
 }  // namespace lcos

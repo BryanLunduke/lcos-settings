@@ -379,6 +379,23 @@ void BluetoothAgent::handle_agent(GDBusMethodInvocation* invocation, const char*
         g_dbus_method_invocation_return_dbus_error(call, kRejected, "Rejected");
       }
     });
+  } else if (name == "RequestConfirmation") {
+    guint32 passkey = 0;
+    g_variant_get_child(params, 1, "u", &passkey);
+    prompter_->ask_confirm_code(id, device_label, bluetooth_passkey_text(passkey), [this, id, alive](bool ok) {
+      if (alive.expired()) {
+        return;
+      }
+      GDBusMethodInvocation* call = take(id);
+      if (call == nullptr) {
+        return;
+      }
+      if (ok) {
+        g_dbus_method_invocation_return_value(call, nullptr);
+      } else {
+        g_dbus_method_invocation_return_dbus_error(call, kRejected, "Rejected");
+      }
+    });
   } else {
     std::string title = "Bluetooth";
     std::string question;

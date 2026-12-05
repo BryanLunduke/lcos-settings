@@ -10,6 +10,7 @@
 #include <gtkmm/comboboxtext.h>
 #include <gtkmm/dialog.h>
 #include <gtkmm/entry.h>
+#include <gtkmm/expander.h>
 #include <gtkmm/label.h>
 #include <gtkmm/listbox.h>
 #include <gtkmm/radiobutton.h>
@@ -45,6 +46,7 @@ class AddPrinterDialog : public Gtk::Dialog {
   Gtk::ComboBoxText& make_combo() { return make_; }
   Gtk::ComboBoxText& model_combo() { return model_; }
   Gtk::ListBox& device_list() { return devices_list_; }
+  Gtk::Expander& address_expander() { return address_more_; }
 
  private:
   void search();
@@ -76,6 +78,7 @@ class AddPrinterDialog : public Gtk::Dialog {
   Gtk::Entry info_;
   Gtk::Entry location_;
   Gtk::CheckButton default_;
+  Gtk::Expander address_more_;
   Gtk::Label error_;
   Gtk::Box* driver_box_ = nullptr;
 };

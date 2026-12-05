@@ -52,6 +52,7 @@ logic_lib = static_library(
     'src/logic/panel_model.cpp',
     'src/logic/network_model.cpp',
     'src/logic/page_ids.cpp',
+    'src/logic/ui_copy.cpp',
   ),
   include_directories: lcos_inc,
   dependencies: glib_dep,
@@ -127,7 +128,8 @@ lcos_settings = executable(
 
 logic_tests = executable(
   'lcos-settings-logic-tests',
-  files('tests/logic_tests.cpp', 'tests/logic_tests_11.cpp', 'src/backends/nm_build.cpp'),
+  files('tests/logic_tests.cpp', 'tests/logic_tests_11.cpp', 'tests/logic_tests_polish.cpp',
+        'src/backends/nm_build.cpp'),
   link_with: logic_lib,
   include_directories: lcos_inc,
   dependencies: [glib_dep, nm_dep],

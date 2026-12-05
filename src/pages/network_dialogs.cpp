@@ -87,7 +87,9 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
       prefix4_(Gtk::Adjustment::create(24, 0, 32, 1, 4)),
       prefix6_(Gtk::Adjustment::create(64, 1, 128, 1, 8)),
       autoconnect_("Connect _automatically", true),
-      ip_expander_("_IP settings", true) {
+      ip_expander_("_IP settings", true),
+      show_eap_password_("Show pass_word", true),
+      eap_more_("_More options", true) {
   if (parent != nullptr) {
     set_transient_for(*parent);
   }
@@ -102,6 +104,7 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
                                                                                : "a password.");
     auto* title = make_label(heading);
     title->get_style_context()->add_class("lcos-strong");
+    title->set_tooltip_text(wifi_security_label(initial_.security));
     title->set_line_wrap(true);
     title->set_max_width_chars(48);
     content->pack_start(*title, Gtk::PACK_SHRINK);
@@ -133,8 +136,8 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   security_.append("eap", "WPA/WPA2/WPA3 Enterprise");
   security_.set_active_id(security_id(initial_.security));
   if (mode_ == ConnectionDialogMode::Join) {
+    // The heading already says what is needed; the suite name is detail.
     security_value_ = make_label(wifi_security_label(initial_.security));
-    wifi.add("Security", *security_value_);
   } else {
     wifi.add("Network name (SSID)", ssid_);
     wifi.add("Security", security_);
@@ -151,15 +154,34 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   secret_box_->pack_start(secret.grid(), Gtk::PACK_SHRINK);
   wifi_box_->pack_start(*secret_box_, Gtk::PACK_SHRINK);
 
+  // Enterprise: Username and Password first. The method, certificates,
+  // anonymous identity, and inner authentication are behind More options.
   eap_box_ = make_vbox(8);
+  FormGrid eap_main;
+  identity_.set_text(initial_.eap.identity);
+  eap_main.add("Username", identity_);
+  eap_password_box_ = make_vbox(8);
+  FormGrid eap_secret;
+  eap_password_.set_visibility(false);
+  eap_password_.set_activates_default(true);
+  eap_password_.set_text(initial_.eap.password);
+  eap_secret.add("Password", eap_password_);
+  eap_secret.add_control(show_eap_password_);
+  eap_password_box_->pack_start(eap_secret.grid(), Gtk::PACK_SHRINK);
+  eap_box_->pack_start(eap_main.grid(), Gtk::PACK_SHRINK);
+  eap_box_->pack_start(*eap_password_box_, Gtk::PACK_SHRINK);
+
+  auto* more = make_vbox(8);
+  more->set_margin_top(8);
   FormGrid eap;
+  if (security_value_ != nullptr) {
+    eap.add("Security", *security_value_);
+  }
   eap_.append("peap", "Protected EAP (PEAP)");
   eap_.append("ttls", "Tunneled TLS (TTLS)");
   eap_.append("tls", "TLS (certificate)");
   eap_.set_active_id(initial_.eap.method.empty() ? "peap" : initial_.eap.method);
   eap.add("Authentication", eap_);
-  identity_.set_text(initial_.eap.identity);
-  eap.add("Identity", identity_);
   anonymous_.set_text(initial_.eap.anonymous_identity);
   anonymous_.set_placeholder_text("Optional");
   eap.add("Anonymous identity", anonymous_);
@@ -174,7 +196,7 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   domain_.set_text(initial_.eap.domain);
   domain_.set_placeholder_text("Optional, such as example.org");
   eap.add("Server domain", domain_);
-  eap_box_->pack_start(eap.grid(), Gtk::PACK_SHRINK);
+  more->pack_start(eap.grid(), Gtk::PACK_SHRINK);
 
   password_box_ = make_vbox(8);
   FormGrid inner;
@@ -186,11 +208,8 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   phase2_.append("md5", "MD5");
   phase2_.set_active_id(initial_.eap.phase2.empty() ? "mschapv2" : initial_.eap.phase2);
   inner.add("Inner authentication", phase2_);
-  eap_password_.set_visibility(false);
-  eap_password_.set_text(initial_.eap.password);
-  inner.add("Password", eap_password_);
   password_box_->pack_start(inner.grid(), Gtk::PACK_SHRINK);
-  eap_box_->pack_start(*password_box_, Gtk::PACK_SHRINK);
+  more->pack_start(*password_box_, Gtk::PACK_SHRINK);
 
   tls_box_ = make_vbox(8);
   FormGrid tls;
@@ -204,7 +223,11 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   key_password_.set_placeholder_text("If the key is encrypted");
   tls.add("Key password", key_password_);
   tls_box_->pack_start(tls.grid(), Gtk::PACK_SHRINK);
-  eap_box_->pack_start(*tls_box_, Gtk::PACK_SHRINK);
+  more->pack_start(*tls_box_, Gtk::PACK_SHRINK);
+  eap_more_.add(*more);
+  eap_more_.get_style_context()->add_class("lcos-more");
+  // A TLS profile has no password, so its certificates must be in view.
+  eap_more_.set_expanded(initial_.eap.method == "tls");
   wifi_box_->pack_start(*eap_box_, Gtk::PACK_SHRINK);
   content->pack_start(*wifi_box_, Gtk::PACK_SHRINK);
 
@@ -221,6 +244,14 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   wired.add("Adapter", iface_);
   wired_box_->pack_start(wired.grid(), Gtk::PACK_SHRINK);
   content->pack_start(*wired_box_, Gtk::PACK_SHRINK);
+
+  // The fields you always need, Connect automatically, then the
+  // disclosures.
+  FormGrid bottom;
+  autoconnect_.set_active(initial_.autoconnect);
+  bottom.add_control(autoconnect_);
+  content->pack_start(bottom.grid(), Gtk::PACK_SHRINK);
+  content->pack_start(eap_more_, Gtk::PACK_SHRINK);
 
   if (mode_ != ConnectionDialogMode::Join) {
     auto* ip = make_vbox(8);
@@ -265,10 +296,6 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
     content->pack_start(ip_expander_, Gtk::PACK_SHRINK);
   }
 
-  FormGrid bottom;
-  autoconnect_.set_active(initial_.autoconnect);
-  bottom.add_control(autoconnect_);
-  content->pack_start(bottom.grid(), Gtk::PACK_SHRINK);
 
   error_.set_xalign(0);
   error_.set_line_wrap(true);
@@ -288,6 +315,8 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   ipv4_.signal_changed().connect(changed);
   ipv6_.signal_changed().connect(changed);
   show_secret_.signal_toggled().connect([this] { secret_.set_visibility(show_secret_.get_active()); });
+  show_eap_password_.signal_toggled().connect(
+      [this] { eap_password_.set_visibility(show_eap_password_.get_active()); });
   show_all();
   error_.hide();
   sync();
@@ -306,8 +335,10 @@ void ConnectionDialog::sync() {
       mode_ == ConnectionDialogMode::Join ? initial_.security : security_from_id(security_.get_active_id());
   secret_box_->set_visible(wifi_needs_secret(security));
   eap_box_->set_visible(security == WifiSecurity::Enterprise);
+  eap_more_.set_visible(wifi && security == WifiSecurity::Enterprise);
   const bool tls = eap_.get_active_id() == "tls";
   password_box_->set_visible(!tls);
+  eap_password_box_->set_visible(!tls);
   tls_box_->set_visible(tls);
   ca_.set_sensitive(!no_ca_.get_active());
   if (manual4_ != nullptr) {
