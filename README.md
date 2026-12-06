@@ -1,7 +1,7 @@
 # LCOS Command Center
 
 Unified settings application for the Lunduke Computer Operating System (LCOS).
-This is the 1.1 release (`1.1.0`, Debian package 1.1.0-5) for LCOS 1.1.
+This is the 1.1 release (`1.1.0`, Debian package 1.1.0-6) for LCOS 1.1.
 It is the settings window for the categories LCOS opens here instead of in a
 separate XFCE dialog: Display, Desktop, Appearance, Window Manager (including
 title-bar button layout), Window Manager Tweaks, Keyboard, Mouse, Accessibility,
