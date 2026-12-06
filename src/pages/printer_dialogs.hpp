@@ -47,6 +47,8 @@ class AddPrinterDialog : public Gtk::Dialog {
   Gtk::ComboBoxText& model_combo() { return model_; }
   Gtk::ListBox& device_list() { return devices_list_; }
   Gtk::Expander& address_expander() { return address_more_; }
+  Gtk::CheckButton& share_check() { return shared_; }
+  Gtk::Label& error_label() { return error_; }
 
  private:
   void search();
@@ -57,13 +59,21 @@ class AddPrinterDialog : public Gtk::Dialog {
   void device_chosen();
   void sync();
 
+  void keep_on_screen();
+
+  // The search runs on a detached worker that owns this state, so closing
+  // the dialog mid-search never waits for CUPS (CODE-REVIEW #21).
+  struct Search {
+    std::mutex mutex;
+    std::vector<PrinterDevice> devices;
+    std::vector<PrinterDriver> drivers;
+    std::string error;
+    AddPrinterDialog* owner = nullptr;  // main thread only; cleared on close
+  };
+  std::shared_ptr<Search> search_;
   std::vector<PrinterDevice> devices_;
   std::vector<PrinterDriver> drivers_;
-  std::string worker_error_;
-  std::mutex mutex_;
-  std::thread worker_;
-  Glib::Dispatcher done_;
-  bool name_touched_ = false;
+  bool searching_ = false;
   int freeze_ = 0;
 
   Gtk::ListBox devices_list_;
@@ -78,6 +88,7 @@ class AddPrinterDialog : public Gtk::Dialog {
   Gtk::Entry info_;
   Gtk::Entry location_;
   Gtk::CheckButton default_;
+  Gtk::CheckButton shared_;
   Gtk::Expander address_more_;
   Gtk::Label error_;
   Gtk::Box* driver_box_ = nullptr;

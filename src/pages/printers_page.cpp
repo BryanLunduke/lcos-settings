@@ -69,7 +69,8 @@ PrintersPage::PrintersPage() {
 
   auto* queue = make_vbox(8);
   queue->pack_start(*list_scroll(jobs_), Gtk::PACK_SHRINK);
-  body_->pack_start(*make_frame("Jobs", *queue), Gtk::PACK_SHRINK);
+  jobs_frame_ = make_frame("Jobs", *queue);
+  body_->pack_start(*jobs_frame_, Gtk::PACK_SHRINK);
   page->pack_start(*body_, Gtk::PACK_SHRINK);
 
   printers_.signal_row_selected().connect([this](Gtk::ListBoxRow* row) {
@@ -163,8 +164,12 @@ void PrintersPage::remove_printer(const std::string& name) {
   if (find(name) == nullptr) {
     return;
   }
-  if (!confirm_action(*this, "Remove " + name + "?",
-                      "This deletes the queue. Jobs still in it are discarded.", "_Remove")) {
+  const PrinterRecord* record = find(name);
+  const std::string shown = printer_display_name(name, record->detail);
+  if (!confirm_action(*this, "Remove " + shown + "?",
+                      "This removes the printer from this computer. Anything still waiting to print on it is "
+                      "discarded.",
+                      "_Remove")) {
     return;
   }
   const std::string error = cups_.remove_printer(name);
@@ -221,12 +226,16 @@ void PrintersPage::cancel_job(int id) {
 }
 
 Gtk::ListBoxRow* PrintersPage::printer_row(const PrinterRecord& printer) {
-  RowParts parts = make_action_row(row_icon("printer"), printer.name, printer_pills(printer), printer_row_detail(printer));
+  // The row reads the name people gave the printer, not its CUPS queue
+  // name (TEST-PASS M6); the queue name is in the tooltip.
+  const std::string shown = printer_display_name(printer.name, printer.detail);
+  const std::string detail = shown == printer.detail ? std::string() : printer_row_detail(printer);
+  RowParts parts = make_action_row(row_icon("printer"), shown, printer_pills(printer), detail);
   parts.row->set_name(printer.name);
   parts.row->set_tooltip_text(printer_row_tooltip(printer));
   const std::string name = printer.name;
   const bool live = snapshot_.available;
-  auto* test = make_row_link("Test page", "Print a test page on " + name);
+  auto* test = make_row_button("Test page", "Print a test page on " + shown);
   auto* options = make_row_button("Options…", "Options for " + name);
   options->set_tooltip_text("Paper size, two-sided, color, and quality defaults");
   auto* pause = make_row_button(printer.paused ? "Resume" : "Pause", (printer.paused ? "Resume " : "Pause ") + name);
@@ -279,7 +288,11 @@ void PrintersPage::refresh() {
   const std::string jobs_for = selected_name_;
   snapshot_ = cups_.snapshot(jobs_for, settings_sample());
   if (!snapshot_.available) {
-    status_->set_text(snapshot_.error.empty() ? "CUPS is not running." : snapshot_.error);
+    // Say what to do, not only what is wrong (TEST-PASS L32).
+    status_->set_text(snapshot_.error.empty() || snapshot_.error == "CUPS is not running."
+                          ? "The printing service (CUPS) is not running. Start it or restart the computer; this "
+                            "page checks again each time you open it."
+                          : snapshot_.error);
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
@@ -287,7 +300,7 @@ void PrintersPage::refresh() {
       body_->set_sensitive(false);
     }
   } else if (snapshot_.printers.empty()) {
-    status_->set_text("No printers are configured.");
+    status_->set_text("No printers yet. Use Add printer to find one on the network or USB.");
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
@@ -331,6 +344,16 @@ void PrintersPage::rebuild() {
   }
   printers_.show_all();
   jobs_.show_all();
+  // With no printers, the empty list and the empty Jobs card only repeat
+  // the message above (TEST-PASS L28).
+  if (Gtk::Widget* viewport = printers_.get_parent()) {
+    if (Gtk::Widget* scroll = viewport->get_parent()) {
+      scroll->set_visible(!snapshot_.printers.empty());
+    }
+  }
+  if (Gtk::Widget* jobs_card = jobs_frame_) {
+    jobs_card->set_visible(!snapshot_.printers.empty());
+  }
   fit_list_height(printers_, 200);
   fit_list_height(jobs_, 200);
   bool found = false;

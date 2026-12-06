@@ -7,6 +7,8 @@
 
 #include <gtkmm/scrolledwindow.h>
 
+#include <algorithm>
+
 namespace lcos {
 namespace {
 
@@ -54,6 +56,7 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
       driverless_("_No extra driver needed", true),
       pick_driver_("Choose a dri_ver", true),
       default_("Make this the _default printer", true),
+      shared_("_Share this printer with other computers on the network", true),
       address_more_("_Or enter an address", true) {
   if (parent != nullptr) {
     set_transient_for(*parent);
@@ -103,19 +106,34 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
   pick.add("Model", model_);
   driver_box_->pack_start(pick.grid(), Gtk::PACK_SHRINK);
   form.add_full(*driver_box_);
-  form.add("Name", name_);
+  // The friendly name is what people see; the CUPS queue name is made from
+  // it behind the scenes (TEST-PASS M6).
   info_.set_placeholder_text("Shown in print dialogs");
-  form.add("Description", info_);
+  form.add("Name", info_);
   location_.set_placeholder_text("Optional, such as Office");
   form.add("Location", location_);
   auto* more = make_vbox(8);
   more->set_margin_top(2);
   more->pack_start(form.grid(), Gtk::PACK_SHRINK);
-  address_more_.add(*more);
+  // On a short screen the address and driver part scrolls instead of
+  // pushing Add and Cancel off the bottom (TEST-PASS H3).
+  auto* more_scroll = Gtk::manage(new Gtk::ScrolledWindow());
+  more_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  more_scroll->set_propagate_natural_height(true);
+  int room = 600;
+  if (auto screen = Gdk::Screen::get_default()) {
+    const Gdk::Rectangle area = screen->get_monitor_workarea(screen->get_primary_monitor());
+    room = area.get_height();
+  }
+  more_scroll->set_max_content_height(std::max(160, room - 400));
+  more_scroll->add(*more);
+  address_more_.add(*more_scroll);
   address_more_.get_style_context()->add_class("lcos-more");
   content->pack_start(address_more_, Gtk::PACK_SHRINK);
   FormGrid after;
   after.add_control(default_);
+  shared_.set_active(false);
+  after.add_control(shared_);
   content->pack_start(after.grid(), Gtk::PACK_SHRINK);
   prepare_error(error_);
   content->pack_start(error_, Gtk::PACK_SHRINK);
@@ -124,7 +142,6 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
   add_button("A_dd", Gtk::RESPONSE_OK);
   set_default_response(Gtk::RESPONSE_OK);
 
-  done_.connect(sigc::mem_fun(*this, &AddPrinterDialog::worker_done));
   again->signal_clicked().connect([this] { search(); });
   devices_list_.signal_row_selected().connect([this](Gtk::ListBoxRow*) {
     if (freeze_ == 0) {
@@ -132,15 +149,13 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
     }
   });
   uri_.signal_changed().connect([this] {
+    // A stale "choose a printer" error goes once there is an address.
+    error_.hide();
     if (freeze_ == 0) {
       sync();
     }
   });
-  name_.signal_changed().connect([this] {
-    if (freeze_ == 0) {
-      name_touched_ = true;
-    }
-  });
+  info_.signal_changed().connect([this] { error_.hide(); });
   driverless_.signal_toggled().connect([this] { sync(); });
   make_.signal_changed().connect([this] { fill_models(); });
   show_all();
@@ -152,42 +167,60 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
 }
 
 AddPrinterDialog::~AddPrinterDialog() {
-  if (worker_.joinable()) {
-    worker_.join();
+  // The worker finishes on its own and drops its results.
+  if (search_) {
+    search_->owner = nullptr;
   }
 }
 
 void AddPrinterDialog::search() {
-  if (worker_.joinable()) {
+  if (searching_) {
     return;
   }
+  searching_ = true;
   spinner_.start();
   search_state_.set_text("Looking for printers…");
-  worker_ = std::thread([this] {
+  if (search_) {
+    search_->owner = nullptr;
+  }
+  search_ = std::make_shared<Search>();
+  search_->owner = this;
+  auto state = search_;
+  std::thread([state] {
     CupsClient cups;
     std::string error;
     std::vector<PrinterDevice> devices = cups.devices(8, &error);
     std::string driver_error;
     std::vector<PrinterDriver> drivers = cups.drivers(&driver_error);
     {
-      std::lock_guard<std::mutex> lock(mutex_);
-      devices_ = std::move(devices);
-      drivers_ = std::move(drivers);
-      worker_error_ = error.empty() ? driver_error : error;
+      std::lock_guard<std::mutex> lock(state->mutex);
+      state->devices = std::move(devices);
+      state->drivers = std::move(drivers);
+      state->error = error.empty() ? driver_error : error;
     }
-    done_.emit();
-  });
+    g_idle_add_full(
+        G_PRIORITY_DEFAULT_IDLE,
+        [](gpointer user) -> gboolean {
+          auto* held = static_cast<std::shared_ptr<Search>*>(user);
+          if (AddPrinterDialog* owner = (*held)->owner) {
+            owner->worker_done();
+          }
+          return G_SOURCE_REMOVE;
+        },
+        new std::shared_ptr<Search>(state), [](gpointer user) { delete static_cast<std::shared_ptr<Search>*>(user); });
+  }).detach();
 }
 
 void AddPrinterDialog::worker_done() {
-  if (worker_.joinable()) {
-    worker_.join();
-  }
+  searching_ = false;
   spinner_.stop();
   std::string error;
   {
-    std::lock_guard<std::mutex> lock(mutex_);
-    error = worker_error_;
+    std::lock_guard<std::mutex> lock(search_->mutex);
+    error = search_->error;
+    // Sorted, de-duplicated and filtered like the test path (CODE-REVIEW #20).
+    devices_ = sort_printer_devices(search_->devices);
+    drivers_ = search_->drivers;
   }
   fill_devices();
   fill_makes();
@@ -197,8 +230,7 @@ void AddPrinterDialog::worker_done() {
     search_state_.set_text("No printers found. Enter the printer's address below.");
     address_more_.set_expanded(true);
   } else {
-    search_state_.set_text(std::to_string(devices_.size()) + (devices_.size() == 1 ? " printer" : " printers") +
-                           " found.");
+    search_state_.set_text(printer_found_text(devices_.size()));
   }
 }
 
@@ -209,7 +241,7 @@ void AddPrinterDialog::use_results(const std::vector<PrinterDevice>& devices,
   spinner_.stop();
   fill_devices();
   fill_makes();
-  search_state_.set_text(std::to_string(devices_.size()) + " printers found.");
+  search_state_.set_text(printer_found_text(devices_.size()));
 }
 
 void AddPrinterDialog::fill_devices() {
@@ -261,15 +293,11 @@ void AddPrinterDialog::device_chosen() {
   if (device == nullptr) {
     return;
   }
+  error_.hide();
   {
     Freeze freeze(freeze_);
     uri_.set_text(device->uri);
-    if (!name_touched_) {
-      name_.set_text(printer_queue_name(printer_device_label(*device)));
-    }
-    if (info_.get_text().empty()) {
-      info_.set_text(printer_device_label(*device));
-    }
+    info_.set_text(printer_device_label(*device));
     if (location_.get_text().empty()) {
       location_.set_text(device->location);
     }
@@ -299,6 +327,31 @@ void AddPrinterDialog::sync() {
     address_more_.set_expanded(true);
   }
   resize(1, 1);
+  Glib::signal_idle().connect_once(sigc::track_obj([this] { keep_on_screen(); }, *this));
+}
+
+// After the dialog grows, move it up so its buttons stay on screen.
+void AddPrinterDialog::keep_on_screen() {
+  if (!get_mapped()) {
+    return;
+  }
+  auto window = get_window();
+  auto screen = get_screen();
+  if (!window || !screen) {
+    return;
+  }
+  const Gdk::Rectangle area = screen->get_monitor_workarea(screen->get_monitor_at_window(window));
+  int x = 0;
+  int y = 0;
+  get_position(x, y);
+  int width = 0;
+  int height = 0;
+  get_size(width, height);
+  const int frame = 40;  // title bar and border, roughly
+  const int bottom = area.get_y() + area.get_height();
+  if (y + height + frame > bottom) {
+    move(x, std::max(area.get_y(), bottom - height - frame));
+  }
 }
 
 NewPrinter AddPrinterDialog::request() const {
@@ -308,6 +361,7 @@ NewPrinter AddPrinterDialog::request() const {
   if (printer.name.empty() && !printer.uri.empty()) {
     printer.name = printer_queue_name(info_.get_text().empty() ? std::string("Printer") : std::string(info_.get_text()));
   }
+  printer.shared = shared_.get_active();
   printer.info = info_.get_text();
   printer.location = location_.get_text();
   printer.set_default = default_.get_active();
@@ -341,8 +395,14 @@ bool AddPrinterDialog::ask(NewPrinter& added) {
     }
     std::string error = validate();
     if (error.empty()) {
-      const NewPrinter printer = request();
+      NewPrinter printer = request();
       CupsClient cups;
+      // Never modify an existing queue by adding one with the same name.
+      std::vector<std::string> taken;
+      for (const auto& existing : cups.snapshot({}, false).printers) {
+        taken.push_back(existing.name);
+      }
+      printer.name = printer_unique_queue_name(printer.name, taken);
       error = cups.add_printer(printer);
       if (error.empty()) {
         added = printer;

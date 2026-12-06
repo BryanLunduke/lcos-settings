@@ -4,6 +4,10 @@
 // Everywhere printer, then runs this. Nothing here talks to real services.
 
 #include "backends/cups_client.hpp"
+
+#include <cups/cups.h>
+#include <cups/ppd.h>
+#include <unistd.h>
 #include "backends/nm_client.hpp"
 #include "logic/network_model.hpp"
 #include "logic/printers.hpp"
@@ -312,6 +316,56 @@ void test_network_manager_late_reply() {
   EXPECT(find_connection(snapshot, "Cafe Open") != nullptr);
 }
 
+// How many values CUPS reports for one printer attribute, and the first.
+int ipp_value_count(const std::string& queue, const char* name, std::string* first, bool* boolean = nullptr) {
+  http_t* http = httpConnect2(cupsServer(), ippPort(), nullptr, AF_UNSPEC, HTTP_ENCRYPTION_IF_REQUESTED, 1, 2000,
+                              nullptr);
+  if (http == nullptr) {
+    return -1;
+  }
+  char uri[HTTP_MAX_URI];
+  httpAssembleURIf(HTTP_URI_CODING_ALL, uri, sizeof(uri), "ipp", nullptr, cupsServer(), ippPort(), "/printers/%s",
+                   queue.c_str());
+  ipp_t* request = ippNewRequest(IPP_OP_GET_PRINTER_ATTRIBUTES);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "printer-uri", nullptr, uri);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_KEYWORD, "requested-attributes", nullptr, name);
+  ipp_t* response = cupsDoRequest(http, request, "/");
+  int count = 0;
+  if (response != nullptr) {
+    for (ipp_attribute_t* attr = ippFirstAttribute(response); attr != nullptr; attr = ippNextAttribute(response)) {
+      if (ippGetName(attr) != nullptr && std::string(ippGetName(attr)) == name) {
+        count += ippGetCount(attr);
+        if (first != nullptr && first->empty() && ippGetString(attr, 0, nullptr) != nullptr) {
+          *first = ippGetString(attr, 0, nullptr);
+        }
+        if (boolean != nullptr && ippGetValueTag(attr) == IPP_TAG_BOOLEAN) {
+          *boolean = ippGetBoolean(attr, 0) != 0;
+        }
+      }
+    }
+    ippDelete(response);
+  }
+  httpClose(http);
+  return count;
+}
+
+// The queue's PPD default for one keyword ("" when there is no PPD).
+std::string ppd_default(const std::string& queue, const char* keyword) {
+  const char* path = cupsGetPPD(queue.c_str());
+  if (path == nullptr) {
+    return {};
+  }
+  std::string value;
+  if (ppd_file_t* ppd = ppdOpenFile(path)) {
+    if (ppd_option_t* option = ppdFindOption(ppd, keyword)) {
+      value = option->defchoice;
+    }
+    ppdClose(ppd);
+  }
+  unlink(path);
+  return value;
+}
+
 const lcos::PrinterRecord* find_printer(const lcos::PrinterSnapshot& snapshot, const std::string& name) {
   for (const auto& printer : snapshot.printers) {
     if (printer.name == name) {
@@ -384,6 +438,25 @@ void test_cups() {
             << " color=" << after.color_mode << " quality=" << after.quality << "\n";
   EXPECT(after.media == "iso_a4_210x297mm");
   EXPECT(after.sides == "two-sided-long-edge");
+  // TEST-PASS H1: one default per option, and the PPD (what the GTK print
+  // dialog and LibreOffice read) carries it.
+  std::string media_default;
+  std::string sides_default;
+  EXPECT(ipp_value_count(add.name, "media-default", &media_default) == 1);
+  EXPECT(media_default == "iso_a4_210x297mm");
+  EXPECT(ipp_value_count(add.name, "sides-default", &sides_default) == 1);
+  std::string quality_default;
+  EXPECT(ipp_value_count(add.name, "print-quality-default", &quality_default) == 1);
+  EXPECT(sides_default == "two-sided-long-edge");
+  const std::string ppd_size = ppd_default(add.name, "PageSize");
+  const std::string ppd_duplex = ppd_default(add.name, "Duplex");
+  std::cout << "cups ppd defaults: PageSize=" << ppd_size << " Duplex=" << ppd_duplex << "\n";
+  EXPECT(ppd_size == "A4");
+  EXPECT(ppd_duplex == "DuplexNoTumble");
+  // TEST-PASS M7: a printer added without ticking Share is not shared.
+  bool shared = true;
+  EXPECT(ipp_value_count(add.name, "printer-is-shared", nullptr, &shared) == 1);
+  EXPECT(!shared);
   EXPECT(after.color_mode == "monochrome");
   EXPECT(after.quality == 5);
 

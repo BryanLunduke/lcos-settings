@@ -59,6 +59,7 @@ class PrintersPage : public SettingsPage {
   Gtk::ListBox printers_;
   Gtk::ListBox jobs_;
   Gtk::Box* body_ = nullptr;
+  Gtk::Widget* jobs_frame_ = nullptr;
 };
 
 }  // namespace lcos
