@@ -297,17 +297,54 @@ NetworkPage::NetworkPage()
       tell("NetworkManager's WireGuard support is not installed.");
       return;
     }
-    const std::string error = client_.import_vpn(file, vpn_connection_name(path));
-    if (!error.empty()) {
-      tell(error);
-      return;
-    }
-    refresh(false);
+    const std::string name = vpn_connection_name(path);
+    run_request("Saving " + name + "…", [this, file, name](NmClient::Done done) {
+      client_.import_vpn_async(file, name, std::move(done));
+    });
   });
   show_all();
   manual_->hide();
   manual6_->hide();
   refresh(false);
+  watch_manager();
+}
+
+NetworkPage::~NetworkPage() {
+  alive_.reset();
+  if (watch_id_ != 0) {
+    g_bus_unwatch_name(watch_id_);
+  }
+}
+
+// The page follows NetworkManager starting and stopping, so a stopped
+// service never leaves "Connected" rows and live Connect buttons behind.
+void NetworkPage::watch_manager() {
+  if (settings_sample()) {
+    return;
+  }
+  using Watch = std::pair<NetworkPage*, std::weak_ptr<bool>>;
+  watch_id_ = g_bus_watch_name(
+      G_BUS_TYPE_SYSTEM, "org.freedesktop.NetworkManager", G_BUS_NAME_WATCHER_FLAGS_NONE,
+      [](GDBusConnection*, const gchar*, const gchar*, gpointer user) {
+        auto* watch = static_cast<Watch*>(user);
+        if (!watch->second.expired()) {
+          watch->first->manager_changed(watch->second);
+        }
+      },
+      [](GDBusConnection*, const gchar*, gpointer user) {
+        auto* watch = static_cast<Watch*>(user);
+        if (!watch->second.expired()) {
+          watch->first->manager_changed(watch->second);
+        }
+      },
+      new Watch(this, alive_), [](gpointer user) { delete static_cast<Watch*>(user); });
+}
+
+void NetworkPage::manager_changed(const std::weak_ptr<bool>& alive) {
+  if (alive.expired() || !get_mapped()) {
+    return;
+  }
+  refresh(form_dirty_);
 }
 
 void NetworkPage::on_page_shown() { refresh(form_dirty_); }
@@ -324,7 +361,7 @@ const WifiNetwork* NetworkPage::selected_wifi() const {
 }
 
 void NetworkPage::sync_wifi_buttons() {
-  const bool ready = snapshot_.available && snapshot_.wifi_device;
+  const bool ready = snapshot_.available && snapshot_.wifi_device && !busy_;
   rescan_->set_sensitive(ready);
   hidden_->set_sensitive(ready);
 }
@@ -350,11 +387,9 @@ Gtk::ListBoxRow* NetworkPage::wifi_row(const WifiNetwork& network) {
       const std::string uuid = network.saved_uuid;
       off->signal_clicked().connect([this, uuid] {
         later([this, uuid] {
-          const std::string error = client_.disconnect(uuid);
-          if (!error.empty()) {
-            tell(error);
-          }
-          refresh_soon();
+          run_request("Disconnecting…", [this, uuid](NmClient::Done done) {
+            client_.disconnect_async(uuid, std::move(done));
+          });
         });
       });
       parts.actions->pack_start(*off, Gtk::PACK_SHRINK);
@@ -418,6 +453,8 @@ void NetworkPage::fill_wifi() {
     wifi_note_->set_text("Wi-Fi is turned off.");
   } else if (snapshot_.wifi.empty()) {
     wifi_note_->set_text("No networks found yet. Press Rescan to look again.");
+  } else if (!notice_.empty()) {
+    wifi_note_->set_text(notice_);
   } else if (soon_left_ == 0) {
     wifi_note_->set_text("Saved networks join without asking again.");
   }
@@ -445,9 +482,14 @@ void NetworkPage::join(const WifiNetwork& network) {
   if (network.active) {
     return;
   }
-  std::string error;
+  if (busy_) {
+    return;
+  }
   if (!network.saved_uuid.empty()) {
-    error = client_.activate(network.saved_uuid, network.device_path, network.ap_path);
+    const WifiNetwork copy = network;
+    run_request("Joining " + network.ssid + "…", [this, copy](NmClient::Done done) {
+      client_.activate_async(copy.saved_uuid, copy.device_path, copy.ap_path, std::move(done));
+    });
   } else {
     ConnectionDraft draft;
     draft.kind = "wifi";
@@ -459,12 +501,11 @@ void NetworkPage::join(const WifiNetwork& network) {
         return;
       }
     }
-    error = client_.connect_wifi(network, draft);
+    const WifiNetwork copy = network;
+    run_request("Joining " + network.ssid + "…", [this, copy, draft](NmClient::Done done) {
+      client_.connect_wifi_async(copy, draft, std::move(done));
+    });
   }
-  if (!error.empty()) {
-    tell(error);
-  }
-  refresh_soon();
 }
 
 void NetworkPage::join_hidden() {
@@ -478,11 +519,9 @@ void NetworkPage::join_hidden() {
   }
   WifiNetwork network;
   network.ssid = draft.ssid;
-  const std::string error = client_.connect_wifi(network, draft);
-  if (!error.empty()) {
-    tell(error);
-  }
-  refresh_soon();
+  run_request("Joining " + draft.ssid + "…", [this, network, draft](NmClient::Done done) {
+    client_.connect_wifi_async(network, draft, std::move(done));
+  });
 }
 
 void NetworkPage::add_connection() {
@@ -499,14 +538,14 @@ void NetworkPage::add_connection() {
   if (!dialog.ask(draft)) {
     return;
   }
-  std::string uuid;
-  const std::string error = client_.add(draft, &uuid);
-  if (!error.empty()) {
-    tell(error);
-    return;
-  }
-  selected_ = uuid;
-  refresh(false);
+  auto uuid = std::make_shared<std::string>();
+  run_request(
+      "Saving the connection…",
+      [this, draft, uuid](NmClient::Done done) { client_.add_async(draft, std::move(done), uuid.get()); },
+      [this, uuid] {
+        selected_ = *uuid;
+        refresh(false);
+      });
 }
 
 void NetworkPage::toggle_saved() {
@@ -521,12 +560,58 @@ void NetworkPage::toggle_saved() {
   if (connection == nullptr) {
     return;
   }
-  const std::string error =
-      connection->active ? client_.disconnect(connection->uuid) : client_.activate(connection->uuid);
-  if (!error.empty()) {
-    tell(error);
+  const std::string uuid = connection->uuid;
+  if (connection->active) {
+    run_request("Disconnecting…", [this, uuid](NmClient::Done done) {
+      client_.disconnect_async(uuid, std::move(done));
+    });
+  } else {
+    run_request("Connecting " + connection->name + "…", [this, uuid](NmClient::Done done) {
+      client_.activate_async(uuid, {}, {}, std::move(done));
+    });
   }
-  refresh_soon();
+}
+
+// One NetworkManager request at a time. The page stays responsive but its
+// actions are off until the reply (or the timeout) comes back; the reply is
+// dropped if the page has gone away meanwhile.
+void NetworkPage::run_request(const std::string& note, std::function<void(NmClient::Done)> start,
+                              std::function<void()> on_ok) {
+  if (busy_) {
+    return;
+  }
+  busy_ = true;
+  notice_ = note;
+  sync_busy();
+  const std::weak_ptr<bool> alive = alive_;
+  start([this, alive, on_ok](const NmResult& result) {
+    if (alive.expired()) {
+      return;
+    }
+    busy_ = false;
+    notice_.clear();
+    if (result.timed_out) {
+      notice_ = result.error;
+    } else if (!result.error.empty()) {
+      tell(result.error);
+    } else if (on_ok) {
+      on_ok();
+    }
+    sync_busy();
+    refresh_soon();
+  });
+}
+
+void NetworkPage::sync_busy() {
+  wifi_list_.set_sensitive(!busy_);
+  list_.set_sensitive(!busy_);
+  if (editor_ != nullptr) {
+    editor_->set_sensitive(!busy_);
+  }
+  sync_wifi_buttons();
+  if (wifi_note_ != nullptr && !notice_.empty()) {
+    wifi_note_->set_text(notice_);
+  }
 }
 
 void NetworkPage::tell(const std::string& message) { report_error(*this, "Network", message); }

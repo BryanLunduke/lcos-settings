@@ -12,6 +12,8 @@
 #include <gio/gio.h>
 
 #include <algorithm>
+#include <memory>
+#include <utility>
 #include <cstring>
 
 namespace lcos {
@@ -146,107 +148,190 @@ NMClient* open_client(std::string* error) {
   return client;
 }
 
-std::string write_pem(const std::string& stem, const char* leaf, const std::string& pem) {
+// Inline OpenVPN keys go to a file named after the connection's UUID, so two
+// profiles whose names look alike never share (or overwrite) a key file.
+bool write_pem(const std::string& uuid, const char* leaf, const std::string& pem, std::string* path,
+               std::string* error) {
+  path->clear();
   if (pem.empty()) {
-    return {};
+    return true;
   }
   const char* config = g_get_user_config_dir();
   const std::string root = config != nullptr ? config : "/tmp";
   const std::string directory = root + "/lcos-settings/vpn";
-  g_mkdir_with_parents(directory.c_str(), 0700);
-  std::string safe;
-  for (char character : stem) {
-    const unsigned char value = static_cast<unsigned char>(character);
-    safe.push_back(g_ascii_isalnum(value) || character == '-' || character == '_' ? character : '_');
+  if (g_mkdir_with_parents(directory.c_str(), 0700) != 0) {
+    *error = "Could not save the VPN's keys in " + directory + ".";
+    return false;
   }
-  if (safe.empty()) {
-    safe = "vpn";
-  }
-  const std::string path = directory + "/" + safe + "-" + leaf + ".pem";
+  const std::string target = directory + "/" + uuid + "-" + leaf + ".pem";
   ReplaceRequest request;
   request.mode_if_new = 0600;
-  std::string error;
-  if (!replace_regular_file(path, pem + "\n", request, &error)) {
-    return {};
+  std::string why;
+  if (!replace_regular_file(target, pem + "\n", request, &why)) {
+    *error = "Could not save the VPN's keys: " + why;
+    return false;
   }
-  return path;
+  *path = target;
+  return true;
 }
 
 bool ipv6_text(const std::string& text) { return text.find(':') != std::string::npos; }
 
-struct AddWait {
-  GMainLoop* loop = nullptr;
-  NMRemoteConnection* remote = nullptr;
-  GError* error = nullptr;
+// One libnm request in flight. The state lives on the heap and is shared by
+// the reply callback and the timeout, so a reply that arrives after we gave
+// up (or after the caller is gone) only touches this object, never a stack
+// frame. The request carries a GCancellable that the timeout cancels.
+int g_reply_timeout_ms = 25000;
+
+enum class OpKind { Activate, Deactivate, AddAndActivate, Add };
+
+struct NmOp {
+  OpKind kind = OpKind::Activate;
+  GCancellable* cancel = g_cancellable_new();
+  guint timer = 0;
+  bool finished = false;
+  const char* fallback = "";
+  NmClient::Done done;
+  GObject* client = nullptr;
+  ~NmOp() {
+    g_object_unref(cancel);
+    if (client != nullptr) {
+      g_object_unref(client);
+    }
+  }
 };
+using OpRef = std::shared_ptr<NmOp>;
 
-void add_done(GObject* source, GAsyncResult* result, gpointer user) {
-  auto* wait = static_cast<AddWait*>(user);
-  wait->remote = nm_client_add_connection_finish(NM_CLIENT(source), result, &wait->error);
-  if (wait->loop != nullptr) {
-    g_main_loop_quit(wait->loop);
+void op_finish(const OpRef& op, const NmResult& result) {
+  if (op->finished) {
+    return;
+  }
+  op->finished = true;
+  if (op->timer != 0) {
+    g_source_remove(op->timer);
+    op->timer = 0;
+  }
+  NmClient::Done done = std::move(op->done);
+  op->done = nullptr;
+  if (done) {
+    done(result);
   }
 }
 
-gboolean add_timeout(gpointer user) {
-  auto* wait = static_cast<AddWait*>(user);
-  if (wait->loop != nullptr && g_main_loop_is_running(wait->loop)) {
-    g_main_loop_quit(wait->loop);
-  }
-  return G_SOURCE_REMOVE;
-}
-
-// Runs a nested loop until an async libnm call finishes, for at most 20 s.
-struct CallWait {
-  GMainLoop* loop = nullptr;
+void op_reply(GObject* source, GAsyncResult* result, gpointer user) {
+  std::unique_ptr<OpRef> box(static_cast<OpRef*>(user));
+  const OpRef op = *box;
+  GError* error = nullptr;
   GObject* object = nullptr;
-  gboolean ok = FALSE;
-  GError* error = nullptr;
-  int kind = 0;  // 0 activate, 1 deactivate, 2 add-and-activate
-};
-
-void call_done(GObject* source, GAsyncResult* result, gpointer user) {
-  auto* wait = static_cast<CallWait*>(user);
-  if (wait->kind == 0) {
-    wait->object = G_OBJECT(nm_client_activate_connection_finish(NM_CLIENT(source), result, &wait->error));
-    wait->ok = wait->object != nullptr;
-  } else if (wait->kind == 1) {
-    wait->ok = nm_client_deactivate_connection_finish(NM_CLIENT(source), result, &wait->error);
-  } else {
-    wait->object =
-        G_OBJECT(nm_client_add_and_activate_connection_finish(NM_CLIENT(source), result, &wait->error));
-    wait->ok = wait->object != nullptr;
+  bool ok = false;
+  switch (op->kind) {
+    case OpKind::Activate:
+      object = G_OBJECT(nm_client_activate_connection_finish(NM_CLIENT(source), result, &error));
+      ok = object != nullptr;
+      break;
+    case OpKind::Deactivate:
+      ok = nm_client_deactivate_connection_finish(NM_CLIENT(source), result, &error) != FALSE;
+      break;
+    case OpKind::AddAndActivate:
+      object = G_OBJECT(nm_client_add_and_activate_connection_finish(NM_CLIENT(source), result, &error));
+      ok = object != nullptr;
+      break;
+    case OpKind::Add:
+      object = G_OBJECT(nm_client_add_connection_finish(NM_CLIENT(source), result, &error));
+      ok = object != nullptr;
+      break;
   }
-  if (wait->loop != nullptr) {
-    g_main_loop_quit(wait->loop);
+  if (object != nullptr) {
+    g_object_unref(object);
   }
+  NmResult outcome;
+  if (!ok) {
+    if (error != nullptr && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+      // Our own timeout cancelled it and has already reported.
+      g_error_free(error);
+      return;
+    }
+    outcome.error = take_error(error, op->fallback);
+  } else if (error != nullptr) {
+    g_error_free(error);
+  }
+  op_finish(op, outcome);
 }
 
-gboolean call_timeout(gpointer user) {
-  auto* wait = static_cast<CallWait*>(user);
-  if (wait->loop != nullptr && g_main_loop_is_running(wait->loop)) {
-    g_main_loop_quit(wait->loop);
-  }
+gboolean op_timeout(gpointer user) {
+  const OpRef op = *static_cast<OpRef*>(user);
+  op->timer = 0;  // GLib removes this source when we return.
+  g_cancellable_cancel(op->cancel);
+  NmResult outcome;
+  outcome.timed_out = true;
+  outcome.error = "NetworkManager is still working on it. The list updates when it finishes.";
+  op_finish(op, outcome);
   return G_SOURCE_REMOVE;
 }
 
-std::string finish_wait(CallWait& wait, const char* fallback) {
-  wait.loop = g_main_loop_new(nullptr, FALSE);
-  const guint timer = g_timeout_add_seconds(20, call_timeout, &wait);
-  g_main_loop_run(wait.loop);
-  g_source_remove(timer);
-  g_main_loop_unref(wait.loop);
-  wait.loop = nullptr;
-  std::string error;
-  if (!wait.ok) {
-    error = take_error(wait.error, fallback);
-  } else if (wait.error != nullptr) {
-    g_error_free(wait.error);
+void delete_op_box(gpointer user) { delete static_cast<OpRef*>(user); }
+
+OpRef start_op(NMClient* client, OpKind kind, const char* fallback, NmClient::Done done) {
+  auto op = std::make_shared<NmOp>();
+  op->client = G_OBJECT(g_object_ref(client));
+  op->kind = kind;
+  op->fallback = fallback;
+  op->done = std::move(done);
+  op->timer = g_timeout_add_full(G_PRIORITY_DEFAULT, static_cast<guint>(g_reply_timeout_ms), op_timeout,
+                                 new OpRef(op), delete_op_box);
+  return op;
+}
+
+gpointer reply_box(const OpRef& op) { return new OpRef(op); }
+
+// Reports on the next main-loop turn, so callers always see the same order
+// (start returns, then done runs) whether or not a request was sent.
+void post_result(NmClient::Done done, const NmResult& result) {
+  if (!done) {
+    return;
   }
-  if (wait.object != nullptr) {
-    g_object_unref(wait.object);
+  auto* box = new std::pair<NmClient::Done, NmResult>(std::move(done), result);
+  g_idle_add_full(
+      G_PRIORITY_DEFAULT_IDLE,
+      [](gpointer user) -> gboolean {
+        auto* pair = static_cast<std::pair<NmClient::Done, NmResult>*>(user);
+        pair->first(pair->second);
+        return G_SOURCE_REMOVE;
+      },
+      box, [](gpointer user) { delete static_cast<std::pair<NmClient::Done, NmResult>*>(user); });
+}
+
+NmResult error_result(const std::string& text) {
+  NmResult result;
+  result.error = text;
+  return result;
+}
+
+// The blocking forms, kept for scripts and tests: run the async request and
+// a private loop until it reports. The loop and the result live on the heap.
+template <typename Start>
+std::string run_blocking(Start start) {
+  struct State {
+    GMainLoop* loop = nullptr;
+    bool done = false;
+    std::string error;
+  };
+  auto state = std::make_shared<State>();
+  GMainContext* context = g_main_context_get_thread_default();
+  state->loop = g_main_loop_new(context, FALSE);
+  start([state](const NmResult& result) {
+    state->error = result.error;
+    state->done = true;
+    if (state->loop != nullptr) {
+      g_main_loop_quit(state->loop);
+    }
+  });
+  if (!state->done) {
+    g_main_loop_run(state->loop);
   }
-  return error;
+  g_main_loop_unref(state->loop);
+  state->loop = nullptr;
+  return state->error;
 }
 
 NMDevice* first_device(NMClient* client, NMDeviceType type) {
@@ -275,21 +360,9 @@ NMDevice* device_by_path(NMClient* client, const std::string& path) {
   return nullptr;
 }
 
-std::string add_connection(NMClient* client, NMConnection* connection) {
-  AddWait wait;
-  wait.loop = g_main_loop_new(nullptr, FALSE);
-  nm_client_add_connection_async(client, connection, TRUE, nullptr, add_done, &wait);
-  const guint timer = g_timeout_add_seconds(20, add_timeout, &wait);
-  g_main_loop_run(wait.loop);
-  g_source_remove(timer);
-  g_main_loop_unref(wait.loop);
-  std::string error;
-  if (wait.remote == nullptr) {
-    error = take_error(wait.error, "NetworkManager did not save that connection.");
-  } else {
-    g_object_unref(wait.remote);
-  }
-  return error;
+void add_connection_async(NMClient* client, NMConnection* connection, NmClient::Done done) {
+  OpRef op = start_op(client, OpKind::Add, "NetworkManager did not save that connection.", std::move(done));
+  nm_client_add_connection_async(client, connection, TRUE, op->cancel, op_reply, reply_box(op));
 }
 
 NetSnapshot sample_snapshot() {
@@ -640,14 +713,17 @@ std::string NmClient::wifi_password(const std::string& uuid, std::string& passwo
   return {};
 }
 
-std::string NmClient::import_vpn(const VpnFile& file, const std::string& name) {
+void NmClient::import_vpn_async(const VpnFile& file, const std::string& name, Done done) {
   if (file.kind == VpnKind::Unknown) {
-    return file.error.empty() ? "That file is not an OpenVPN or WireGuard profile." : file.error;
+    post_result(std::move(done), error_result(file.error.empty() ? "That file is not an OpenVPN or WireGuard profile."
+                                                                 : file.error));
+    return;
   }
   std::string error;
   NMClient* client = open_client(&error);
   if (client == nullptr) {
-    return error;
+    post_result(std::move(done), error_result(error));
+    return;
   }
   const NetPlugins plugins = detect_plugins();
   NMConnection* connection = nm_simple_connection_new();
@@ -660,22 +736,28 @@ std::string NmClient::import_vpn(const VpnFile& file, const std::string& name) {
       g_free(uuid);
       g_object_unref(connection);
       g_object_unref(client);
-      return "The NetworkManager OpenVPN plugin is not installed.";
+      post_result(std::move(done), error_result("The NetworkManager OpenVPN plugin is not installed."));
+      return;
     }
     g_object_set(setting, NM_SETTING_CONNECTION_ID, id.c_str(), NM_SETTING_CONNECTION_UUID, uuid,
                  NM_SETTING_CONNECTION_TYPE, NM_SETTING_VPN_SETTING_NAME, NM_SETTING_CONNECTION_AUTOCONNECT,
                  FALSE, nullptr);
     NMSettingVpn* vpn = NM_SETTING_VPN(nm_setting_vpn_new());
     g_object_set(vpn, NM_SETTING_VPN_SERVICE_TYPE, "org.freedesktop.NetworkManager.openvpn", nullptr);
-    const std::string ca = file.openvpn.ca_pem.empty()
-                               ? file.openvpn.ca
-                               : write_pem(id, "ca", file.openvpn.ca_pem);
-    const std::string cert = file.openvpn.cert_pem.empty()
-                                 ? file.openvpn.cert
-                                 : write_pem(id, "cert", file.openvpn.cert_pem);
-    const std::string key = file.openvpn.key_pem.empty()
-                                ? file.openvpn.key
-                                : write_pem(id, "key", file.openvpn.key_pem);
+    std::string ca = file.openvpn.ca;
+    std::string cert = file.openvpn.cert;
+    std::string key = file.openvpn.key;
+    std::string pem_error;
+    if ((!file.openvpn.ca_pem.empty() && !write_pem(uuid, "ca", file.openvpn.ca_pem, &ca, &pem_error)) ||
+        (!file.openvpn.cert_pem.empty() && !write_pem(uuid, "cert", file.openvpn.cert_pem, &cert, &pem_error)) ||
+        (!file.openvpn.key_pem.empty() && !write_pem(uuid, "key", file.openvpn.key_pem, &key, &pem_error))) {
+      g_free(uuid);
+      g_object_unref(vpn);
+      g_object_unref(connection);
+      g_object_unref(client);
+      post_result(std::move(done), error_result(pem_error));
+      return;
+    }
     const char* vpn_type = "tls";
     if (file.openvpn.user_pass && !cert.empty()) {
       vpn_type = "password-tls";
@@ -716,7 +798,8 @@ std::string NmClient::import_vpn(const VpnFile& file, const std::string& name) {
       g_free(uuid);
       g_object_unref(connection);
       g_object_unref(client);
-      return "NetworkManager's WireGuard support is not installed.";
+      post_result(std::move(done), error_result("NetworkManager's WireGuard support is not installed."));
+      return;
     }
     g_object_set(setting, NM_SETTING_CONNECTION_ID, id.c_str(), NM_SETTING_CONNECTION_UUID, uuid,
                  NM_SETTING_CONNECTION_TYPE, NM_SETTING_WIREGUARD_SETTING_NAME,
@@ -797,10 +880,13 @@ std::string NmClient::import_vpn(const VpnFile& file, const std::string& name) {
     nm_connection_add_setting(connection, ip6);
   }
   g_free(uuid);
-  error = add_connection(client, connection);
+  add_connection_async(client, connection, std::move(done));
   g_object_unref(connection);
   g_object_unref(client);
-  return error;
+}
+
+std::string NmClient::import_vpn(const VpnFile& file, const std::string& name) {
+  return run_blocking([&](Done done) { import_vpn_async(file, name, std::move(done)); });
 }
 
 
@@ -848,25 +934,29 @@ std::string NmClient::request_scan() {
   return error;
 }
 
-std::string NmClient::activate(const std::string& uuid, const std::string& device_path,
-                               const std::string& ap_path) {
+void NmClient::activate_async(const std::string& uuid, const std::string& device_path,
+                              const std::string& ap_path, Done done) {
   if (uuid.rfind("sample-", 0) == 0) {
-    return {};
+    post_result(std::move(done), {});
+    return;
   }
   std::string error;
   NMClient* client = open_client(&error);
   if (client == nullptr) {
-    return error;
+    post_result(std::move(done), error_result(error));
+    return;
   }
   NMRemoteConnection* remote = connection_by_uuid(client, uuid);
   if (remote == nullptr) {
     g_object_unref(client);
-    return "That connection is no longer saved.";
+    post_result(std::move(done), error_result("That connection is no longer saved."));
+    return;
   }
   NMDevice* device = device_by_path(client, device_path);
   if (device == nullptr && !device_path.empty()) {
     g_object_unref(client);
-    return "That network adapter is gone.";
+    post_result(std::move(done), error_result("That network adapter is gone."));
+    return;
   }
   if (device == nullptr) {
     NMSettingConnection* setting = nm_connection_get_setting_connection(NM_CONNECTION(remote));
@@ -877,97 +967,136 @@ std::string NmClient::activate(const std::string& uuid, const std::string& devic
       device = first_device(client, NM_DEVICE_TYPE_ETHERNET);
     }
   }
-  CallWait wait;
-  wait.kind = 0;
+  OpRef op = start_op(client, OpKind::Activate, "NetworkManager did not start that connection.", std::move(done));
   nm_client_activate_connection_async(client, NM_CONNECTION(remote), device,
-                                      ap_path.empty() ? nullptr : ap_path.c_str(), nullptr, call_done, &wait);
-  error = finish_wait(wait, "NetworkManager did not start that connection.");
+                                      ap_path.empty() ? nullptr : ap_path.c_str(), op->cancel, op_reply,
+                                      reply_box(op));
   g_object_unref(client);
-  return error;
 }
 
-std::string NmClient::disconnect(const std::string& uuid) {
+std::string NmClient::activate(const std::string& uuid, const std::string& device_path,
+                               const std::string& ap_path) {
+  return run_blocking([&](Done done) { activate_async(uuid, device_path, ap_path, std::move(done)); });
+}
+
+void NmClient::disconnect_async(const std::string& uuid, Done done) {
   if (uuid.rfind("sample-", 0) == 0) {
-    return {};
+    post_result(std::move(done), {});
+    return;
   }
   std::string error;
   NMClient* client = open_client(&error);
   if (client == nullptr) {
-    return error;
+    post_result(std::move(done), error_result(error));
+    return;
   }
-  bool found = false;
   const GPtrArray* actives = nm_client_get_active_connections(client);
   std::vector<NMActiveConnection*> matches;
   for (guint index = 0; actives != nullptr && index < actives->len; ++index) {
     auto* active = NM_ACTIVE_CONNECTION(g_ptr_array_index(actives, index));
     const char* own = nm_active_connection_get_uuid(active);
     if (own != nullptr && uuid == own) {
-      matches.push_back(NM_ACTIVE_CONNECTION(g_object_ref(active)));
+      matches.push_back(active);
     }
   }
+  if (matches.empty()) {
+    g_object_unref(client);
+    post_result(std::move(done), {});
+    return;
+  }
+  // Every instance goes down; done runs once, with the first problem.
+  struct Join {
+    std::size_t left = 0;
+    NmResult first;
+    bool have = false;
+    Done done;
+  };
+  auto join = std::make_shared<Join>();
+  join->left = matches.size();
+  join->done = std::move(done);
   for (NMActiveConnection* active : matches) {
-    found = true;
-    CallWait wait;
-    wait.kind = 1;
-    nm_client_deactivate_connection_async(client, active, nullptr, call_done, &wait);
-    const std::string failed = finish_wait(wait, "NetworkManager did not disconnect.");
-    if (error.empty()) {
-      error = failed;
-    }
-    g_object_unref(active);
+    OpRef op = start_op(client, OpKind::Deactivate, "NetworkManager did not disconnect.",
+                        [join](const NmResult& result) {
+                          if (!join->have && (!result.error.empty() || result.timed_out)) {
+                            join->first = result;
+                            join->have = true;
+                          }
+                          if (--join->left == 0 && join->done) {
+                            Done finish = std::move(join->done);
+                            finish(join->first);
+                          }
+                        });
+    nm_client_deactivate_connection_async(client, active, op->cancel, op_reply, reply_box(op));
   }
   g_object_unref(client);
-  if (!found) {
-    return {};
-  }
-  return error;
 }
 
-std::string NmClient::add(const ConnectionDraft& draft, std::string* uuid) {
+std::string NmClient::disconnect(const std::string& uuid) {
+  return run_blocking([&](Done done) { disconnect_async(uuid, std::move(done)); });
+}
+
+void NmClient::add_async(const ConnectionDraft& draft, Done done, std::string* uuid) {
   std::string error;
   NMConnection* connection = build_connection(draft, &error);
   if (connection == nullptr) {
-    return error;
+    post_result(std::move(done), error_result(error));
+    return;
   }
   if (uuid != nullptr) {
     *uuid = nm_connection_get_uuid(connection);
   }
   if (settings_sample()) {
     g_object_unref(connection);
-    return {};
+    post_result(std::move(done), {});
+    return;
   }
   NMClient* client = open_client(&error);
   if (client == nullptr) {
     g_object_unref(connection);
-    return error;
+    post_result(std::move(done), error_result(error));
+    return;
   }
-  error = add_connection(client, connection);
+  add_connection_async(client, connection, std::move(done));
   g_object_unref(connection);
   g_object_unref(client);
-  return error;
 }
 
-std::string NmClient::connect_wifi(const WifiNetwork& network, const ConnectionDraft& draft) {
+std::string NmClient::add(const ConnectionDraft& draft, std::string* uuid) {
+  return run_blocking([&](Done done) { add_async(draft, std::move(done), uuid); });
+}
+
+void NmClient::connect_wifi_async(const WifiNetwork& network, const ConnectionDraft& draft, Done done) {
   if (settings_sample()) {
-    return connection_draft_error(draft);
+    post_result(std::move(done), error_result(connection_draft_error(draft)));
+    return;
   }
   if (draft.hidden || network.ap_path.empty()) {
-    std::string uuid;
-    std::string error = add(draft, &uuid);
-    if (!error.empty()) {
-      return error;
-    }
-    return activate(uuid, network.device_path, {});
+    // Saved first, then brought up on the adapter.
+    auto uuid = std::make_shared<std::string>();
+    const std::string device_path = network.device_path;
+    std::string* uuid_out = uuid.get();
+    add_async(draft,
+              [this, uuid, device_path, done = std::move(done)](const NmResult& result) mutable {
+                if (!result.error.empty() || result.timed_out) {
+                  done(result);
+                  return;
+                }
+                activate_async(*uuid, device_path, {}, std::move(done));
+              },
+              uuid_out);
+    return;
   }
   std::string error;
   NMConnection* connection = build_connection(draft, &error);
   if (connection == nullptr) {
-    return error;
+    post_result(std::move(done), error_result(error));
+    return;
   }
   NMClient* client = open_client(&error);
   if (client == nullptr) {
     g_object_unref(connection);
-    return error;
+    post_result(std::move(done), error_result(error));
+    return;
   }
   NMDevice* device = device_by_path(client, network.device_path);
   if (device == nullptr) {
@@ -976,16 +1105,20 @@ std::string NmClient::connect_wifi(const WifiNetwork& network, const ConnectionD
   if (device == nullptr) {
     g_object_unref(connection);
     g_object_unref(client);
-    return "There is no Wi-Fi adapter.";
+    post_result(std::move(done), error_result("There is no Wi-Fi adapter."));
+    return;
   }
-  CallWait wait;
-  wait.kind = 2;
-  nm_client_add_and_activate_connection_async(client, connection, device, network.ap_path.c_str(), nullptr,
-                                              call_done, &wait);
-  error = finish_wait(wait, "NetworkManager did not join that network.");
+  OpRef op = start_op(client, OpKind::AddAndActivate, "NetworkManager did not join that network.", std::move(done));
+  nm_client_add_and_activate_connection_async(client, connection, device, network.ap_path.c_str(), op->cancel,
+                                              op_reply, reply_box(op));
   g_object_unref(connection);
   g_object_unref(client);
-  return error;
 }
+
+std::string NmClient::connect_wifi(const WifiNetwork& network, const ConnectionDraft& draft) {
+  return run_blocking([&](Done done) { connect_wifi_async(network, draft, std::move(done)); });
+}
+
+void NmClient::set_reply_timeout_ms(int ms) { g_reply_timeout_ms = ms > 0 ? ms : 25000; }
 
 }  // namespace lcos

@@ -241,6 +241,77 @@ void test_network_manager() {
   EXPECT(find_connection(snapshot, "Bench wired") == nullptr);
 }
 
+// CODE-REVIEW #1/#34: a reply that arrives after we stopped waiting must not
+// touch freed state. NetworkManager answers AddAndActivate after 3 s; we wait
+// 1 s. done must run exactly once (timed out), the late reply must be
+// dropped, and no GLib critical may be logged.
+void test_network_manager_late_reply() {
+  lcos::NmClient client;
+  lcos::NetSnapshot snapshot = client.snapshot(false);
+  const lcos::WifiNetwork* cafe = find_wifi(snapshot, "Cafe Open");
+  EXPECT(cafe != nullptr);
+  if (cafe == nullptr) {
+    return;
+  }
+  GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
+  GVariant* set = g_dbus_connection_call_sync(bus, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
+                                              "org.freedesktop.DBus.Mock", "SetAddAndActivateDelay",
+                                              g_variant_new("(d)", 3.0), nullptr, G_DBUS_CALL_FLAGS_NONE, 5000,
+                                              nullptr, nullptr);
+  EXPECT(set != nullptr);
+  if (set != nullptr) {
+    g_variant_unref(set);
+  }
+  static int criticals = 0;
+  const GLogLevelFlags levels = static_cast<GLogLevelFlags>(G_LOG_LEVEL_CRITICAL | G_LOG_LEVEL_WARNING);
+  const guint handler = g_log_set_handler(
+      "GLib", levels, [](const gchar*, GLogLevelFlags, const gchar* message, gpointer) {
+        std::cerr << "GLib: " << message << "\n";
+        ++criticals;
+      },
+      nullptr);
+  lcos::NmClient::set_reply_timeout_ms(1000);
+  lcos::ConnectionDraft draft;
+  draft.ssid = cafe->ssid;
+  draft.security = cafe->security;
+  int calls = 0;
+  bool timed_out = false;
+  {
+    // The async form, with the caller's state gone before the reply lands.
+    auto* scratch = new lcos::WifiNetwork(*cafe);
+    client.connect_wifi_async(*scratch, draft, [&calls, &timed_out](const lcos::NmResult& result) {
+      ++calls;
+      timed_out = result.timed_out;
+    });
+    delete scratch;
+  }
+  // The blocking form: returns after the timeout with a plain sentence.
+  const std::string blocking = client.connect_wifi(*cafe, draft);
+  EXPECT(blocking.find("still working") != std::string::npos);
+  GMainLoop* loop = g_main_loop_new(nullptr, FALSE);
+  g_timeout_add_seconds(6, [](gpointer user) -> gboolean {
+    g_main_loop_quit(static_cast<GMainLoop*>(user));
+    return G_SOURCE_REMOVE;
+  }, loop);
+  g_main_loop_run(loop);
+  g_main_loop_unref(loop);
+  EXPECT(calls == 1);
+  EXPECT(timed_out);
+  EXPECT(criticals == 0);
+  g_log_remove_handler("GLib", handler);
+  lcos::NmClient::set_reply_timeout_ms(0);
+  set = g_dbus_connection_call_sync(bus, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
+                                    "org.freedesktop.DBus.Mock", "SetAddAndActivateDelay", g_variant_new("(d)", 0.0),
+                                    nullptr, G_DBUS_CALL_FLAGS_NONE, 5000, nullptr, nullptr);
+  if (set != nullptr) {
+    g_variant_unref(set);
+  }
+  g_object_unref(bus);
+  // NetworkManager still finished the join after we stopped waiting.
+  snapshot = client.snapshot(false);
+  EXPECT(find_connection(snapshot, "Cafe Open") != nullptr);
+}
+
 const lcos::PrinterRecord* find_printer(const lcos::PrinterSnapshot& snapshot, const std::string& name) {
   for (const auto& printer : snapshot.printers) {
     if (printer.name == name) {
@@ -345,6 +416,7 @@ int main() {
   int ran = 0;
   if (std::getenv("LCOS_TEST_NM_MOCK") != nullptr) {
     test_network_manager();
+    test_network_manager_late_reply();
     std::cout << "networkmanager (dbusmock): " << (failures == 0 ? "ok" : "FAILED") << "\n";
     ++ran;
   }

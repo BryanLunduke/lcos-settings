@@ -4,13 +4,24 @@
 
 #include "logic/network_model.hpp"
 
+#include <functional>
+#include <functional>
 #include <string>
 
 namespace lcos {
 
+// How a NetworkManager request ended. timed_out means we stopped waiting
+// (NetworkManager may still finish it); error then holds a plain sentence.
+struct NmResult {
+  std::string error;
+  bool timed_out = false;
+};
+
 // NetworkManager via libnm. Does not edit resolv.conf or install resolvconf.
 class NmClient {
  public:
+  using Done = std::function<void(const NmResult&)>;
+
   NetSnapshot snapshot(bool sample) const;
   std::string save(const NetConnection& edited, const std::string& password, bool set_password);
   std::string forget(const std::string& uuid);
@@ -29,6 +40,20 @@ class NmClient {
   std::string connect_wifi(const WifiNetwork& network, const ConnectionDraft& draft);
   // Saves a new connection without bringing it up. *uuid gets its UUID.
   std::string add(const ConnectionDraft& draft, std::string* uuid = nullptr);
+
+  // The same requests without blocking. done always runs exactly once, on
+  // the main loop, after the call returns: with the reply, an error, or a
+  // timeout (the request is then cancelled; a late reply is dropped
+  // safely). The window keeps painting; callers guard their own lifetime.
+  void activate_async(const std::string& uuid, const std::string& device_path, const std::string& ap_path,
+                      Done done);
+  void disconnect_async(const std::string& uuid, Done done);
+  void connect_wifi_async(const WifiNetwork& network, const ConnectionDraft& draft, Done done);
+  void add_async(const ConnectionDraft& draft, Done done, std::string* uuid = nullptr);
+  void import_vpn_async(const VpnFile& file, const std::string& name, Done done);
+
+  // How long to wait for NetworkManager before giving up (default 25 s).
+  static void set_reply_timeout_ms(int ms);
 };
 
 }  // namespace lcos

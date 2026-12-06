@@ -13,7 +13,9 @@
 #include <gtkmm/listbox.h>
 #include <gtkmm/spinbutton.h>
 
+#include <functional>
 #include <map>
+#include <memory>
 #include <string>
 
 namespace lcos {
@@ -21,6 +23,7 @@ namespace lcos {
 class NetworkPage : public SettingsPage {
  public:
   NetworkPage();
+  ~NetworkPage() override;
   Glib::ustring title() const override { return "Network"; }
   Glib::ustring summary() const override {
     return "Wi-Fi, wired, and saved connections.";
@@ -59,6 +62,13 @@ class NetworkPage : public SettingsPage {
   // Reads NetworkManager again shortly after a connect or scan.
   void refresh_soon();
   Gtk::Window* window();
+  void run_request(const std::string& note, std::function<void(NmClient::Done)> start,
+                   std::function<void()> on_ok = {});
+  void sync_busy();
+  void watch_manager();
+ public:
+  void manager_changed(const std::weak_ptr<bool>& alive);
+ private:
 
   NmClient client_;
   NetSnapshot snapshot_;
@@ -104,6 +114,10 @@ class NetworkPage : public SettingsPage {
   bool soon_tick();
   sigc::connection soon_;
   int soon_left_ = 0;
+  bool busy_ = false;
+  std::string notice_;
+  unsigned watch_id_ = 0;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 }  // namespace lcos
