@@ -86,6 +86,7 @@ class ConnectionDialog : public Gtk::Dialog {
   Gtk::CheckButton show_eap_password_;
   Gtk::Expander eap_more_;
   Gtk::Label error_;
+  Gtk::Box* name_box_ = nullptr;
   Gtk::Box* wifi_box_ = nullptr;
   Gtk::Box* secret_box_ = nullptr;
   Gtk::Box* eap_box_ = nullptr;

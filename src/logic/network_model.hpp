@@ -27,7 +27,7 @@ struct NetConnection {
   bool wifi = false;
   bool vpn = false;
   bool active = false;
-  std::string ssid;
+  std::string ssid;  // for display (see ssid_display)
   // Wi-Fi key-mgmt: "" (open), none (WEP), wpa-psk, sae, owe, wpa-eap.
   std::string key_mgmt;
   std::string ipv4_method = "auto";
@@ -39,13 +39,14 @@ struct NetConnection {
   std::vector<NetAddress> addresses6;
   std::string gateway6;
   std::vector<std::string> dns6;
+  std::string ssid_bytes;  // the SSID exactly as stored
 };
 
 enum class WifiSecurity { Open, Owe, Wep, WpaPsk, Wpa3Sae, Enterprise };
 
 // One row in the Wi-Fi list: the strongest access point for an SSID.
 struct WifiNetwork {
-  std::string ssid;
+  std::string ssid;  // for display (see ssid_display)
   std::string ap_path;
   std::string device_path;
   std::string iface;
@@ -57,6 +58,7 @@ struct WifiNetwork {
   // Another row has this SSID with a different kind of security (a
   // possible look-alike network).
   bool twin = false;
+  std::string ssid_bytes;  // the SSID exactly as broadcast
 };
 
 // Open/OWE, WEP, WPA personal, and enterprise are different networks even
@@ -122,6 +124,10 @@ struct ConnectionDraft {
   std::string name;
   bool autoconnect = true;
   std::string ssid;
+  // Raw SSID bytes of a scanned network. When set, the profile is built from
+  // these instead of the display text, so a Latin-1 or GB2312 name still
+  // matches the access point.
+  std::string ssid_bytes;
   bool hidden = false;
   WifiSecurity security = WifiSecurity::Open;
   std::string secret;  // PSK, SAE password, or WEP key
@@ -189,6 +195,10 @@ std::string ipv6_edit_error(const Ipv6Edit& edit);
 WifiSecurity wifi_security_from_flags(unsigned flags, unsigned wpa_flags, unsigned rsn_flags);
 WifiSecurity wifi_security_from_key_mgmt(const std::string& key_mgmt);
 std::string wifi_security_label(WifiSecurity security);
+// SSIDs are bytes. Valid UTF-8 is shown as is; any other byte, a control
+// character, or a bidi override is shown as \xNN so the name can't be
+// mistaken for another one or reorder the text around it.
+std::string ssid_display(const std::string& bytes);
 // NetworkManager key-mgmt for a new connection. Empty for an open network.
 std::string wifi_key_mgmt(WifiSecurity security);
 bool wifi_needs_secret(WifiSecurity security);

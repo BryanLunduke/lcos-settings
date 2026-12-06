@@ -206,7 +206,8 @@ NMConnection* build_connection(const ConnectionDraft& draft, std::string* error)
   nm_connection_add_setting(connection, NM_SETTING(base));
   if (wifi) {
     NMSettingWireless* radio = NM_SETTING_WIRELESS(nm_setting_wireless_new());
-    GBytes* ssid = g_bytes_new(draft.ssid.data(), draft.ssid.size());
+    const std::string& raw = draft.ssid_bytes.empty() ? draft.ssid : draft.ssid_bytes;
+    GBytes* ssid = g_bytes_new(raw.data(), raw.size());
     g_object_set(radio, NM_SETTING_WIRELESS_SSID, ssid, NM_SETTING_WIRELESS_MODE,
                  NM_SETTING_WIRELESS_MODE_INFRA, NM_SETTING_WIRELESS_HIDDEN, draft.hidden ? TRUE : FALSE,
                  nullptr);
@@ -253,10 +254,9 @@ void read_connection_details(NMConnection* connection, NetConnection& info) {
   if (NMSettingWireless* radio = nm_connection_get_setting_wireless(connection)) {
     if (GBytes* ssid = nm_setting_wireless_get_ssid(radio)) {
       gsize length = 0;
-      const auto* data = static_cast<const guint8*>(g_bytes_get_data(ssid, &length));
-      char* utf8 = nm_utils_ssid_to_utf8(data, length);
-      info.ssid = utf8 != nullptr ? utf8 : "";
-      g_free(utf8);
+      const auto* data = static_cast<const char*>(g_bytes_get_data(ssid, &length));
+      info.ssid_bytes = data != nullptr ? std::string(data, length) : std::string();
+      info.ssid = ssid_display(info.ssid_bytes);
     }
   }
   if (NMSettingWirelessSecurity* security = nm_connection_get_setting_wireless_security(connection)) {

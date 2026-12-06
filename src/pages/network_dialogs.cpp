@@ -4,6 +4,8 @@
 
 #include "ui_util.hpp"
 
+#include <algorithm>
+
 namespace lcos {
 namespace {
 
@@ -108,6 +110,12 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
     title->set_line_wrap(true);
     title->set_max_width_chars(48);
     content->pack_start(*title, Gtk::PACK_SHRINK);
+  } else if (mode_ == ConnectionDialogMode::Hidden) {
+    auto* title = make_label("Join a Wi-Fi network that does not show its name.");
+    title->get_style_context()->add_class("lcos-strong");
+    title->set_line_wrap(true);
+    title->set_max_width_chars(48);
+    content->pack_start(*title, Gtk::PACK_SHRINK);
   }
 
   FormGrid top;
@@ -117,19 +125,15 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   if (mode_ == ConnectionDialogMode::Add) {
     top.add("Type", kind_);
   }
-  if (mode_ != ConnectionDialogMode::Join) {
-    name_.set_placeholder_text("Same as the network name");
-    name_.set_text(initial_.name);
-    top.add("Connection name", name_);
-  }
   content->pack_start(top.grid(), Gtk::PACK_SHRINK);
 
   wifi_box_ = make_vbox(8);
   FormGrid wifi;
   ssid_.set_text(initial_.ssid);
-  ssid_.set_max_length(32);
+  // No max length: GTK counts characters, Wi-Fi counts bytes, and a silent
+  // cut hides the problem. validate() explains it instead (TEST-PASS L23).
   security_.append("open", "None (open)");
-  security_.append("owe", "Enhanced Open (OWE)");
+  security_.append("owe", "Open, encrypted (OWE)");
   security_.append("wep", "WEP");
   security_.append("psk", "WPA/WPA2 Personal");
   security_.append("sae", "WPA3 Personal");
@@ -143,6 +147,15 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
     wifi.add("Security", security_);
   }
   wifi_box_->pack_start(wifi.grid(), Gtk::PACK_SHRINK);
+  // The connection name is optional, so it comes after the network name.
+  name_box_ = make_vbox(8);
+  if (mode_ != ConnectionDialogMode::Join) {
+    FormGrid naming;
+    name_.set_placeholder_text("Same as the network name");
+    name_.set_text(initial_.name);
+    naming.add("Connection name", name_);
+    name_box_->pack_start(naming.grid(), Gtk::PACK_SHRINK);
+  }
 
   secret_box_ = make_vbox(8);
   FormGrid secret;
@@ -173,7 +186,7 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   // The CA choice is needed to connect at all, so it sits with Username
   // and Password, not behind More options (TEST-PASS H2).
   FormGrid eap_ca;
-  ca_.set_hexpand(true);
+  ca_.set_width_chars(22);
   add_pem_filters(ca_, false);
   if (!initial_.eap.ca_cert.empty()) {
     ca_.set_filename(initial_.eap.ca_cert);
@@ -251,6 +264,7 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
 
   // The fields you always need, Connect automatically, then the
   // disclosures.
+  content->pack_start(*name_box_, Gtk::PACK_SHRINK);
   FormGrid bottom;
   autoconnect_.set_active(initial_.autoconnect);
   bottom.add_control(autoconnect_);
@@ -271,7 +285,8 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
     address4_.set_placeholder_text("192.168.1.20");
     four.add("IPv4 address", address4_);
     prefix4_.set_numeric(true);
-    four.add("IPv4 prefix", prefix4_);
+    prefix4_.set_tooltip_text("The network size. 24 is the same as the mask 255.255.255.0.");
+    four.add("IPv4 subnet size", prefix4_);
     four.add("IPv4 gateway", gateway4_);
     dns4_.set_placeholder_text("Comma-separated");
     four.add("IPv4 DNS", dns4_);
@@ -289,7 +304,8 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
     address6_.set_placeholder_text("2001:db8::20");
     six.add("IPv6 address", address6_);
     prefix6_.set_numeric(true);
-    six.add("IPv6 prefix", prefix6_);
+    prefix6_.set_tooltip_text("The network size. Most networks use 64.");
+    six.add("IPv6 subnet size", prefix6_);
     six.add("IPv6 gateway", gateway6_);
     dns6_.set_placeholder_text("Comma-separated");
     six.add("IPv6 DNS", dns6_);
@@ -325,6 +341,20 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   error_.hide();
   sync();
   uniquify_mnemonics(*this);
+  // Reserve the width of More options up front so the dialog doesn't widen
+  // when it opens (TEST-PASS L24).
+  if (eap_more_.get_visible() || mode_ != ConnectionDialogMode::Join) {
+    const bool was = eap_more_.get_expanded();
+    const bool shown = eap_more_.get_visible();
+    eap_more_.set_visible(true);
+    eap_more_.set_expanded(true);
+    int minimum = 0;
+    int natural = 0;
+    content->get_preferred_width(minimum, natural);
+    eap_more_.set_expanded(was);
+    eap_more_.set_visible(shown);
+    content->set_size_request(std::max(minimum, natural), -1);
+  }
 }
 
 bool ConnectionDialog::enterprise_visible() const { return eap_box_->get_visible() && wifi_box_->get_visible(); }
@@ -335,6 +365,7 @@ void ConnectionDialog::sync() {
   const bool wifi = mode_ != ConnectionDialogMode::Add || kind_.get_active_id() == "wifi";
   wifi_box_->set_visible(wifi);
   wired_box_->set_visible(!wifi);
+  name_box_->set_visible(mode_ != ConnectionDialogMode::Join);
   const WifiSecurity security =
       mode_ == ConnectionDialogMode::Join ? initial_.security : security_from_id(security_.get_active_id());
   secret_box_->set_visible(wifi_needs_secret(security));
@@ -364,6 +395,7 @@ ConnectionDraft ConnectionDialog::draft() const {
   if (mode_ != ConnectionDialogMode::Join) {
     draft.name = name_.get_text();
     draft.ssid = ssid_.get_text();
+    draft.ssid_bytes.clear();
     draft.security = security_from_id(security_.get_active_id());
   }
   draft.hidden = mode_ == ConnectionDialogMode::Hidden || initial_.hidden;

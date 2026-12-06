@@ -106,17 +106,17 @@ NetPlugins detect_plugins() {
   return plugins;
 }
 
-std::string ssid_text(GBytes* ssid) {
+std::string ssid_bytes(GBytes* ssid) {
   if (ssid == nullptr) {
     return {};
   }
   gsize length = 0;
-  const guint8* data = static_cast<const guint8*>(g_bytes_get_data(ssid, &length));
-  char* utf8 = nm_utils_ssid_to_utf8(data, length);
-  std::string text = utf8 != nullptr ? utf8 : "";
-  g_free(utf8);
-  return text;
+  const char* data = static_cast<const char*>(g_bytes_get_data(ssid, &length));
+  return data != nullptr ? std::string(data, length) : std::string();
 }
+
+// Display text for an SSID (CODE-REVIEW #25): UTF-8 as is, other bytes escaped.
+std::string ssid_text(GBytes* ssid) { return ssid_display(ssid_bytes(ssid)); }
 
 NMRemoteConnection* connection_by_uuid(NMClient* client, const std::string& uuid) {
   if (client == nullptr || uuid.empty()) {
@@ -475,7 +475,8 @@ NetSnapshot NmClient::snapshot(bool sample) const {
         for (guint at = 0; points != nullptr && at < points->len; ++at) {
           auto* ap = NM_ACCESS_POINT(g_ptr_array_index(points, at));
           WifiNetwork network;
-          network.ssid = ssid_text(nm_access_point_get_ssid(ap));
+          network.ssid_bytes = ssid_bytes(nm_access_point_get_ssid(ap));
+          network.ssid = ssid_display(network.ssid_bytes);
           const char* ap_path = nm_object_get_path(NM_OBJECT(ap));
           network.ap_path = ap_path != nullptr ? ap_path : "";
           network.device_path = device_path != nullptr ? device_path : "";

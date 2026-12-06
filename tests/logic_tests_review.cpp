@@ -184,6 +184,29 @@ void test_search_words() {
   EXPECT(lcos::search_query_matches("network wifi hidden network ssid", "hidden network"));
 }
 
+// CODE-REVIEW #25 / TEST-PASS L26: SSIDs are bytes.
+void test_ssid_display() {
+  EXPECT(lcos::ssid_display("Home") == "Home");
+  EXPECT(lcos::ssid_display("Caf\xC3\xA9 \xE5\x92\x96") == "Caf\xC3\xA9 \xE5\x92\x96");
+  const std::string latin1("Caf\xE9", 4);
+  EXPECT(lcos::ssid_display(latin1) == "Caf\\xE9");
+  const std::string with_nul("\xFF\xFE" "Bad\0X", 7);
+  EXPECT(lcos::ssid_display(with_nul) == "\\xFF\\xFE" "Bad\\x00X");
+  EXPECT(lcos::ssid_display("\xE2\x80\xAE" "gpj") == "\\xE2\\x80\\xAE" "gpj");
+  lcos::ConnectionDraft draft;
+  draft.kind = "wifi";
+  draft.security = lcos::WifiSecurity::Open;
+  draft.ssid = lcos::ssid_display(latin1);
+  draft.ssid_bytes = latin1;
+  EXPECT(lcos::connection_draft_error(draft).empty());
+  draft.ssid_bytes.clear();
+  draft.ssid = std::string(11, 'a');
+  for (int i = 0; i < 11; ++i) {
+    draft.ssid += "\xC3\xA9";  // 22 letters, 33 bytes
+  }
+  EXPECT(lcos::connection_draft_error(draft).find("too long") != std::string::npos);
+}
+
 }  // namespace
 
 int run_review_logic_tests() {
@@ -194,5 +217,6 @@ int run_review_logic_tests() {
   test_printer_names();
   test_wifi_twins();
   test_search_words();
+  test_ssid_display();
   return failures;
 }

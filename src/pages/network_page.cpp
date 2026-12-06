@@ -167,7 +167,8 @@ NetworkPage::NetworkPage()
   manual_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 6));
   FormGrid manual_form;
   manual_form.add("Address", address_);
-  manual_form.add("Prefix", prefix_);
+  prefix_.set_tooltip_text("The network size. 24 is the same as the mask 255.255.255.0.");
+  manual_form.add("Subnet size", prefix_);
   manual_form.add("Gateway", gateway_);
   manual_form.add("DNS", dns_);
   manual_->add(manual_form.grid());
@@ -529,6 +530,7 @@ void NetworkPage::join(const WifiNetwork& network) {
     ConnectionDraft draft;
     draft.kind = "wifi";
     draft.ssid = network.ssid;
+    draft.ssid_bytes = network.ssid_bytes;
     draft.security = network.security;
     if (wifi_needs_secret(network.security) || network.security == WifiSecurity::Enterprise) {
       ConnectionDialog dialog(window(), ConnectionDialogMode::Join, draft, {});
@@ -801,7 +803,7 @@ void NetworkPage::fill_form(const NetConnection* connection) {
   const std::string method6 = connection->ipv6_method.empty() ? "auto" : connection->ipv6_method;
   method6_.set_active_id(method6);
   if (method6_.get_active_id().empty()) {
-    method6_.append(method6, method6 == "ignore" ? "Ignored" : method6);
+    method6_.append(method6, method6 == "ignore" ? "Not managed by NetworkManager" : method6);
     method6_.set_active_id(method6);
   }
   manual6_->set_visible(method6_.get_active_id() == "manual");

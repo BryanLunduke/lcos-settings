@@ -2,6 +2,8 @@
 
 #include "logic/network_model.hpp"
 
+#include <glib.h>
+
 #include <arpa/inet.h>
 
 #include <algorithm>
@@ -566,12 +568,44 @@ WifiSecurity wifi_security_from_key_mgmt(const std::string& key_mgmt) {
   return WifiSecurity::Open;
 }
 
+std::string ssid_display(const std::string& bytes) {
+  std::string out;
+  const char* at = bytes.data();
+  const char* end = at + bytes.size();
+  auto escape = [&out](unsigned char byte) {
+    static const char* hex = "0123456789ABCDEF";
+    out += "\\x";
+    out.push_back(hex[byte >> 4]);
+    out.push_back(hex[byte & 15]);
+  };
+  while (at < end) {
+    const gunichar ch = g_utf8_get_char_validated(at, end - at);
+    if (ch == static_cast<gunichar>(-1) || ch == static_cast<gunichar>(-2)) {
+      escape(static_cast<unsigned char>(*at));
+      ++at;
+      continue;
+    }
+    const char* next = g_utf8_next_char(at);
+    const bool bidi = (ch >= 0x202A && ch <= 0x202E) || (ch >= 0x2066 && ch <= 0x2069) || ch == 0x200E ||
+                      ch == 0x200F || ch == 0x061C;
+    if (ch < 0x20 || ch == 0x7F || bidi) {
+      for (const char* byte = at; byte < next; ++byte) {
+        escape(static_cast<unsigned char>(*byte));
+      }
+    } else {
+      out.append(at, next);
+    }
+    at = next;
+  }
+  return out;
+}
+
 std::string wifi_security_label(WifiSecurity security) {
   switch (security) {
     case WifiSecurity::Open:
       return "Open";
     case WifiSecurity::Owe:
-      return "Enhanced Open";
+      return "Open, encrypted";
     case WifiSecurity::Wep:
       return "WEP";
     case WifiSecurity::WpaPsk:
@@ -746,11 +780,13 @@ std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const
 
 std::string connection_draft_error(const ConnectionDraft& draft) {
   if (draft.kind == "wifi") {
-    if (draft.ssid.empty()) {
+    const std::string& raw = draft.ssid_bytes.empty() ? draft.ssid : draft.ssid_bytes;
+    if (raw.empty()) {
       return "Enter the network name (SSID).";
     }
-    if (draft.ssid.size() > 32) {
-      return "A network name can be at most 32 bytes.";
+    if (raw.size() > 32) {
+      return "That network name is too long. Wi-Fi names can be at most 32 bytes, which is fewer "
+             "letters when they are accented or not Latin.";
     }
     const std::string& secret = draft.secret;
     if (draft.security == WifiSecurity::WpaPsk) {
