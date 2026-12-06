@@ -224,7 +224,7 @@ MainWindow::MainWindow(XfconfStore& store)
       ok_(_("_OK"), true),
       apply_(_("_Apply"), true),
       cancel_(_("_Cancel"), true) {
-  set_title("LCOS Command Center");
+  set_title(_("LCOS Command Center"));
   // Height still changes. Width is locked in fit_to_screen so the section
   // list cannot be dragged off the side. Page dumps opt out so they can
   // still record more than one size.
@@ -1330,7 +1330,7 @@ MainWindow::CloseChoice MainWindow::confirm_close() {
   const std::string title = counted;
   g_free(counted);
   Gtk::MessageDialog dialog(*this, title, false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_NONE, true);
-  dialog.set_title("LCOS Command Center");
+  dialog.set_title(_("LCOS Command Center"));
   dialog.set_secondary_text(
       _("Keep editing returns to this window. Discard puts the changes back. Apply and close keeps them."));
   dialog.add_button(_("Keep editing"), Gtk::RESPONSE_CANCEL);
@@ -1423,7 +1423,7 @@ void MainWindow::update_apply() {
   }
   apply_.set_sensitive(pending);
   if (!store_.available() && count <= 0 && !overview) {
-    status_.set_text("Settings service is not available. Changes cannot be saved.");
+    status_.set_text(_("Settings service is not available. Changes cannot be saved."));
   }
 
   std::string detail;

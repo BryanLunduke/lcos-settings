@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/network_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/sample.hpp"
 #include "pages/network_dialogs.hpp"
@@ -74,9 +75,9 @@ Gtk::ScrolledWindow* row_scroll(Gtk::ListBox& list) {
 }  // namespace
 
 NetworkPage::NetworkPage()
-    : autoconnect_("Connect _automatically", true),
+    : autoconnect_(_("Connect _automatically"), true),
       prefix_(Gtk::Adjustment::create(24, 0, 32, 1, 4)),
-      show_password_("_Show password", true),
+      show_password_(_("_Show password"), true),
       prefix6_(Gtk::Adjustment::create(64, 1, 128, 1, 8)) {
   begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
@@ -91,7 +92,7 @@ NetworkPage::NetworkPage()
   auto* links = make_vbox(4);
   links->pack_start(*link_row("network-wired", "Wired", &wired_, &wired_pill_), Gtk::PACK_SHRINK);
   links->pack_start(*link_row("network-wireless", "Wi-Fi", &wifi_, &wifi_pill_), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Status", *links), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Status"), *links), Gtk::PACK_SHRINK);
 
   // Each row carries its own Connect or Disconnect; double-click still joins.
   wifi_list_.set_selection_mode(Gtk::SELECTION_NONE);
@@ -106,9 +107,9 @@ NetworkPage::NetworkPage()
   wifi_buttons->pack_start(*rescan_, Gtk::PACK_SHRINK);
   wifi_buttons->pack_start(*hidden_, Gtk::PACK_SHRINK);
   wifi_body->pack_start(*wifi_buttons, Gtk::PACK_SHRINK);
-  wifi_note_ = make_note("Saved networks join without asking again.");
+  wifi_note_ = make_note(_("Saved networks join without asking again."));
   wifi_body->pack_start(*wifi_note_, Gtk::PACK_SHRINK);
-  wifi_frame_ = make_frame("Wi-Fi networks", *wifi_body);
+  wifi_frame_ = make_frame(_("Wi-Fi networks"), *wifi_body);
   page->pack_start(*wifi_frame_, Gtk::PACK_SHRINK);
   wifi_list_.signal_row_activated().connect([this](Gtk::ListBoxRow* row) {
     wifi_selected_ = std::string(row->get_name());
@@ -124,7 +125,7 @@ NetworkPage::NetworkPage()
       tell(error);
       return;
     }
-    wifi_note_->set_text("Scanning… the list updates in a few seconds.");
+    wifi_note_->set_text(_("Scanning… the list updates in a few seconds."));
     refresh_soon();
   });
   hidden_->signal_clicked().connect([this] { join_hidden(); });
@@ -153,15 +154,15 @@ NetworkPage::NetworkPage()
   set_accessible_name(list_, "Network connections");
   auto* list_scroll = row_scroll(list_);
 
-  method_.append("auto", "Automatic (DHCP)");
-  method_.append("manual", "Manual");
-  method_.append("link-local", "Link-local only");
-  method_.append("disabled", "Disabled");
-  method6_.append("auto", "Automatic");
-  method6_.append("dhcp", "Automatic, DHCPv6 only");
-  method6_.append("manual", "Manual");
-  method6_.append("link-local", "Link-local only");
-  method6_.append("disabled", "Disabled");
+  method_.append("auto", _("Automatic (DHCP)"));
+  method_.append("manual", _("Manual"));
+  method_.append("link-local", _("Link-local only"));
+  method_.append("disabled", _("Disabled"));
+  method6_.append("auto", _("Automatic"));
+  method6_.append("dhcp", _("Automatic, DHCPv6 only"));
+  method6_.append("manual", _("Manual"));
+  method6_.append("link-local", _("Link-local only"));
+  method6_.append("disabled", _("Disabled"));
   address6_.set_hexpand(true);
   gateway6_.set_hexpand(true);
   dns6_.set_hexpand(true);
@@ -182,30 +183,30 @@ NetworkPage::NetworkPage()
   editor_title_->set_margin_top(4);
   editor_->pack_start(*editor_title_, Gtk::PACK_SHRINK);
   FormGrid form;
-  form.add("Name", name_);
+  form.add(_("Name"), name_);
   form.add_control(autoconnect_);
-  form.add("IPv4", method_);
+  form.add(_("IPv4"), method_);
   manual_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 6));
   FormGrid manual_form;
-  manual_form.add("Address", address_);
-  prefix_.set_tooltip_text("The network size. 24 is the same as the mask 255.255.255.0.");
-  manual_form.add("Subnet size", prefix_);
-  manual_form.add("Gateway", gateway_);
+  manual_form.add(_("Address"), address_);
+  prefix_.set_tooltip_text(_("The network size. 24 is the same as the mask 255.255.255.0."));
+  manual_form.add(_("Subnet size"), prefix_);
+  manual_form.add(_("Gateway"), gateway_);
   manual_form.add("DNS", dns_);
   manual_->add(manual_form.grid());
   form.add_full(*manual_);
-  form.add("IPv6", method6_);
+  form.add(_("IPv6"), method6_);
   manual6_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 6));
   FormGrid manual6_form;
-  manual6_form.add("IPv6 address", address6_);
-  manual6_form.add("IPv6 prefix", prefix6_);
-  manual6_form.add("IPv6 gateway", gateway6_);
-  manual6_form.add("IPv6 DNS", dns6_);
+  manual6_form.add(_("IPv6 address"), address6_);
+  manual6_form.add(_("IPv6 prefix"), prefix6_);
+  manual6_form.add(_("IPv6 gateway"), gateway6_);
+  manual6_form.add(_("IPv6 DNS"), dns6_);
   manual6_->add(manual6_form.grid());
   form.add_full(*manual6_);
   wifi_box_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 6));
   FormGrid wifi_form;
-  wifi_form.add("Password", password_);
+  wifi_form.add(_("Password"), password_);
   wifi_form.add_control(show_password_);
   wifi_box_->add(wifi_form.grid());
   form.add_full(*wifi_box_);
@@ -230,17 +231,17 @@ NetworkPage::NetworkPage()
   list_buttons->get_style_context()->add_class("lcos-actions");
   list_buttons->pack_start(*add, Gtk::PACK_SHRINK);
   list_buttons->pack_start(*import_vpn, Gtk::PACK_SHRINK);
-  plugin_note_ = make_note("OpenVPN and WireGuard import need those NetworkManager plugins.");
+  plugin_note_ = make_note(_("OpenVPN and WireGuard import need those NetworkManager plugins."));
   plugin_note_->set_no_show_all(true);
   editor_->pack_start(*plugin_note_, Gtk::PACK_SHRINK);
-  dns_note_ = make_note("DNS servers entered here are used only with this connection.");
+  dns_note_ = make_note(_("DNS servers entered here are used only with this connection."));
   editor_->pack_start(*dns_note_, Gtk::PACK_SHRINK);
 
   auto* saved = make_vbox(8);
   saved->pack_start(*list_scroll, Gtk::PACK_SHRINK);
   saved->pack_start(*list_buttons, Gtk::PACK_SHRINK);
   saved->pack_start(*editor_, Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Saved connections", *saved), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Saved connections"), *saved), Gtk::PACK_SHRINK);
 
   list_.signal_row_selected().connect([this](Gtk::ListBoxRow* row) {
     if (freeze_ > 0) {
@@ -315,12 +316,12 @@ NetworkPage::NetworkPage()
     refresh(false);
   });
   import_vpn->signal_clicked().connect([this] {
-    Gtk::FileChooserDialog dialog("Import VPN", Gtk::FILE_CHOOSER_ACTION_OPEN);
+    Gtk::FileChooserDialog dialog(_("Import VPN"), Gtk::FILE_CHOOSER_ACTION_OPEN);
     if (auto* parent = dynamic_cast<Gtk::Window*>(get_toplevel())) {
       dialog.set_transient_for(*parent);
     }
-    dialog.add_button("_Cancel", Gtk::RESPONSE_CANCEL);
-    dialog.add_button("_Import", Gtk::RESPONSE_ACCEPT);
+    dialog.add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
+    dialog.add_button(_("_Import"), Gtk::RESPONSE_ACCEPT);
     auto filter = Gtk::FileFilter::create();
     filter->set_name("OpenVPN and WireGuard");
     filter->add_pattern("*.ovpn");
@@ -333,17 +334,17 @@ NetworkPage::NetworkPage()
     dialog.hide();
     std::ifstream input(path);
     if (!input) {
-      tell("That file could not be read.");
+      tell(_("That file could not be read."));
       return;
     }
     const std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
     const VpnFile file = parse_vpn_file(text, path);
     if (file.kind == VpnKind::OpenVpn && !snapshot_.plugins.openvpn) {
-      tell("The NetworkManager OpenVPN plugin is not installed.");
+      tell(_("The NetworkManager OpenVPN plugin is not installed."));
       return;
     }
     if (file.kind == VpnKind::WireGuard && !snapshot_.plugins.wireguard) {
-      tell("NetworkManager's WireGuard support is not installed.");
+      tell(_("NetworkManager's WireGuard support is not installed."));
       return;
     }
     const std::string name = vpn_connection_name(path);
@@ -461,7 +462,7 @@ Gtk::ListBoxRow* NetworkPage::wifi_row(const WifiNetwork& network) {
   const std::string ssid = network.ssid;
   if (network.active) {
     if (!network.saved_uuid.empty()) {
-      auto* off = make_row_button("Disconnect", "Disconnect from " + ssid);
+      auto* off = make_row_button(_("Disconnect"), "Disconnect from " + ssid);
       off->set_sensitive(ready);
       const std::string uuid = network.saved_uuid;
       off->signal_clicked().connect([this, uuid] {
@@ -474,7 +475,7 @@ Gtk::ListBoxRow* NetworkPage::wifi_row(const WifiNetwork& network) {
       parts.actions->pack_start(*off, Gtk::PACK_SHRINK);
     }
   } else {
-    auto* on = make_row_button("Connect", "Connect to " + ssid);
+    auto* on = make_row_button(_("Connect"), "Connect to " + ssid);
     on->set_sensitive(ready);
     on->signal_clicked().connect([this, ssid] {
       later([this, ssid] {
@@ -536,17 +537,17 @@ void NetworkPage::fill_wifi() {
   wifi_list_.show_all();
   fit_list_height(wifi_list_, 100000);
   if (!snapshot_.available) {
-    wifi_note_->set_text("Wi-Fi needs NetworkManager.");
+    wifi_note_->set_text(_("Wi-Fi needs NetworkManager."));
   } else if (!snapshot_.wifi_device) {
-    wifi_note_->set_text("No Wi-Fi adapter was found.");
+    wifi_note_->set_text(_("No Wi-Fi adapter was found."));
   } else if (!snapshot_.wifi_enabled) {
-    wifi_note_->set_text("Wi-Fi is turned off.");
+    wifi_note_->set_text(_("Wi-Fi is turned off."));
   } else if (snapshot_.wifi.empty()) {
-    wifi_note_->set_text("No networks found yet. Press Rescan to look again.");
+    wifi_note_->set_text(_("No networks found yet. Press Rescan to look again."));
   } else if (!notice_.empty()) {
     wifi_note_->set_text(notice_);
   } else if (soon_left_ == 0) {
-    wifi_note_->set_text("Saved networks join without asking again.");
+    wifi_note_->set_text(_("Saved networks join without asking again."));
   }
   sync_wifi_buttons();
 }
@@ -793,7 +794,7 @@ bool NetworkPage::save_form() {
   }
   const NetConnection edited = edited_connection();
   if (edited.name.empty()) {
-    show_form_error("The connection needs a name.");
+    show_form_error(_("The connection needs a name."));
     return false;
   }
   Ipv4Edit check;
@@ -864,7 +865,7 @@ void NetworkPage::fill_form(const NetConnection* connection) {
     manual_->hide();
     manual6_->hide();
     wifi_box_->hide();
-    editor_title_->set_text("Choose a saved connection above to change it.");
+    editor_title_->set_text(_("Choose a saved connection above to change it."));
     editor_title_->get_style_context()->remove_class("lcos-strong");
     editor_title_->get_style_context()->add_class("lcos-dim");
     editor_->set_sensitive(true);
@@ -914,7 +915,7 @@ void NetworkPage::fill_form(const NetConnection* connection) {
   wifi_box_->set_visible(connection->wifi && kind != WifiClass::Open);
   password_.set_text("");
   password_fetched_.clear();
-  password_.set_placeholder_text("Leave empty to keep the saved password");
+  password_.set_placeholder_text(_("Leave empty to keep the saved password"));
   show_password_.set_active(false);
   password_.set_visibility(false);
 }

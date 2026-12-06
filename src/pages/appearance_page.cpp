@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/appearance_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/font_spec.hpp"
 #include "logic/helper_status.hpp"
@@ -213,7 +214,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
   style_cards_.set_min_children_per_line(1);
   style_cards_.set_max_children_per_line(3);
   style->pack_start(style_cards_, Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Style", *style), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Style"), *style), Gtk::PACK_SHRINK);
 
   auto* icons = make_vbox(8);
   icon_cards_.set_selection_mode(Gtk::SELECTION_NONE);
@@ -224,7 +225,7 @@ AppearancePage::AppearancePage(XfconfStore& store)
   icon_cards_.set_min_children_per_line(1);
   icon_cards_.set_max_children_per_line(2);
   icons->pack_start(icon_cards_, Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Icons", *icons), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Icons"), *icons), Gtk::PACK_SHRINK);
 
   auto* fonts = make_vbox(8);
   font_cards_.set_selection_mode(Gtk::SELECTION_NONE);
@@ -251,70 +252,70 @@ AppearancePage::AppearancePage(XfconfStore& store)
   more->signal_clicked().connect(sigc::mem_fun(*this, &AppearancePage::show_font_dialog));
   size_line->pack_end(*more, Gtk::PACK_SHRINK);
   fonts->pack_start(*size_line, Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Fonts", *fonts), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Fonts"), *fonts), Gtk::PACK_SHRINK);
 
   auto* borders = make_vbox(8);
   FormGrid border_form;
-  border_form.add("Window manager", xfwm_theme_);
-  sync_themes_.set_label("Use the widget theme for window borders when it includes one");
+  border_form.add(_("Window manager"), xfwm_theme_);
+  sync_themes_.set_label(_("Use the widget theme for window borders when it includes one"));
   border_form.add_control(sync_themes_);
   borders->pack_start(border_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Window borders", *borders), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Window borders"), *borders), Gtk::PACK_SHRINK);
 
-  title_align_.append("left", "Left");
-  title_align_.append("center", "Center");
-  title_align_.append("right", "Right");
+  title_align_.append("left", _("Left"));
+  title_align_.append("center", _("Center"));
+  title_align_.append("right", _("Right"));
 
   auto* rendering = make_vbox(8);
-  antialias_.append("-1", "Default");
-  antialias_.append("1", "Enabled");
-  antialias_.append("0", "Disabled");
-  hinting_.append("hintnone", "None");
-  hinting_.append("hintslight", "Slight");
-  hinting_.append("hintmedium", "Medium");
-  hinting_.append("hintfull", "Full");
-  rgba_.append("none", "None");
+  antialias_.append("-1", _("Default"));
+  antialias_.append("1", _("Enabled"));
+  antialias_.append("0", _("Disabled"));
+  hinting_.append("hintnone", _("None"));
+  hinting_.append("hintslight", _("Slight"));
+  hinting_.append("hintmedium", _("Medium"));
+  hinting_.append("hintfull", _("Full"));
+  rgba_.append("none", _("None"));
   rgba_.append("rgb", "RGB");
   rgba_.append("bgr", "BGR");
-  rgba_.append("vrgb", "Vertical RGB");
-  rgba_.append("vbgr", "Vertical BGR");
+  rgba_.append("vrgb", _("Vertical RGB"));
+  rgba_.append("vbgr", _("Vertical BGR"));
   dpi_.set_range(50, 500);
   dpi_.set_increments(1, 10);
   dpi_.set_digits(0);
   FormGrid render_form;
-  render_form.add("Antialiasing", antialias_);
-  render_form.add("Hinting", hinting_);
-  render_form.add("Subpixel order", rgba_);
-  custom_dpi_.set_label("Custom DPI");
+  render_form.add(_("Antialiasing"), antialias_);
+  render_form.add(_("Hinting"), hinting_);
+  render_form.add(_("Subpixel order"), rgba_);
+  custom_dpi_.set_label(_("Custom DPI"));
   render_form.add_control(custom_dpi_);
   render_form.add("DPI", dpi_);
   rendering->pack_start(render_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Font rendering", *rendering), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Font rendering"), *rendering), Gtk::PACK_SHRINK);
 
   auto* interface = make_vbox(8);
-  toolbar_.append("icons", "Icons only");
-  toolbar_.append("text", "Text only");
-  toolbar_.append("both", "Text under icons");
-  toolbar_.append("both-horiz", "Text beside icons");
+  toolbar_.append("icons", _("Icons only"));
+  toolbar_.append("text", _("Text only"));
+  toolbar_.append("both", _("Text under icons"));
+  toolbar_.append("both-horiz", _("Text beside icons"));
   window_scale_.append("1", "1×");
   window_scale_.append("2", "2×");
-  menu_images_.set_label("Show images in menus");
-  button_images_.set_label("Show images in buttons");
-  edit_accels_.set_label("Let menus be edited with the keyboard");
-  header_buttons_.set_label("Put buttons in dialog headers");
+  menu_images_.set_label(_("Show images in menus"));
+  button_images_.set_label(_("Show images in buttons"));
+  edit_accels_.set_label(_("Let menus be edited with the keyboard"));
+  header_buttons_.set_label(_("Put buttons in dialog headers"));
   FormGrid ui_form;
-  ui_form.add("Toolbar style", toolbar_);
-  ui_form.add("Window scaling", window_scale_);
+  ui_form.add(_("Toolbar style"), toolbar_);
+  ui_form.add(_("Window scaling"), window_scale_);
   ui_form.add_control(menu_images_);
   ui_form.add_control(button_images_);
   ui_form.add_control(edit_accels_);
   ui_form.add_control(header_buttons_);
   interface->pack_start(ui_form.grid(), Gtk::PACK_SHRINK);
   auto* note = make_label(
-      "Window scaling is the GTK integer factor. Per-display RandR scale is on the Display page.");
+      _("Window scaling is the GTK integer factor. Per-display RandR scale is on the Display page."));
   note->set_line_wrap(true);
   interface->pack_start(*note, Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Interface", *interface), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Interface"), *interface), Gtk::PACK_SHRINK);
 
   gtk_theme_.signal_changed().connect([this] {
     if (freeze_ > 0 || gtk_theme_.get_active_id().empty()) {
@@ -697,13 +698,13 @@ void AppearancePage::show_font_dialog() {
     grid_host->set_margin_start(12);
     grid_host->set_margin_end(12);
     FormGrid form;
-    form.add("Default font", font_);
-    form.add("Monospace font", mono_);
-    form.add("Title bar font", title_font_);
-    form.add("Title alignment", title_align_);
+    form.add(_("Default font"), font_);
+    form.add(_("Monospace font"), mono_);
+    form.add(_("Title bar font"), title_font_);
+    form.add(_("Title alignment"), title_align_);
     grid_host->pack_start(form.grid(), Gtk::PACK_SHRINK);
     fonts_dialog_->get_content_area()->pack_start(*grid_host, Gtk::PACK_SHRINK);
-    fonts_dialog_->add_button("Close", Gtk::RESPONSE_CLOSE);
+    fonts_dialog_->add_button(_("Close"), Gtk::RESPONSE_CLOSE);
     fonts_dialog_->signal_response().connect([this](int) {
       if (fonts_dialog_ != nullptr) {
         fonts_dialog_->hide();

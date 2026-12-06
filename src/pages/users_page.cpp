@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/users_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/helper_status.hpp"
 #include "ui_util.hpp"
@@ -182,8 +183,8 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   if (const passwd* entry = getpwuid(getuid())) {
     current_user_ = entry->pw_name != nullptr ? entry->pw_name : "";
   }
-  type_.append("standard", "Standard");
-  type_.append("administrator", "Administrator");
+  type_.append("standard", _("Standard"));
+  type_.append("administrator", _("Administrator"));
 
   auto* page = make_vbox(0);
   page->set_border_width(0);
@@ -225,7 +226,7 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   tools->pack_start(*add, Gtk::PACK_EXPAND_WIDGET);
   tools->pack_start(*remove_button_, Gtk::PACK_EXPAND_WIDGET);
   list_col->pack_start(*tools, Gtk::PACK_SHRINK);
-  auto* list_hint = make_label("You can't remove yourself or the last administrator.");
+  auto* list_hint = make_label(_("You can't remove yourself or the last administrator."));
   list_hint->set_line_wrap(true);
   list_hint->set_margin_top(8);
   list_hint->get_style_context()->add_class("lcos-faint");
@@ -267,12 +268,12 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   set_accessible_name(name_entry_, "Full name");
   name_row->pack_start(*name_dot_, Gtk::PACK_SHRINK);
   name_row->pack_start(name_entry_, Gtk::PACK_EXPAND_WIDGET);
-  form.add("Full name", *name_row);
+  form.add(_("Full name"), *name_row);
   username_value_ = Gtk::manage(new Gtk::Label());
   username_value_->set_halign(Gtk::ALIGN_START);
   username_value_->set_hexpand(true);
-  form.add("Username", *username_value_);
-  form.add("Account type", type_);
+  form.add(_("Username"), *username_value_);
+  form.add(_("Account type"), type_);
   // CODE-REVIEW #12: say what the type allows, including printers.
   type_.set_tooltip_text(kAccountTypeHelp);
   auto* password_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
@@ -282,9 +283,9 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   auto* change_pw = Gtk::manage(new Gtk::Button("Change…"));
   password_row->pack_start(*dots, Gtk::PACK_SHRINK);
   password_row->pack_end(*change_pw, Gtk::PACK_SHRINK);
-  form.add("Password", *password_row);
+  form.add(_("Password"), *password_row);
   account->pack_start(form.grid(), Gtk::PACK_SHRINK);
-  detail->pack_start(*make_frame("Account", *account), Gtk::PACK_SHRINK);
+  detail->pack_start(*make_frame(_("Account"), *account), Gtk::PACK_SHRINK);
 
   auto* login = make_vbox(0);
   FormGrid login_form(112);
@@ -299,15 +300,15 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   autologin_hint_->get_style_context()->add_class("lcos-faint");
   login_row->pack_start(autologin_switch_, Gtk::PACK_SHRINK);
   login_row->pack_start(*autologin_hint_, Gtk::PACK_EXPAND_WIDGET);
-  login_form.add("Automatic login", *login_row);
+  login_form.add(_("Automatic login"), *login_row);
   login->pack_start(login_form.grid(), Gtk::PACK_SHRINK);
-  detail->pack_start(*make_frame("Login", *login), Gtk::PACK_SHRINK);
+  detail->pack_start(*make_frame(_("Login"), *login), Gtk::PACK_SHRINK);
 
   detail->set_hexpand(true);
   columns->insert(*detail, -1);
   page->pack_start(*columns, Gtk::PACK_SHRINK);
   auto* note = make_label(
-      "Pictures are stored as ~/.face because LCOS does not ship AccountsService.");
+      _("Pictures are stored as ~/.face because LCOS does not ship AccountsService."));
   note->set_line_wrap(true);
   note->set_margin_top(12);
   note->get_style_context()->add_class("lcos-faint");
@@ -340,7 +341,7 @@ void UsersPage::tell(const std::string& message) {
     secondary = message.substr(nl + 1);
   }
   Gtk::MessageDialog dialog(parent_, primary, false, Gtk::MESSAGE_ERROR, Gtk::BUTTONS_OK, true);
-  dialog.set_title("LCOS Command Center");
+  dialog.set_title(_("LCOS Command Center"));
   if (!secondary.empty()) {
     dialog.set_secondary_text(secondary);
   }
@@ -394,7 +395,7 @@ bool UsersPage::commit_pending() {
   std::map<std::string, std::string> pending = staged_names_;
   for (const auto& item : pending) {
     if (!valid_real_name(item.second)) {
-      tell("That name cannot be stored.");
+      tell(_("That name cannot be stored."));
       return false;
     }
     const PrivResult result = session_.run({"set-real-name", item.first, item.second});
@@ -558,7 +559,7 @@ void UsersPage::show_detail() {
   autologin_switch_.set_active(!autologin_.empty() && autologin_ == account->name);
   if (autologin_hint_ != nullptr) {
     if (autologin_.empty()) {
-      autologin_hint_->set_text("No account logs in automatically. Only one account can.");
+      autologin_hint_->set_text(_("No account logs in automatically. Only one account can."));
     } else {
       const Account* who = find_account(autologin_);
       const std::string label = who != nullptr && !who->real_name.empty() ? who->real_name : autologin_;
@@ -591,7 +592,7 @@ void UsersPage::on_name_changed() {
 }
 
 void UsersPage::add_user() {
-  Gtk::Dialog dialog("Add user", parent_, true);
+  Gtk::Dialog dialog(_("Add user"), parent_, true);
   dialog.set_resizable(false);
   dialog.set_default_size(480, -1);
   auto* grid = Gtk::manage(new Gtk::Grid());
@@ -613,18 +614,18 @@ void UsersPage::add_user() {
   password->set_visibility(false);
   confirm->set_visibility(false);
   auto* kind = Gtk::manage(new Gtk::ComboBoxText());
-  kind->append("standard", "Standard");
-  kind->append("administrator", "Administrator");
+  kind->append("standard", _("Standard"));
+  kind->append("administrator", _("Administrator"));
   kind->set_active_id("standard");
-  grid->attach(*make_label("Username"), 0, 0, 1, 1);
+  grid->attach(*make_label(_("Username")), 0, 0, 1, 1);
   grid->attach(*username, 1, 0, 1, 1);
-  grid->attach(*make_label("Full name"), 0, 1, 1, 1);
+  grid->attach(*make_label(_("Full name")), 0, 1, 1, 1);
   grid->attach(*real, 1, 1, 1, 1);
-  grid->attach(*make_label("Password"), 0, 2, 1, 1);
+  grid->attach(*make_label(_("Password")), 0, 2, 1, 1);
   grid->attach(*password, 1, 2, 1, 1);
-  grid->attach(*make_label("Confirm"), 0, 3, 1, 1);
+  grid->attach(*make_label(_("Confirm")), 0, 3, 1, 1);
   grid->attach(*confirm, 1, 3, 1, 1);
-  grid->attach(*make_label("Account type"), 0, 4, 1, 1);
+  grid->attach(*make_label(_("Account type")), 0, 4, 1, 1);
   grid->attach(*kind, 1, 4, 1, 1);
   auto* kind_note = make_note(kAccountTypeHelp);
   kind_note->set_max_width_chars(48);
@@ -641,8 +642,8 @@ void UsersPage::add_user() {
   error->get_style_context()->add_class("lcos-faint");
   dialog.get_content_area()->pack_start(*grid, Gtk::PACK_SHRINK);
   dialog.get_content_area()->pack_start(*error, Gtk::PACK_SHRINK);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  auto* add = dialog.add_button("Add", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  auto* add = dialog.add_button(_("Add"), Gtk::RESPONSE_OK);
   add->set_can_default(true);
   dialog.set_default_response(Gtk::RESPONSE_OK);
   auto refresh = [&] {
@@ -698,20 +699,20 @@ void UsersPage::remove_user() {
     return;
   }
   if (account->name == current_user_) {
-    tell("The current user cannot be deleted.");
+    tell(_("The current user cannot be deleted."));
     return;
   }
   if (is_last_administrator(account->name, accounts_)) {
-    tell("The last administrator cannot be removed.");
+    tell(_("The last administrator cannot be removed."));
     return;
   }
   Gtk::MessageDialog confirm(parent_, "Remove " + account->name + "?", false, Gtk::MESSAGE_QUESTION,
                              Gtk::BUTTONS_NONE, true);
-  confirm.set_title("LCOS Command Center");
+  confirm.set_title(_("LCOS Command Center"));
   confirm.set_secondary_text(
-      "You can undo this with Cancel in the main window until you press OK.");
-  confirm.add_button("_Keep", Gtk::RESPONSE_CANCEL);
-  confirm.add_button("_Remove", Gtk::RESPONSE_OK);
+      _("You can undo this with Cancel in the main window until you press OK."));
+  confirm.add_button(_("_Keep"), Gtk::RESPONSE_CANCEL);
+  confirm.add_button(_("_Remove"), Gtk::RESPONSE_OK);
   confirm.set_default_response(Gtk::RESPONSE_CANCEL);
   if (confirm.run() != Gtk::RESPONSE_OK) {
     return;
@@ -729,7 +730,7 @@ void UsersPage::change_password() {
     return;
   }
   const bool self = account->name == current_user_;
-  Gtk::Dialog dialog("Change password", parent_, true);
+  Gtk::Dialog dialog(_("Change password"), parent_, true);
   auto* grid = Gtk::manage(new Gtk::Grid());
   grid->set_row_spacing(6);
   grid->set_column_spacing(12);
@@ -745,25 +746,25 @@ void UsersPage::change_password() {
   confirm->set_visibility(false);
   int row = 0;
   if (self) {
-    grid->attach(*make_label("Current password"), 0, row, 1, 1);
+    grid->attach(*make_label(_("Current password")), 0, row, 1, 1);
     grid->attach(*current, 1, row, 1, 1);
     ++row;
   }
-  grid->attach(*make_label("New password"), 0, row, 1, 1);
+  grid->attach(*make_label(_("New password")), 0, row, 1, 1);
   grid->attach(*next, 1, row, 1, 1);
   ++row;
-  grid->attach(*make_label("Confirm"), 0, row, 1, 1);
+  grid->attach(*make_label(_("Confirm")), 0, row, 1, 1);
   grid->attach(*confirm, 1, row, 1, 1);
   dialog.get_content_area()->pack_start(*grid, Gtk::PACK_SHRINK);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Change", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Change"), Gtk::RESPONSE_OK);
   dialog.show_all();
   if (dialog.run() != Gtk::RESPONSE_OK) {
     return;
   }
   const std::string secret = next->get_text();
   if (!valid_password(secret) || secret != confirm->get_text()) {
-    tell("Enter the new password twice, without a line break.");
+    tell(_("Enter the new password twice, without a line break."));
     return;
   }
   std::string input = secret + "\n";
@@ -784,8 +785,8 @@ void UsersPage::change_picture() {
     return;
   }
   Gtk::FileChooserDialog dialog(parent_, "Account picture", Gtk::FILE_CHOOSER_ACTION_OPEN);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Open", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Open"), Gtk::RESPONSE_OK);
   auto filter = Gtk::FileFilter::create();
   filter->set_name("PNG and JPEG");
   filter->add_mime_type("image/png");
@@ -814,7 +815,7 @@ void UsersPage::change_type() {
     return;
   }
   if (!admin && is_last_administrator(account->name, accounts_)) {
-    tell("The last administrator cannot be demoted.");
+    tell(_("The last administrator cannot be demoted."));
     reload();
     return;
   }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/printer_dialogs.hpp"
+#include "i18n.hpp"
 
 #include "backends/cups_client.hpp"
 #include "ui_util.hpp"
@@ -53,11 +54,11 @@ void prepare_error(Gtk::Label& label) {
 
 AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
     : Gtk::Dialog("Add Printer", true),
-      driverless_("_No extra driver needed", true),
-      pick_driver_("Choose a dri_ver", true),
-      default_("Make this the _default printer", true),
-      shared_("_Share this printer with other computers on the network", true),
-      address_more_("_Or enter an address", true) {
+      driverless_(_("_No extra driver needed"), true),
+      pick_driver_(_("Choose a dri_ver"), true),
+      default_(_("Make this the _default printer"), true),
+      shared_(_("_Share this printer with other computers on the network"), true),
+      address_more_(_("_Or enter an address"), true) {
   if (parent != nullptr) {
     set_transient_for(*parent);
   }
@@ -66,7 +67,7 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
   prepare_dialog(*this);
   auto* content = get_content_area();
 
-  auto* found_title = make_label("Printers found");
+  auto* found_title = make_label(_("Printers found"));
   found_title->get_style_context()->add_class("lcos-strong");
   content->pack_start(*found_title, Gtk::PACK_SHRINK);
   devices_list_.set_selection_mode(Gtk::SELECTION_SINGLE);
@@ -92,26 +93,26 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
   // IP settings.
   FormGrid form;
   uri_.set_placeholder_text("ipp://printer.local/ipp/print");
-  uri_.set_tooltip_text("Also socket://192.168.1.50, lpd://host/queue, or ipps://, usb:// addresses");
-  form.add("Address", uri_);
+  uri_.set_tooltip_text(_("Also socket://192.168.1.50, lpd://host/queue, or ipps://, usb:// addresses"));
+  form.add(_("Address"), uri_);
   auto* drivers = make_vbox(4);
   pick_driver_.join_group(driverless_);
-  driverless_.set_tooltip_text("Driverless (IPP Everywhere): the printer describes itself to CUPS.");
+  driverless_.set_tooltip_text(_("Driverless (IPP Everywhere): the printer describes itself to CUPS."));
   drivers->pack_start(driverless_, Gtk::PACK_SHRINK);
   drivers->pack_start(pick_driver_, Gtk::PACK_SHRINK);
-  form.add("Driver", *drivers);
+  form.add(_("Driver"), *drivers);
   driver_box_ = make_vbox(8);
   FormGrid pick;
-  pick.add("Make", make_);
-  pick.add("Model", model_);
+  pick.add(_("Make"), make_);
+  pick.add(_("Model"), model_);
   driver_box_->pack_start(pick.grid(), Gtk::PACK_SHRINK);
   form.add_full(*driver_box_);
   // The friendly name is what people see; the CUPS queue name is made from
   // it behind the scenes (TEST-PASS M6).
-  info_.set_placeholder_text("Shown in print dialogs");
-  form.add("Name", info_);
-  location_.set_placeholder_text("Optional, such as Office");
-  form.add("Location", location_);
+  info_.set_placeholder_text(_("Shown in print dialogs"));
+  form.add(_("Name"), info_);
+  location_.set_placeholder_text(_("Optional, such as Office"));
+  form.add(_("Location"), location_);
   auto* more = make_vbox(8);
   more->set_margin_top(2);
   more->pack_start(form.grid(), Gtk::PACK_SHRINK);
@@ -138,7 +139,7 @@ AddPrinterDialog::AddPrinterDialog(Gtk::Window* parent)
   prepare_error(error_);
   content->pack_start(error_, Gtk::PACK_SHRINK);
 
-  add_button("_Cancel", Gtk::RESPONSE_CANCEL);
+  add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
   add_button("A_dd", Gtk::RESPONSE_OK);
   set_default_response(Gtk::RESPONSE_OK);
 
@@ -179,7 +180,7 @@ void AddPrinterDialog::search() {
   }
   searching_ = true;
   spinner_.start();
-  search_state_.set_text("Looking for printers…");
+  search_state_.set_text(_("Looking for printers…"));
   if (search_) {
     search_->owner = nullptr;
   }
@@ -227,7 +228,7 @@ void AddPrinterDialog::worker_done() {
   if (!error.empty()) {
     search_state_.set_text(error);
   } else if (devices_.empty()) {
-    search_state_.set_text("No printers found. Enter the printer's address below.");
+    search_state_.set_text(_("No printers found. Enter the printer's address below."));
     address_more_.set_expanded(true);
   } else {
     search_state_.set_text(printer_found_text(devices_.size()));
@@ -418,7 +419,7 @@ bool AddPrinterDialog::ask(NewPrinter& added) {
 
 PrinterOptionsDialog::PrinterOptionsDialog(Gtk::Window* parent, const std::string& printer,
                                            const PrinterOptions& options)
-    : Gtk::Dialog("Printer Options", true), initial_(options), default_("Default _printer", true) {
+    : Gtk::Dialog("Printer Options", true), initial_(options), default_(_("Default _printer"), true) {
   if (parent != nullptr) {
     set_transient_for(*parent);
   }
@@ -429,7 +430,7 @@ PrinterOptionsDialog::PrinterOptionsDialog(Gtk::Window* parent, const std::strin
   auto* title = make_label(printer);
   title->get_style_context()->add_class("lcos-strong");
   content->pack_start(*title, Gtk::PACK_SHRINK);
-  content->pack_start(*make_note("These are the defaults for new print jobs. Apps can still change them per job."),
+  content->pack_start(*make_note(_("These are the defaults for new print jobs. Apps can still change them per job.")),
                       Gtk::PACK_SHRINK);
   FormGrid form;
   auto fill = [](Gtk::ComboBoxText& combo, const std::vector<std::string>& values, const std::string& current,
@@ -460,15 +461,15 @@ PrinterOptionsDialog::PrinterOptionsDialog(Gtk::Window* parent, const std::strin
     quality_.set_active(0);
   }
   quality_.set_sensitive(options.quality_supported.size() > 1);
-  form.add("Paper size", media_);
-  form.add("Two-sided", sides_);
-  form.add("Color", color_);
-  form.add("Quality", quality_);
+  form.add(_("Paper size"), media_);
+  form.add(_("Two-sided"), sides_);
+  form.add(_("Color"), color_);
+  form.add(_("Quality"), quality_);
   default_.set_active(options.is_default);
   form.add_control(default_);
   content->pack_start(form.grid(), Gtk::PACK_SHRINK);
-  add_button("_Cancel", Gtk::RESPONSE_CANCEL);
-  add_button("_Save", Gtk::RESPONSE_OK);
+  add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
+  add_button(_("_Save"), Gtk::RESPONSE_OK);
   set_default_response(Gtk::RESPONSE_OK);
   show_all();
   uniquify_mnemonics(*this);

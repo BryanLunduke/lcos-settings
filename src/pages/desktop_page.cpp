@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/desktop_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/backdrop.hpp"
 #include "logic/display_layout.hpp"
@@ -224,7 +225,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
     return true;
   });
   preview_col->pack_start(preview_, Gtk::PACK_SHRINK);
-  image_caption_ = make_label("No image selected.");
+  image_caption_ = make_label(_("No image selected."));
   image_caption_->set_line_wrap(false);
   image_caption_->set_ellipsize(Pango::ELLIPSIZE_END);
   image_caption_->set_max_width_chars(28);
@@ -243,17 +244,17 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   workspace_.set_no_show_all(true);
   workspace_.hide();
 
-  style_.append("0", "None");
-  style_.append("1", "Centered");
-  style_.append("2", "Tiled");
-  style_.append("3", "Stretched");
-  style_.append("4", "Scaled");
-  style_.append("5", "Zoomed");
-  style_.append("6", "Spanning screens");
-  color_style_.append("0", "Solid color");
-  color_style_.append("1", "Horizontal gradient");
-  color_style_.append("2", "Vertical gradient");
-  color_style_.append("3", "Transparent");
+  style_.append("0", _("None"));
+  style_.append("1", _("Centered"));
+  style_.append("2", _("Tiled"));
+  style_.append("3", _("Stretched"));
+  style_.append("4", _("Scaled"));
+  style_.append("5", _("Zoomed"));
+  style_.append("6", _("Spanning screens"));
+  color_style_.append("0", _("Solid color"));
+  color_style_.append("1", _("Horizontal gradient"));
+  color_style_.append("2", _("Vertical gradient"));
+  color_style_.append("3", _("Transparent"));
   color1_.set_use_alpha(true);
   color2_.set_use_alpha(true);
   auto* swatches = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
@@ -271,34 +272,34 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
     label->set_max_width_chars(12);
     label->set_line_wrap(false);
   };
-  narrow(look.add("Fit", style_));
-  narrow(look.add("Colors", color_style_));
-  narrow(look.add("Background", *swatches));
-  monitor_caption_ = look.add("Monitor", monitor_);
+  narrow(look.add(_("Fit"), style_));
+  narrow(look.add(_("Colors"), color_style_));
+  narrow(look.add(_("Background"), *swatches));
+  monitor_caption_ = look.add(_("Monitor"), monitor_);
   narrow(monitor_caption_);
   settings->pack_start(look.grid(), Gtk::PACK_SHRINK);
 
-  cycle_.set_label("Change the background on a timer");
-  cycle_random_.set_label("Random order");
-  cycle_period_.append("0", "Seconds");
-  cycle_period_.append("1", "Minutes");
-  cycle_period_.append("2", "Hours");
-  cycle_period_.append("3", "When the desktop starts");
-  cycle_period_.append("4", "Hourly");
-  cycle_period_.append("5", "Daily");
-  cycle_period_.append("6", "Chronological");
+  cycle_.set_label(_("Change the background on a timer"));
+  cycle_random_.set_label(_("Random order"));
+  cycle_period_.append("0", _("Seconds"));
+  cycle_period_.append("1", _("Minutes"));
+  cycle_period_.append("2", _("Hours"));
+  cycle_period_.append("3", _("When the desktop starts"));
+  cycle_period_.append("4", _("Hourly"));
+  cycle_period_.append("5", _("Daily"));
+  cycle_period_.append("6", _("Chronological"));
   cycle_timer_.set_range(1, 999);
   cycle_timer_.set_increments(1, 10);
   cycle_timer_.set_digits(0);
   FormGrid cycle_form(108);
   cycle_form.set_label_width(100);
   cycle_form.add_control(cycle_);
-  narrow(cycle_form.add("Every", cycle_period_));
-  narrow(cycle_form.add("Amount", cycle_timer_));
+  narrow(cycle_form.add(_("Every"), cycle_period_));
+  narrow(cycle_form.add(_("Amount"), cycle_timer_));
   cycle_form.add_control(cycle_random_);
   // TEST-PASS M16: the picture gallery comes right after the look
   // settings; the slideshow card follows it.
-  auto* slideshow = make_frame("Slideshow", cycle_form.grid());
+  auto* slideshow = make_frame(_("Slideshow"), cycle_form.grid());
   top->pack_start(*preview_col, Gtk::PACK_SHRINK);
   top->pack_start(*settings, Gtk::PACK_SHRINK);
   page_box->pack_start(*top, Gtk::PACK_SHRINK);
@@ -321,7 +322,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   right->set_vexpand(true);
   right->set_hexpand(true);
   cap_combo_width(folder_combo_);
-  add_picture_.set_label("Add Picture…");
+  add_picture_.set_label(_("Add Picture…"));
   add_picture_.set_halign(Gtk::ALIGN_START);
   right->pack_start(folder_combo_, Gtk::PACK_SHRINK);
   right->pack_start(add_picture_, Gtk::PACK_SHRINK);
@@ -570,7 +571,7 @@ void DesktopPage::reload_monitors() {
     monitor_.set_active(0);
   }
   if (monitor_.get_active_row_number() < 0) {
-    monitor_.append("default", "Screen");
+    monitor_.append("default", _("Screen"));
     monitor_.set_active(0);
     count = 0;
   }
@@ -754,7 +755,7 @@ void DesktopPage::rebuild_folders() {
     }
     folder_combo_.append(path, label);
   }
-  folder_combo_.append("__lcos_other__", "Other folder…");
+  folder_combo_.append("__lcos_other__", _("Other folder…"));
   if (!folder_path_.empty()) {
     folder_combo_.set_active_id(folder_path_);
   }
@@ -767,12 +768,12 @@ void DesktopPage::rebuild_folders() {
 
 void DesktopPage::choose_other_folder() {
   auto* parent = dynamic_cast<Gtk::Window*>(get_toplevel());
-  Gtk::FileChooserDialog dialog("Background folder", Gtk::FILE_CHOOSER_ACTION_SELECT_FOLDER);
+  Gtk::FileChooserDialog dialog(_("Background folder"), Gtk::FILE_CHOOSER_ACTION_SELECT_FOLDER);
   if (parent != nullptr) {
     dialog.set_transient_for(*parent);
   }
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Select", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Select"), Gtk::RESPONSE_OK);
   if (!folder_path_.empty()) {
     dialog.set_current_folder(folder_path_);
   }
@@ -1050,12 +1051,12 @@ void DesktopPage::mark_selection() {
 
 void DesktopPage::add_picture() {
   auto* parent = dynamic_cast<Gtk::Window*>(get_toplevel());
-  Gtk::FileChooserDialog dialog("Add picture", Gtk::FILE_CHOOSER_ACTION_OPEN);
+  Gtk::FileChooserDialog dialog(_("Add picture"), Gtk::FILE_CHOOSER_ACTION_OPEN);
   if (parent != nullptr) {
     dialog.set_transient_for(*parent);
   }
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Add", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Add"), Gtk::RESPONSE_OK);
   auto filter = Gtk::FileFilter::create();
   filter->set_name("Pictures");
   filter->add_pixbuf_formats();
@@ -1290,9 +1291,9 @@ void DesktopPage::set_icon_sensitivity() {
 }
 
 void DesktopPage::build_icons() {
-  icon_style_.append("0", "None");
-  icon_style_.append("1", "Minimized application icons");
-  icon_style_.append("2", "File/launcher icons");
+  icon_style_.append("0", _("None"));
+  icon_style_.append("1", _("Minimized application icons"));
+  icon_style_.append("2", _("File/launcher icons"));
   const char* gravities[] = {"Top left vertical",  "Top left horizontal",  "Top right vertical",
                              "Top right horizontal", "Bottom left vertical", "Bottom left horizontal",
                              "Bottom right vertical", "Bottom right horizontal"};
@@ -1351,45 +1352,45 @@ void DesktopPage::build_icons() {
   paint_swatch(label_bg_);
   font_color_.set_valign(Gtk::ALIGN_CENTER);
   label_bg_.set_valign(Gtk::ALIGN_CENTER);
-  custom_font_.set_label("Use a custom font size");
-  custom_font_color_.set_label("Use a custom label color");
-  custom_label_bg_.set_label("Use a custom label background");
-  show_tooltips_.set_label("Show tooltips");
-  primary_display_.set_label("Show icons only on the primary display");
-  single_click_.set_label("Single click to activate items");
-  single_underline_.set_label("Underline text on hover");
-  confirm_sort_.set_label("Confirm before arranging icons");
-  hidden_files_.set_label("Show hidden files on the desktop");
-  thumbnails_.set_label("Show thumbnails");
-  delete_option_.set_label("Show the Delete option in the file menu");
-  folders_first_.set_label("Arrange folders before files");
-  show_home_.set_label("Home");
-  show_filesystem_.set_label("Filesystem");
-  show_trash_.set_label("Trash");
-  show_removable_.set_label("Removable devices");
-  show_fixed_.set_label("Fixed disks");
-  show_device_removable_.set_label("Removable disks");
-  show_network_.set_label("Network volumes");
-  show_unknown_.set_label("Unknown removable devices");
+  custom_font_.set_label(_("Use a custom font size"));
+  custom_font_color_.set_label(_("Use a custom label color"));
+  custom_label_bg_.set_label(_("Use a custom label background"));
+  show_tooltips_.set_label(_("Show tooltips"));
+  primary_display_.set_label(_("Show icons only on the primary display"));
+  single_click_.set_label(_("Single click to activate items"));
+  single_underline_.set_label(_("Underline text on hover"));
+  confirm_sort_.set_label(_("Confirm before arranging icons"));
+  hidden_files_.set_label(_("Show hidden files on the desktop"));
+  thumbnails_.set_label(_("Show thumbnails"));
+  delete_option_.set_label(_("Show the Delete option in the file menu"));
+  folders_first_.set_label(_("Arrange folders before files"));
+  show_home_.set_label(_("Home"));
+  show_filesystem_.set_label(_("Filesystem"));
+  show_trash_.set_label(_("Trash"));
+  show_removable_.set_label(_("Removable devices"));
+  show_fixed_.set_label(_("Fixed disks"));
+  show_device_removable_.set_label(_("Removable disks"));
+  show_network_.set_label(_("Network volumes"));
+  show_unknown_.set_label(_("Unknown removable devices"));
 
   auto* page = make_vbox(8);
   page->set_border_width(0);
   FormGrid style(180);
-  style.add("Icons", icon_style_);
-  style.add("Icon size", icon_size_);
+  style.add(_("Icons"), icon_style_);
+  style.add(_("Icon size"), icon_size_);
   style.add_control(custom_font_);
-  style.add("Font size", font_size_);
+  style.add(_("Font size"), font_size_);
   style.add_control(custom_font_color_);
-  style.add("Label color", font_color_);
+  style.add(_("Label color"), font_color_);
   style.add_control(custom_label_bg_);
-  style.add("Label background", label_bg_);
+  style.add(_("Label background"), label_bg_);
   style.add_control(show_tooltips_);
-  style.add("Tooltip size", tooltip_size_);
-  style.add("Arrangement", gravity_);
+  style.add(_("Tooltip size"), tooltip_size_);
+  style.add(_("Arrangement"), gravity_);
   style.add_control(primary_display_);
   style.add_control(single_click_);
   style.add_control(single_underline_);
-  page->pack_start(*make_frame("Appearance", style.grid()), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Appearance"), style.grid()), Gtk::PACK_SHRINK);
 
   file_icons_ = make_vbox(6);
   file_icons_->pack_start(confirm_sort_, Gtk::PACK_SHRINK);
@@ -1405,7 +1406,7 @@ void DesktopPage::build_icons() {
   file_icons_->pack_start(show_device_removable_, Gtk::PACK_SHRINK);
   file_icons_->pack_start(show_network_, Gtk::PACK_SHRINK);
   file_icons_->pack_start(show_unknown_, Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("File and launcher icons", *file_icons_), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("File and launcher icons"), *file_icons_), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*page), "Icons");
 
   icon_style_.signal_changed().connect([this] {
@@ -1560,16 +1561,16 @@ void DesktopPage::load_icons() {
 }
 
 void DesktopPage::build_menus() {
-  menu_show_.set_label("Show desktop menu on right click");
-  menu_icons_.set_label("Show application icons in the menu");
-  winlist_show_.set_label("Show window list menu on middle click");
-  winlist_icons_.set_label("Show application icons");
-  winlist_all_.set_label("Show windows from all workspaces");
-  winlist_sticky_.set_label("Show sticky windows only in the active workspace");
-  winlist_urgent_.set_label("Show an urgent windows section");
-  winlist_names_.set_label("Show workspace names");
-  winlist_submenus_.set_label("Show windows in workspace submenus");
-  winlist_add_.set_label("Show add and remove workspace options");
+  menu_show_.set_label(_("Show desktop menu on right click"));
+  menu_icons_.set_label(_("Show application icons in the menu"));
+  winlist_show_.set_label(_("Show window list menu on middle click"));
+  winlist_icons_.set_label(_("Show application icons"));
+  winlist_all_.set_label(_("Show windows from all workspaces"));
+  winlist_sticky_.set_label(_("Show sticky windows only in the active workspace"));
+  winlist_urgent_.set_label(_("Show an urgent windows section"));
+  winlist_names_.set_label(_("Show workspace names"));
+  winlist_submenus_.set_label(_("Show windows in workspace submenus"));
+  winlist_add_.set_label(_("Show add and remove workspace options"));
 
   auto* page = make_vbox(8);
   page->set_border_width(0);

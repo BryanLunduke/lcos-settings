@@ -8,13 +8,13 @@ msgid ""
 msgstr ""
 "Project-Id-Version: lcos-settings\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 10:47-0600\n"
+"POT-Creation-Date: 2026-12-06 11:56-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
@@ -34,15 +34,25 @@ msgstr ""
 msgid "_Apply"
 msgstr ""
 
-#: src/main_window.cpp:226 src/bt_agent_app.cpp:116
+#: src/main_window.cpp:226 src/main_window.cpp:1418 src/bt_agent_app.cpp:116
+#: src/pages/bluetooth_page.cpp:545 src/pages/bluetooth_page.cpp:576
+#: src/pages/network_dialogs.cpp:327 src/pages/network_page.cpp:323
+#: src/pages/overview_page.cpp:664 src/pages/printer_dialogs.cpp:142
+#: src/pages/printer_dialogs.cpp:471
 msgid "_Cancel"
+msgstr ""
+
+#: src/main_window.cpp:227 src/main_window.cpp:1333
+#: src/pages/users_page.cpp:344 src/pages/users_page.cpp:711
+msgid "LCOS Command Center"
 msgstr ""
 
 #: src/main_window.cpp:265
 msgid "Overview"
 msgstr ""
 
-#: src/main_window.cpp:266
+#: src/main_window.cpp:266 src/pages/desktop_page.cpp:1393
+#: src/pages/power_page.cpp:240
 msgid "Appearance"
 msgstr ""
 
@@ -62,11 +72,12 @@ msgstr ""
 msgid "Notifications"
 msgstr ""
 
-#: src/main_window.cpp:271
+#: src/main_window.cpp:271 src/pages/panel_page.cpp:67
+#: src/pages/panel_page.cpp:80
 msgid "Panel"
 msgstr ""
 
-#: src/main_window.cpp:272
+#: src/main_window.cpp:272 src/pages/display_page.cpp:969
 msgid "Display"
 msgstr ""
 
@@ -74,7 +85,8 @@ msgstr ""
 msgid "Sound"
 msgstr ""
 
-#: src/main_window.cpp:274
+#: src/main_window.cpp:274 src/pages/media_page.cpp:189
+#: src/pages/printers_page.cpp:76
 msgid "Printers"
 msgstr ""
 
@@ -91,7 +103,7 @@ msgid "Mouse"
 msgstr ""
 
 #: src/main_window.cpp:278
-msgid "Removable Drives and Media"
+msgid "Removable Media"
 msgstr ""
 
 #: src/main_window.cpp:279
@@ -126,42 +138,50 @@ msgstr ""
 msgid "Accessibility"
 msgstr ""
 
-#: src/main_window.cpp:305
+#: src/main_window.cpp:305 src/main_window.cpp:1106 src/main_window.cpp:1115
 msgid "Search settings"
 msgstr ""
 
-#: src/main_window.cpp:383
+#: src/main_window.cpp:384
 msgid "You have unsaved changes"
 msgstr ""
 
-#: src/main_window.cpp:753
+#: src/main_window.cpp:754 src/main_window.cpp:1175
 msgid "No matching settings"
 msgstr ""
 
 #. Plural forms come from the catalogue, not string concatenation.
-#: src/main_window.cpp:1217
+#: src/main_window.cpp:1329
 #, c-format
 msgid "Discard %d change?"
 msgid_plural "Discard %d changes?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/main_window.cpp:1223
+#: src/main_window.cpp:1335
 msgid ""
 "Keep editing returns to this window. Discard puts the changes back. Apply "
 "and close keeps them."
 msgstr ""
 
-#: src/main_window.cpp:1224
+#: src/main_window.cpp:1336
 msgid "Keep editing"
 msgstr ""
 
-#: src/main_window.cpp:1225
+#: src/main_window.cpp:1337
 msgid "Discard"
 msgstr ""
 
-#: src/main_window.cpp:1226
+#: src/main_window.cpp:1338
 msgid "Apply and close"
+msgstr ""
+
+#: src/main_window.cpp:1414
+msgid "_Close"
+msgstr ""
+
+#: src/main_window.cpp:1426
+msgid "Settings service is not available. Changes cannot be saved."
 msgstr ""
 
 #: src/bt_agent_app.cpp:117 src/bt_agent_app.cpp:229 src/bt_agent_app.cpp:252
@@ -190,3 +210,2845 @@ msgid "%lu printer found."
 msgid_plural "%lu printers found."
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/pages/accessibility_page.cpp:30
+msgid "Enable assistive technologies"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:31
+msgid "Use sticky keys"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:32
+msgid "Lock sticky keys"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:33
+msgid "Disable sticky keys if two keys are pressed"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:34
+msgid "Use slow keys"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:35
+msgid "Use bounce keys"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:36
+msgid "Use mouse emulation"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:37
+msgid "Show the pointer location when Control is pressed"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:54
+msgid "Screen readers and magnifiers start the next time you log in."
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:56
+msgid "Screen readers and magnifiers"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:81
+msgid "Related settings"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:90
+msgid "Sticky keys"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:93
+msgid "Acceptance delay (ms)"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:94
+msgid "Slow keys"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:97
+msgid "Keystroke delay (ms)"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:98
+msgid "Bounce keys"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:103
+msgid "The pointer can be moved with the numeric keypad."
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:108
+msgid "Acceleration delay (ms)"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:109
+msgid "Repeat interval (ms)"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:110
+msgid "Acceleration time (ms)"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:111
+msgid "Maximum speed (pixels/sec)"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:112
+msgid "Acceleration profile"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:113
+msgid "Mouse emulation"
+msgstr ""
+
+#: src/pages/accessibility_page.cpp:115
+msgid ""
+"Shows where the pointer is. This is the Find Cursor option from the "
+"accessibility dialog."
+msgstr ""
+
+#: src/pages/appearance_page.cpp:217 src/pages/power_page.cpp:358
+msgid "Style"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:228 src/pages/desktop_page.cpp:1379
+msgid "Icons"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:255
+msgid "Fonts"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:259
+msgid "Window manager"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:260
+msgid "Use the widget theme for window borders when it includes one"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:263
+msgid "Window borders"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:265 src/pages/panel_page.cpp:43
+msgid "Left"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:266
+msgid "Center"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:267 src/pages/panel_page.cpp:44
+msgid "Right"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:270 src/pages/keyboard_page.cpp:558
+msgid "Default"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:271
+msgid "Enabled"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:272 src/pages/network_dialogs.cpp:281
+#: src/pages/network_dialogs.cpp:300 src/pages/network_page.cpp:160
+#: src/pages/network_page.cpp:165
+msgid "Disabled"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:273 src/pages/appearance_page.cpp:277
+#: src/pages/desktop_page.cpp:247 src/pages/desktop_page.cpp:1294
+#: src/pages/display_page.cpp:398 src/pages/keyboard_page.cpp:439
+#: src/pages/keyboard_page.cpp:441 src/pages/panel_page.cpp:48
+#: src/pages/software_page.cpp:584
+msgid "None"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:274
+msgid "Slight"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:275
+msgid "Medium"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:276
+msgid "Full"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:280
+msgid "Vertical RGB"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:281
+msgid "Vertical BGR"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:286
+msgid "Antialiasing"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:287
+msgid "Hinting"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:288
+msgid "Subpixel order"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:289
+msgid "Custom DPI"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:293
+msgid "Font rendering"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:296
+msgid "Icons only"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:297
+msgid "Text only"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:298
+msgid "Text under icons"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:299
+msgid "Text beside icons"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:302
+msgid "Show images in menus"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:303
+msgid "Show images in buttons"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:304
+msgid "Let menus be edited with the keyboard"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:305
+msgid "Put buttons in dialog headers"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:307
+msgid "Toolbar style"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:308
+msgid "Window scaling"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:315
+msgid ""
+"Window scaling is the GTK integer factor. Per-display RandR scale is on the "
+"Display page."
+msgstr ""
+
+#: src/pages/appearance_page.cpp:318
+msgid "Interface"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:701
+msgid "Default font"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:702
+msgid "Monospace font"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:703
+msgid "Title bar font"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:704
+msgid "Title alignment"
+msgstr ""
+
+#: src/pages/appearance_page.cpp:707
+msgid "Close"
+msgstr ""
+
+#. namespace
+#: src/pages/bluetooth_page.cpp:24
+msgid "_Scan"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:38
+msgid "Powered"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:39
+msgid "Discoverable"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:43
+msgid "Stay discoverable for"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:44 src/pages/network_page.cpp:186
+#: src/pages/printer_dialogs.cpp:113 src/pages/startup_page.cpp:397
+#: src/pages/startup_page.cpp:447
+msgid "Name"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:49
+msgid ""
+"When you pair, or a device sends you a file, Command Center asks you first."
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:51 src/pages/network_dialogs.cpp:262
+msgid "Adapter"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:67
+msgid "Look for nearby devices for about 15 seconds"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:74
+msgid ""
+"Files sent to this computer are saved in Downloads after you accept them."
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:76
+msgid "Devices"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:371
+msgid "Pair"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:375 src/pages/network_page.cpp:465
+msgid "Disconnect"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:379 src/pages/network_page.cpp:478
+msgid "Connect"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:385
+msgid "Send file…"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:435
+msgid ""
+"No Bluetooth adapter was found. Plug one in; this page updates by itself."
+msgstr ""
+
+#. CODE-REVIEW #29: Blueman's applet, if someone installed and
+#. started it, takes pairing and incoming files instead.
+#: src/pages/bluetooth_page.cpp:465
+msgid ""
+"Blueman is running, so it asks about pairing and incoming files instead."
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:520
+msgid "Rename Device"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:546
+msgid "Re_name"
+msgstr ""
+
+#: src/pages/bluetooth_page.cpp:577
+msgid "_Send"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:79
+msgid "Set the time automatically"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:82 src/pages/datetime_page.cpp:112
+msgid "Time zone"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:86
+msgid "Search regions and cities"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:93
+msgid "Current time"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:96
+msgid "Current time zone:"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:118
+msgid "Hour"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:119
+msgid "Minute"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:120
+msgid "Second"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:129
+msgid ""
+"Automatic time keeps the clock right over the internet. Turn it off to set "
+"the date and time by hand."
+msgstr ""
+
+#: src/pages/datetime_page.cpp:131
+msgid "Date and time"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:139
+msgid "Panel clock"
+msgstr ""
+
+#: src/pages/datetime_page.cpp:165
+msgid "Turn off automatic time before setting the clock."
+msgstr ""
+
+#: src/pages/datetime_page.cpp:377
+msgid ""
+"The panel clock uses a custom format, so the 12/24-hour choice is left out."
+msgstr ""
+
+#: src/pages/datetime_page.cpp:394
+msgid ""
+"The panel clock is left out because no XFCE panel clock plugin was found."
+msgstr ""
+
+#: src/pages/datetime_page.cpp:397
+msgid ""
+"More than one panel clock was found, so the 12/24-hour choice is left out."
+msgstr ""
+
+#: src/pages/desktop_page.cpp:228
+msgid "No image selected."
+msgstr ""
+
+#: src/pages/desktop_page.cpp:248
+msgid "Centered"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:249
+msgid "Tiled"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:250
+msgid "Stretched"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:251
+msgid "Scaled"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:252
+msgid "Zoomed"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:253
+msgid "Spanning screens"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:254 src/pages/panel_page.cpp:49
+msgid "Solid color"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:255
+msgid "Horizontal gradient"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:256
+msgid "Vertical gradient"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:257
+msgid "Transparent"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:275
+msgid "Fit"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:276
+msgid "Colors"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:277 src/pages/panel_page.cpp:73
+msgid "Background"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:278
+msgid "Monitor"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:282
+msgid "Change the background on a timer"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:283
+msgid "Random order"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:284 src/pages/notifications_page.cpp:135
+msgid "Seconds"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:285
+msgid "Minutes"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:286
+msgid "Hours"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:287
+msgid "When the desktop starts"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:288
+msgid "Hourly"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:289
+msgid "Daily"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:290
+msgid "Chronological"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:297
+msgid "Every"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:298
+msgid "Amount"
+msgstr ""
+
+#. TEST-PASS M16: the picture gallery comes right after the look
+#. settings; the slideshow card follows it.
+#: src/pages/desktop_page.cpp:302
+msgid "Slideshow"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:325
+msgid "Add Picture…"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:574
+msgid "Screen"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:758
+msgid "Other folder…"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:771
+msgid "Background folder"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:775 src/pages/desktop_page.cpp:1058
+#: src/pages/display_page.cpp:1616 src/pages/keyboard_page.cpp:41
+#: src/pages/keyboard_page.cpp:89 src/pages/keyboard_page.cpp:95
+#: src/pages/keyboard_page.cpp:139 src/pages/keyboard_page.cpp:346
+#: src/pages/keyboard_page.cpp:398 src/pages/printers_page.cpp:280
+#: src/pages/software_page.cpp:612 src/pages/startup_page.cpp:402
+#: src/pages/startup_page.cpp:452 src/pages/users_page.cpp:645
+#: src/pages/users_page.cpp:759 src/pages/users_page.cpp:788
+#: src/pages/window_page.cpp:35 src/pages/window_page.cpp:514
+msgid "Cancel"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:776
+msgid "Select"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1054
+msgid "Add picture"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1059 src/pages/keyboard_page.cpp:347
+#: src/pages/startup_page.cpp:403 src/pages/users_page.cpp:646
+msgid "Add"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1295
+msgid "Minimized application icons"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1296
+msgid "File/launcher icons"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1355
+msgid "Use a custom font size"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1356
+msgid "Use a custom label color"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1357
+msgid "Use a custom label background"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1358
+msgid "Show tooltips"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1359
+msgid "Show icons only on the primary display"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1360
+msgid "Single click to activate items"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1361
+msgid "Underline text on hover"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1362
+msgid "Confirm before arranging icons"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1363
+msgid "Show hidden files on the desktop"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1364
+msgid "Show thumbnails"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1365
+msgid "Show the Delete option in the file menu"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1366
+msgid "Arrange folders before files"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1367
+msgid "Home"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1368
+msgid "Filesystem"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1369
+msgid "Trash"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1370
+msgid "Removable devices"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1371
+msgid "Fixed disks"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1372
+msgid "Removable disks"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1373
+msgid "Network volumes"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1374
+msgid "Unknown removable devices"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1380
+msgid "Icon size"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1382
+msgid "Font size"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1384
+msgid "Label color"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1386
+msgid "Label background"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1388
+msgid "Tooltip size"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1389
+msgid "Arrangement"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1409
+msgid "File and launcher icons"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1564
+msgid "Show desktop menu on right click"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1565
+msgid "Show application icons in the menu"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1566
+msgid "Show window list menu on middle click"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1567
+msgid "Show application icons"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1568
+msgid "Show windows from all workspaces"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1569
+msgid "Show sticky windows only in the active workspace"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1570
+msgid "Show an urgent windows section"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1571
+msgid "Show workspace names"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1572
+msgid "Show windows in workspace submenus"
+msgstr ""
+
+#: src/pages/desktop_page.cpp:1573
+msgid "Show add and remove workspace options"
+msgstr ""
+
+#: src/pages/display_page.cpp:179
+msgid "Revert"
+msgstr ""
+
+#: src/pages/display_page.cpp:180
+msgid "Keep Changes"
+msgstr ""
+
+#: src/pages/display_page.cpp:281
+msgid "Drag the displays to match how they sit on your desk."
+msgstr ""
+
+#: src/pages/display_page.cpp:329
+msgid "Primary display"
+msgstr ""
+
+#: src/pages/display_page.cpp:330
+msgid "Use this display"
+msgstr ""
+
+#: src/pages/display_page.cpp:336
+msgid "Resolution"
+msgstr ""
+
+#: src/pages/display_page.cpp:337
+msgid "Refresh rate"
+msgstr ""
+
+#: src/pages/display_page.cpp:377
+msgid "Scale"
+msgstr ""
+
+#: src/pages/display_page.cpp:378
+msgid "Rotation"
+msgstr ""
+
+#: src/pages/display_page.cpp:379
+msgid "Reflection"
+msgstr ""
+
+#: src/pages/display_page.cpp:386
+msgid "Position X"
+msgstr ""
+
+#: src/pages/display_page.cpp:387
+msgid "Position Y"
+msgstr ""
+
+#: src/pages/display_page.cpp:394
+msgid "Normal"
+msgstr ""
+
+#: src/pages/display_page.cpp:395
+msgid "Clockwise"
+msgstr ""
+
+#: src/pages/display_page.cpp:396
+msgid "Upside down"
+msgstr ""
+
+#: src/pages/display_page.cpp:397
+msgid "Counter-clockwise"
+msgstr ""
+
+#: src/pages/display_page.cpp:399
+msgid "Horizontal"
+msgstr ""
+
+#: src/pages/display_page.cpp:400
+msgid "Vertical"
+msgstr ""
+
+#: src/pages/display_page.cpp:401
+msgid "Both axes"
+msgstr ""
+
+#: src/pages/display_page.cpp:478 src/pages/window_tweaks_page.cpp:42
+msgid "Do nothing"
+msgstr ""
+
+#: src/pages/display_page.cpp:479
+msgid "Show the display dialog"
+msgstr ""
+
+#: src/pages/display_page.cpp:480
+msgid "Mirror displays"
+msgstr ""
+
+#: src/pages/display_page.cpp:481
+msgid "Extend the desktop"
+msgstr ""
+
+#: src/pages/display_page.cpp:482 src/pages/panel_page.cpp:45
+msgid "Never"
+msgstr ""
+
+#: src/pages/display_page.cpp:483
+msgid "On connect"
+msgstr ""
+
+#: src/pages/display_page.cpp:484
+msgid "On disconnect"
+msgstr ""
+
+#: src/pages/display_page.cpp:485 src/pages/notifications_page.cpp:71
+#: src/pages/panel_page.cpp:47
+msgid "Always"
+msgstr ""
+
+#: src/pages/display_page.cpp:487
+msgid "New display"
+msgstr ""
+
+#: src/pages/display_page.cpp:488
+msgid "Saved profiles"
+msgstr ""
+
+#: src/pages/display_page.cpp:503
+msgid "When displays are plugged in"
+msgstr ""
+
+#: src/pages/display_page.cpp:522
+msgid "Profiles"
+msgstr ""
+
+#: src/pages/display_page.cpp:613
+msgid ""
+"Drag a display to move it. Mirror and Extend update the layout. Apply asks "
+"you to keep it."
+msgstr ""
+
+#: src/pages/display_page.cpp:768
+msgid "At least one display has to stay on."
+msgstr ""
+
+#: src/pages/display_page.cpp:1324
+msgid "Display layout kept."
+msgstr ""
+
+#: src/pages/display_page.cpp:1355
+msgid ""
+"Reverted to the previous layout. Adjust it and press Apply to try again."
+msgstr ""
+
+#: src/pages/display_page.cpp:1594
+msgid "That profile has no settings for the connected displays."
+msgstr ""
+
+#: src/pages/display_page.cpp:1601
+msgid "Profile loaded into the layout. Press Apply to put it on screen."
+msgstr ""
+
+#: src/pages/display_page.cpp:1608
+msgid "Save display profile"
+msgstr ""
+
+#: src/pages/display_page.cpp:1610
+msgid "Profile name"
+msgstr ""
+
+#: src/pages/display_page.cpp:1617 src/pages/startup_page.cpp:453
+msgid "Save"
+msgstr ""
+
+#: src/pages/display_page.cpp:1638
+msgid "The Default profile stays. Choose another profile to delete."
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:69
+msgid "Application shortcut"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:83 src/pages/keyboard_page.cpp:233
+#: src/pages/startup_page.cpp:399 src/pages/startup_page.cpp:449
+msgid "Command"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:96 src/pages/users_page.cpp:789
+msgid "Open"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:140 src/pages/window_page.cpp:515
+msgid "Replace"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:162
+msgid "Key repeat"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:171
+msgid "Cursor blinks"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:175
+msgid "Restore Num Lock at login"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:178
+msgid "Delay (ms)"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:179
+msgid "Speed (per second)"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:181
+msgid "Blink time (ms)"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:184
+msgid "Type here to try key repeat"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:185
+msgid "Test"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:187 src/pages/mouse_page.cpp:156
+msgid "Behavior"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:190
+msgid "Use system defaults"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:195 src/pages/power_page.cpp:906
+#: src/pages/printer_dialogs.cpp:107
+msgid "Model"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:200 src/pages/keyboard_page.cpp:226
+msgid "Layout"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:201 src/pages/keyboard_page.cpp:222
+msgid "Variant"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:214
+msgid "Move up"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:215
+msgid "Move down"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:223
+msgid "Switch layout"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:224
+msgid "Compose key"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:232 src/pages/window_page.cpp:129
+msgid "Shortcut"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:234
+msgid "From"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:252
+msgid "Application shortcuts"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:333
+msgid "Add layout"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:397
+msgid ""
+"Custom application shortcuts from this visit can be restored with Cancel."
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:399
+msgid "Reset"
+msgstr ""
+
+#: src/pages/keyboard_page.cpp:660
+msgid "Add a custom shortcut with the same keys to override one, or edit it."
+msgstr ""
+
+#: src/pages/language_page.cpp:71
+msgid "System language"
+msgstr ""
+
+#: src/pages/language_page.cpp:72
+msgid "Dates and times"
+msgstr ""
+
+#: src/pages/language_page.cpp:73
+msgid "Numbers"
+msgstr ""
+
+#: src/pages/language_page.cpp:74
+msgid "Currency"
+msgstr ""
+
+#: src/pages/language_page.cpp:76
+msgid "Search languages, for example German"
+msgstr ""
+
+#: src/pages/language_page.cpp:106
+msgid "Sample"
+msgstr ""
+
+#: src/pages/language_page.cpp:110
+msgid "Locale"
+msgstr ""
+
+#: src/pages/language_page.cpp:166
+msgid "Same as the system language"
+msgstr ""
+
+#: src/pages/language_page.cpp:320
+msgid "The locale list was restored."
+msgstr ""
+
+#: src/pages/media_page.cpp:33 src/pages/media_page.cpp:116
+msgid "Program to run, e.g. xfburn"
+msgstr ""
+
+#: src/pages/media_page.cpp:109
+msgid "Removable storage"
+msgstr ""
+
+#: src/pages/media_page.cpp:143
+msgid "Audio CD command"
+msgstr ""
+
+#: src/pages/media_page.cpp:145
+msgid "Blank CDs and DVDs"
+msgstr ""
+
+#: src/pages/media_page.cpp:155
+msgid "Audio CDs"
+msgstr ""
+
+#: src/pages/media_page.cpp:162
+msgid "Video CDs, DVDs, and Blu-rays"
+msgstr ""
+
+#: src/pages/media_page.cpp:168
+msgid "Portable music players"
+msgstr ""
+
+#: src/pages/media_page.cpp:178
+msgid "Digital cameras"
+msgstr ""
+
+#: src/pages/media_page.cpp:200
+msgid "Keyboards"
+msgstr ""
+
+#: src/pages/media_page.cpp:207
+msgid "Mice"
+msgstr ""
+
+#: src/pages/media_page.cpp:214
+msgid "Tablets"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:46
+msgid "Right-handed"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:47
+msgid "Left-handed"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:61 src/pages/mouse_page.cpp:105
+#: src/pages/power_page.cpp:904 src/pages/sound_page.cpp:217
+#: src/pages/sound_page.cpp:226
+msgid "Device"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:62
+msgid "Device enabled"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:67 src/pages/power_page.cpp:213
+msgid "Buttons"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:84
+msgid "How far the pointer moves before it speeds up"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:85
+msgid "Reverse scrolling"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:86
+msgid "Speed"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:87
+msgid "Speed up after"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:94
+msgid "Put this device's pointer settings back to the defaults"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:108
+msgid "Tap to click"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:109
+msgid "Natural scrolling"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:110
+msgid "Disable this touchpad while typing"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:111
+msgid "Disable touchpads while typing (all devices)"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:115
+msgid "Two-finger scrolling"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:116
+msgid "Edge scrolling"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:117
+msgid "Button scrolling"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:118
+msgid "No scrolling"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:119
+msgid "Bottom button areas"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:120
+msgid "Click with two or three fingers"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:121
+msgid "Off"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:122
+msgid "Middle click emulation"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:127
+msgid "Scrolling"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:128
+msgid "Click method"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:131
+msgid "Touchpad"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:136
+msgid "Typing pause (seconds)"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:138
+msgid "While typing"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:152
+msgid "Double-click time (ms)"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:153
+msgid "Double-click distance"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:154
+msgid "Drag threshold"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:164
+msgid "Cursor theme"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:165
+msgid "Cursor size (0 = default)"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:167
+msgid "Cursor"
+msgstr ""
+
+#: src/pages/mouse_page.cpp:395
+msgid "No pointer devices were found."
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:85 src/pages/network_dialogs.cpp:94
+msgid "Show pass_word"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:86
+msgid "Choose a CA certificate"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:87
+msgid "No CA certificate is _required"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:88
+msgid "Choose a user certificate"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:89
+msgid "Choose a private key"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:92 src/pages/network_page.cpp:78
+msgid "Connect _automatically"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:93
+msgid "_IP settings"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:95
+msgid "_More options"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:115
+msgid "Join a Wi-Fi network that does not show its name."
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:123
+msgid "Wi-Fi"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:124
+msgid "Wired (Ethernet)"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:127 src/pages/power_page.cpp:905
+msgid "Type"
+msgstr ""
+
+#. No max length: GTK counts characters, Wi-Fi counts bytes, and a silent
+#. cut hides the problem. validate() explains it instead (TEST-PASS L23).
+#: src/pages/network_dialogs.cpp:136
+msgid "None (open)"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:137
+msgid "Open, encrypted (OWE)"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:139
+msgid "WPA/WPA2 Personal"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:140
+msgid "WPA3 Personal"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:141
+msgid "WPA/WPA2/WPA3 Enterprise"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:147
+msgid "Network name (SSID)"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:148 src/pages/network_dialogs.cpp:204
+msgid "Security"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:155
+msgid "Same as the network name"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:157
+msgid "Connection name"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:166 src/pages/network_dialogs.cpp:182
+#: src/pages/network_page.cpp:209 src/pages/users_page.cpp:286
+#: src/pages/users_page.cpp:624
+msgid "Password"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:176 src/pages/users_page.cpp:275
+#: src/pages/users_page.cpp:620
+msgid "Username"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:195
+msgid "CA certificate"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:206
+msgid "Protected EAP (PEAP)"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:207
+msgid "Tunneled TLS (TTLS)"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:208
+msgid "TLS (certificate)"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:210
+msgid "Authentication"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:212
+msgid "Optional"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:213
+msgid "Anonymous identity"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:215
+msgid "Optional, such as example.org"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:216
+msgid "Server domain"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:221
+msgid "MSCHAPv2"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:228
+msgid "Inner authentication"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:236
+msgid "User certificate"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:239
+msgid "Private key"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:241
+msgid "If the key is encrypted"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:242
+msgid "Key password"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:254
+msgid "Any wired adapter"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:278 src/pages/network_page.cpp:157
+msgid "Automatic (DHCP)"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:279 src/pages/network_dialogs.cpp:298
+#: src/pages/network_page.cpp:158 src/pages/network_page.cpp:163
+msgid "Manual"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:280 src/pages/network_dialogs.cpp:299
+#: src/pages/network_page.cpp:159 src/pages/network_page.cpp:164
+msgid "Link-local only"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:283 src/pages/network_page.cpp:188
+msgid "IPv4"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:287
+msgid "IPv4 address"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:289 src/pages/network_page.cpp:192
+msgid "The network size. 24 is the same as the mask 255.255.255.0."
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:290
+msgid "IPv4 subnet size"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:291
+msgid "IPv4 gateway"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:292 src/pages/network_dialogs.cpp:311
+msgid "Comma-separated"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:293
+msgid "IPv4 DNS"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:296 src/pages/network_page.cpp:161
+msgid "Automatic"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:297 src/pages/network_page.cpp:162
+msgid "Automatic, DHCPv6 only"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:302 src/pages/network_page.cpp:198
+msgid "IPv6"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:306 src/pages/network_page.cpp:201
+msgid "IPv6 address"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:308
+msgid "The network size. Most networks use 64."
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:309
+msgid "IPv6 subnet size"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:310 src/pages/network_page.cpp:203
+msgid "IPv6 gateway"
+msgstr ""
+
+#: src/pages/network_dialogs.cpp:312 src/pages/network_page.cpp:204
+msgid "IPv6 DNS"
+msgstr ""
+
+#: src/pages/network_page.cpp:80
+msgid "_Show password"
+msgstr ""
+
+#: src/pages/network_page.cpp:95
+msgid "Status"
+msgstr ""
+
+#: src/pages/network_page.cpp:110 src/pages/network_page.cpp:550
+msgid "Saved networks join without asking again."
+msgstr ""
+
+#: src/pages/network_page.cpp:112
+msgid "Wi-Fi networks"
+msgstr ""
+
+#: src/pages/network_page.cpp:128
+msgid "Scanning… the list updates in a few seconds."
+msgstr ""
+
+#: src/pages/network_page.cpp:191 src/pages/printer_dialogs.cpp:97
+msgid "Address"
+msgstr ""
+
+#: src/pages/network_page.cpp:193
+msgid "Subnet size"
+msgstr ""
+
+#: src/pages/network_page.cpp:194
+msgid "Gateway"
+msgstr ""
+
+#: src/pages/network_page.cpp:202
+msgid "IPv6 prefix"
+msgstr ""
+
+#: src/pages/network_page.cpp:234
+msgid "OpenVPN and WireGuard import need those NetworkManager plugins."
+msgstr ""
+
+#: src/pages/network_page.cpp:237
+msgid "DNS servers entered here are used only with this connection."
+msgstr ""
+
+#: src/pages/network_page.cpp:244
+msgid "Saved connections"
+msgstr ""
+
+#: src/pages/network_page.cpp:319
+msgid "Import VPN"
+msgstr ""
+
+#: src/pages/network_page.cpp:324
+msgid "_Import"
+msgstr ""
+
+#: src/pages/network_page.cpp:337
+msgid "That file could not be read."
+msgstr ""
+
+#: src/pages/network_page.cpp:343
+msgid "The NetworkManager OpenVPN plugin is not installed."
+msgstr ""
+
+#: src/pages/network_page.cpp:347
+msgid "NetworkManager's WireGuard support is not installed."
+msgstr ""
+
+#: src/pages/network_page.cpp:540
+msgid "Wi-Fi needs NetworkManager."
+msgstr ""
+
+#: src/pages/network_page.cpp:542
+msgid "No Wi-Fi adapter was found."
+msgstr ""
+
+#: src/pages/network_page.cpp:544
+msgid "Wi-Fi is turned off."
+msgstr ""
+
+#: src/pages/network_page.cpp:546
+msgid "No networks found yet. Press Rescan to look again."
+msgstr ""
+
+#: src/pages/network_page.cpp:797
+msgid "The connection needs a name."
+msgstr ""
+
+#: src/pages/network_page.cpp:868
+msgid "Choose a saved connection above to change it."
+msgstr ""
+
+#: src/pages/network_page.cpp:918
+msgid "Leave empty to keep the saved password"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:54
+msgid "Icon, summary, and body"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:55
+msgid "Icon and summary"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:56
+msgid "Icon and application name"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:57
+msgid "Monitor with the mouse pointer"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:58
+msgid "Primary monitor"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:59
+msgid "All monitors"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:60
+msgid "Top left"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:61
+msgid "Bottom left"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:62
+msgid "Top right"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:63
+msgid "Bottom right"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:64
+msgid "Top center"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:65
+msgid "Bottom center"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:66
+msgid "Locale default"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:67
+msgid "Relative times"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:69
+msgid "Custom"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:70
+msgid "Only when not fully shown"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:72
+msgid "All"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:73
+msgid "All except blocked"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:74
+msgid "Only blocked"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:76
+msgid "Do not disturb"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:77
+msgid "Always show percent-value notifications"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:78
+msgid "Mute sounds"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:79
+msgid "Minimum notification width"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:80
+msgid "Disappear after a timeout"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:81
+msgid "Honor the time requested by the application"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:82
+msgid "Fade out when a notification closes"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:83
+msgid "Slide out when a notification closes"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:84
+msgid "Show text with percent-value notifications"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:85
+msgid "Keep a notification log"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:86
+msgid "Limit the log size"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:108
+msgid "When displaying notifications, show"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:109
+msgid "Show notifications on"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:111
+msgid "What is shown"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:118
+msgid "Quiet"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:125 src/pages/power_page.cpp:359
+msgid "Theme"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:126 src/pages/panel_page.cpp:68
+msgid "Position"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:127 src/pages/panel_page.cpp:78
+#: src/pages/window_tweaks_page.cpp:169
+msgid "Opacity"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:129
+msgid "Look"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:133
+msgid "Width"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:138
+msgid "Size and timing"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:144
+msgid "Motion"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:148
+msgid "Date format"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:149
+msgid "Custom format"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:151
+msgid "Text"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:168 src/pages/startup_page.cpp:148
+msgid "Application"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:194
+msgid "Muted"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:195
+msgid "Critical"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:196 src/pages/notifications_page.cpp:231
+msgid "Log"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:215
+msgid "Log notifications"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:216
+msgid "Log applications"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:218
+msgid "Maximum entries"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:221 src/pages/notifications_page.cpp:457
+msgid "No entries"
+msgstr ""
+
+#: src/pages/notifications_page.cpp:229
+msgid ""
+"The notification plugin in the panel shows the log. Clear log removes the "
+"saved entries."
+msgstr ""
+
+#: src/pages/overview_page.cpp:215
+msgid "Could not open that settings program"
+msgstr ""
+
+#: src/pages/overview_page.cpp:312
+msgid "Change the name of this computer"
+msgstr ""
+
+#: src/pages/overview_page.cpp:359
+msgid "Copy these details for a bug report"
+msgstr ""
+
+#. TEST-PASS L6: Alt shows letters for the Overview controls too.
+#: src/pages/overview_page.cpp:382
+msgid "_Dark style"
+msgstr ""
+
+#: src/pages/overview_page.cpp:398
+msgid "Automatic _login"
+msgstr ""
+
+#: src/pages/overview_page.cpp:414
+msgid "Mute"
+msgstr ""
+
+#: src/pages/overview_page.cpp:564
+msgid "Other settings"
+msgstr ""
+
+#: src/pages/overview_page.cpp:635 src/pages/overview_page.cpp:702
+#: src/pages/overview_page.cpp:712 src/pages/overview_page.cpp:863
+msgid "Rename this computer"
+msgstr ""
+
+#: src/pages/overview_page.cpp:665
+msgid "_Rename"
+msgstr ""
+
+#: src/pages/overview_page.cpp:675
+msgid "That name is not a valid hostname."
+msgstr ""
+
+#: src/pages/overview_page.cpp:697
+msgid "Could not rename this computer"
+msgstr ""
+
+#: src/pages/overview_page.cpp:714
+msgid ""
+"Some programs keep the previous name until you log out or restart the "
+"computer."
+msgstr ""
+
+#: src/pages/overview_page.cpp:727
+msgid "Copied"
+msgstr ""
+
+#: src/pages/overview_page.cpp:731
+msgid "Copy system _info"
+msgstr ""
+
+#: src/pages/overview_page.cpp:778
+msgid "The Lunduke Computer Operating System"
+msgstr ""
+
+#: src/pages/panel_page.cpp:26
+msgid "Lock the panel"
+msgstr ""
+
+#: src/pages/panel_page.cpp:40
+msgid "Panel 1"
+msgstr ""
+
+#: src/pages/panel_page.cpp:41
+msgid "Top"
+msgstr ""
+
+#: src/pages/panel_page.cpp:42
+msgid "Bottom"
+msgstr ""
+
+#: src/pages/panel_page.cpp:46
+msgid "Intelligently"
+msgstr ""
+
+#: src/pages/panel_page.cpp:69
+msgid "Size"
+msgstr ""
+
+#: src/pages/panel_page.cpp:71
+msgid "Autohide"
+msgstr ""
+
+#: src/pages/panel_page.cpp:74 src/pages/printer_dialogs.cpp:466
+msgid "Color"
+msgstr ""
+
+#: src/pages/panel_page.cpp:108
+msgid "Items"
+msgstr ""
+
+#: src/pages/panel_page.cpp:284
+msgid "Panel settings are not available."
+msgstr ""
+
+#: src/pages/panel_page.cpp:298
+msgid "No panel is configured."
+msgstr ""
+
+#: src/pages/power_page.cpp:139
+msgid "Suspend and hibernate are not available on this machine."
+msgstr ""
+
+#: src/pages/power_page.cpp:144
+msgid "Power saver"
+msgstr ""
+
+#: src/pages/power_page.cpp:145
+msgid "Balanced"
+msgstr ""
+
+#: src/pages/power_page.cpp:146
+msgid "Performance"
+msgstr ""
+
+#: src/pages/power_page.cpp:204
+msgid "Power button"
+msgstr ""
+
+#: src/pages/power_page.cpp:205
+msgid "Sleep button"
+msgstr ""
+
+#: src/pages/power_page.cpp:206
+msgid "Hibernate button"
+msgstr ""
+
+#: src/pages/power_page.cpp:210
+msgid "Battery button"
+msgstr ""
+
+#: src/pages/power_page.cpp:227
+msgid "Brightness step count"
+msgstr ""
+
+#: src/pages/power_page.cpp:230
+msgid "Brightness"
+msgstr ""
+
+#: src/pages/power_page.cpp:242
+msgid ""
+"Battery controls stay hidden on a machine with no battery. Existing defaults "
+"are left alone until you edit a control."
+msgstr ""
+
+#: src/pages/power_page.cpp:254
+msgid "_When inactive for"
+msgstr ""
+
+#: src/pages/power_page.cpp:255
+msgid "System sleep mode"
+msgstr ""
+
+#: src/pages/power_page.cpp:260
+msgid "When laptop lid is closed"
+msgstr ""
+
+#: src/pages/power_page.cpp:262
+msgid "Power profile"
+msgstr ""
+
+#: src/pages/power_page.cpp:285
+msgid "On critical battery"
+msgstr ""
+
+#: src/pages/power_page.cpp:287
+msgid "Critical power"
+msgstr ""
+
+#: src/pages/power_page.cpp:313
+msgid "The screen is locked when the computer goes to sleep or hibernates."
+msgstr ""
+
+#: src/pages/power_page.cpp:331
+msgid "Start after"
+msgstr ""
+
+#: src/pages/power_page.cpp:360
+msgid "Change theme every"
+msgstr ""
+
+#: src/pages/power_page.cpp:361
+msgid "Lock after the saver starts"
+msgstr ""
+
+#: src/pages/power_page.cpp:365
+msgid "No screen saver themes are installed, so the saver blanks the screen."
+msgstr ""
+
+#: src/pages/power_page.cpp:376
+msgid "Screen saver and lock"
+msgstr ""
+
+#: src/pages/power_page.cpp:497
+msgid "Power keys and lid"
+msgstr ""
+
+#: src/pages/power_page.cpp:506
+msgid ""
+"_Put the display to sleep after\n"
+"(minutes, 0 = never)"
+msgstr ""
+
+#: src/pages/power_page.cpp:507
+msgid ""
+"_Switch off after\n"
+"(minutes, 0 = never)"
+msgstr ""
+
+#: src/pages/power_page.cpp:509
+msgid "Display power management"
+msgstr ""
+
+#: src/pages/power_page.cpp:522
+msgid ""
+"_Reduce after\n"
+"(0 = never, steps of 10 seconds)"
+msgstr ""
+
+#: src/pages/power_page.cpp:524
+msgid "Brightness reduction"
+msgstr ""
+
+#: src/pages/power_page.cpp:542
+msgid "Keeps the display awake and stops inactivity actions while you present."
+msgstr ""
+
+#: src/pages/power_page.cpp:550
+msgid "_Blanking mode"
+msgstr ""
+
+#: src/pages/power_page.cpp:819
+msgid ""
+"No power devices are connected.\n"
+"\n"
+"When UPower reports a battery or a power supply, it is listed here with its "
+"charge, state, and capacity."
+msgstr ""
+
+#: src/pages/power_page.cpp:907
+msgid "Vendor"
+msgstr ""
+
+#: src/pages/power_page.cpp:908
+msgid "Serial"
+msgstr ""
+
+#: src/pages/power_page.cpp:909
+msgid "Technology"
+msgstr ""
+
+#: src/pages/power_page.cpp:911 src/pages/power_page.cpp:913
+msgid "State"
+msgstr ""
+
+#: src/pages/power_page.cpp:915
+msgid "Current charge"
+msgstr ""
+
+#: src/pages/power_page.cpp:918
+msgid "Energy"
+msgstr ""
+
+#: src/pages/power_page.cpp:922 src/pages/power_page.cpp:925
+msgid "Fully charged"
+msgstr ""
+
+#: src/pages/power_page.cpp:927
+msgid "Fully charged (design)"
+msgstr ""
+
+#: src/pages/power_page.cpp:928
+msgid "Energy empty"
+msgstr ""
+
+#: src/pages/power_page.cpp:929
+msgid "Energy rate"
+msgstr ""
+
+#: src/pages/power_page.cpp:930
+msgid "Voltage"
+msgstr ""
+
+#: src/pages/power_page.cpp:932
+msgid "Capacity"
+msgstr ""
+
+#: src/pages/power_page.cpp:934
+msgid "Time to empty"
+msgstr ""
+
+#: src/pages/power_page.cpp:935
+msgid "Time to full"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:57
+msgid "_No extra driver needed"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:58
+msgid "Choose a dri_ver"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:59
+msgid "Make this the _default printer"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:60
+msgid "_Share this printer with other computers on the network"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:61
+msgid "_Or enter an address"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:70
+msgid "Printers found"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:96
+msgid ""
+"Also socket://192.168.1.50, lpd://host/queue, or ipps://, usb:// addresses"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:100
+msgid "Driverless (IPP Everywhere): the printer describes itself to CUPS."
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:103
+msgid "Driver"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:106
+msgid "Make"
+msgstr ""
+
+#. The friendly name is what people see; the CUPS queue name is made from
+#. it behind the scenes (TEST-PASS M6).
+#: src/pages/printer_dialogs.cpp:112
+msgid "Shown in print dialogs"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:114
+msgid "Optional, such as Office"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:115
+msgid "Location"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:183
+msgid "Looking for printers…"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:231
+msgid "No printers found. Enter the printer's address below."
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:422
+msgid "Default _printer"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:433
+msgid ""
+"These are the defaults for new print jobs. Apps can still change them per "
+"job."
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:464
+msgid "Paper size"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:465
+msgid "Two-sided"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:467
+msgid "Quality"
+msgstr ""
+
+#: src/pages/printer_dialogs.cpp:472
+msgid "_Save"
+msgstr ""
+
+#: src/pages/printers_page.cpp:47
+msgid "Look for the printing service again"
+msgstr ""
+
+#: src/pages/printers_page.cpp:68
+msgid "Find a printer on the network or USB, or enter its address"
+msgstr ""
+
+#: src/pages/printers_page.cpp:72
+msgid "Check the printers and jobs again"
+msgstr ""
+
+#: src/pages/printers_page.cpp:80
+msgid "Jobs"
+msgstr ""
+
+#: src/pages/printers_page.cpp:246
+msgid "Test page"
+msgstr ""
+
+#: src/pages/printers_page.cpp:247
+msgid "Options…"
+msgstr ""
+
+#: src/pages/printers_page.cpp:248
+msgid "Paper size, two-sided, color, and quality defaults"
+msgstr ""
+
+#: src/pages/printers_page.cpp:258
+msgid "Remove…"
+msgstr ""
+
+#: src/pages/printers_page.cpp:320
+msgid "No printers yet. Use Add printer to find one on the network or USB."
+msgstr ""
+
+#: src/pages/software_page.cpp:191
+msgid "Web browser"
+msgstr ""
+
+#: src/pages/software_page.cpp:192
+msgid "Mail reader"
+msgstr ""
+
+#: src/pages/software_page.cpp:193
+msgid "File manager"
+msgstr ""
+
+#: src/pages/software_page.cpp:194
+msgid "Terminal emulator"
+msgstr ""
+
+#: src/pages/software_page.cpp:195
+msgid "Utilities"
+msgstr ""
+
+#: src/pages/software_page.cpp:197
+msgid ""
+"These programs open web links, email addresses, folders, and terminal "
+"windows for every application."
+msgstr ""
+
+#: src/pages/software_page.cpp:205
+msgid "Filter file types or applications"
+msgstr ""
+
+#: src/pages/software_page.cpp:242
+msgid "File type"
+msgstr ""
+
+#: src/pages/software_page.cpp:243 src/pages/software_page.cpp:578
+msgid "Default application"
+msgstr ""
+
+#: src/pages/software_page.cpp:330
+msgid "Not set"
+msgstr ""
+
+#: src/pages/software_page.cpp:613
+msgid "Set"
+msgstr ""
+
+#: src/pages/sound_page.cpp:218 src/pages/sound_page.cpp:227
+msgid "Port"
+msgstr ""
+
+#: src/pages/sound_page.cpp:219 src/pages/sound_page.cpp:235
+msgid "Volume"
+msgstr ""
+
+#: src/pages/sound_page.cpp:220 src/pages/sound_page.cpp:236
+msgid "Balance"
+msgstr ""
+
+#: src/pages/sound_page.cpp:222
+msgid "Output"
+msgstr ""
+
+#: src/pages/sound_page.cpp:257
+msgid "Input level"
+msgstr ""
+
+#: src/pages/sound_page.cpp:267
+msgid "Input"
+msgstr ""
+
+#: src/pages/sound_page.cpp:271
+msgid "Profile"
+msgstr ""
+
+#: src/pages/sound_page.cpp:273
+msgid "Sound card"
+msgstr ""
+
+#: src/pages/sound_page.cpp:279
+msgid "Applications"
+msgstr ""
+
+#: src/pages/sound_page.cpp:281
+msgid "Recording"
+msgstr ""
+
+#: src/pages/sound_page.cpp:284 src/pages/sound_page.cpp:291
+msgid "Event sounds"
+msgstr ""
+
+#: src/pages/sound_page.cpp:285
+msgid "Input feedback sounds"
+msgstr ""
+
+#: src/pages/sound_page.cpp:287
+msgid "Sound theme"
+msgstr ""
+
+#. TEST-PASS L12: say so instead of a blank menu (only a monitor of
+#. an output, or nothing, is present).
+#: src/pages/sound_page.cpp:1228
+msgid "No input device"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1668 src/pages/sound_page.cpp:1736
+msgid "Built-in Audio"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1669 src/pages/sound_page.cpp:1737
+msgid "USB Headset"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1672 src/pages/sound_page.cpp:1755
+msgid "Built-in Microphone"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1676
+msgid "Speakers"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1677
+msgid "Headphones"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1681
+msgid "Microphone"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1709
+msgid "Analog Stereo Duplex"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1753
+msgid "Mute Voice"
+msgstr ""
+
+#: src/pages/sound_page.cpp:1756
+msgid "USB Headset Microphone"
+msgstr ""
+
+#: src/pages/startup_page.cpp:132
+msgid "Prompt on logout"
+msgstr ""
+
+#: src/pages/startup_page.cpp:133
+msgid "Automatically save session on logout"
+msgstr ""
+
+#: src/pages/startup_page.cpp:134
+msgid "Display the session chooser on login"
+msgstr ""
+
+#: src/pages/startup_page.cpp:135
+msgid "Show Suspend"
+msgstr ""
+
+#: src/pages/startup_page.cpp:136
+msgid "Show Hibernate"
+msgstr ""
+
+#: src/pages/startup_page.cpp:137
+msgid "Show Switch user"
+msgstr ""
+
+#: src/pages/startup_page.cpp:138
+msgid "Launch GNOME services on startup"
+msgstr ""
+
+#: src/pages/startup_page.cpp:139
+msgid "Launch KDE services on startup"
+msgstr ""
+
+#: src/pages/startup_page.cpp:140
+msgid "Manage remote applications"
+msgstr ""
+
+#: src/pages/startup_page.cpp:146
+msgid "On"
+msgstr ""
+
+#. TEST-PASS L45: what the entry does, not its command line (which is in
+#. the tooltip and the Edit dialog).
+#: src/pages/startup_page.cpp:151
+msgid "Description"
+msgstr ""
+
+#: src/pages/startup_page.cpp:214
+msgid "Logout"
+msgstr ""
+
+#: src/pages/startup_page.cpp:225
+msgid "Saved session"
+msgstr ""
+
+#: src/pages/startup_page.cpp:236
+msgid "Saved sessions"
+msgstr ""
+
+#: src/pages/startup_page.cpp:253
+msgid ""
+"GNOME and KDE startup services are not installed, so those options are left "
+"out."
+msgstr ""
+
+#: src/pages/startup_page.cpp:257
+msgid "Advanced"
+msgstr ""
+
+#: src/pages/startup_page.cpp:387
+msgid "Add application"
+msgstr ""
+
+#: src/pages/startup_page.cpp:435
+msgid "Edit application"
+msgstr ""
+
+#: src/pages/startup_page.cpp:482
+msgid ""
+"Turn the application off to stop it from starting. Its desktop file stays "
+"installed."
+msgstr ""
+
+#: src/pages/startup_page.cpp:503
+msgid "Other saved sessions stay. Cancel puts this one back."
+msgstr ""
+
+#: src/pages/users_page.cpp:186 src/pages/users_page.cpp:617
+msgid "Standard"
+msgstr ""
+
+#: src/pages/users_page.cpp:187 src/pages/users_page.cpp:618
+msgid "Administrator"
+msgstr ""
+
+#: src/pages/users_page.cpp:229
+msgid "You can't remove yourself or the last administrator."
+msgstr ""
+
+#: src/pages/users_page.cpp:271 src/pages/users_page.cpp:622
+msgid "Full name"
+msgstr ""
+
+#: src/pages/users_page.cpp:276 src/pages/users_page.cpp:628
+msgid "Account type"
+msgstr ""
+
+#: src/pages/users_page.cpp:288
+msgid "Account"
+msgstr ""
+
+#: src/pages/users_page.cpp:303
+msgid "Automatic login"
+msgstr ""
+
+#: src/pages/users_page.cpp:305
+msgid "Login"
+msgstr ""
+
+#: src/pages/users_page.cpp:311
+msgid ""
+"Pictures are stored as ~/.face because LCOS does not ship AccountsService."
+msgstr ""
+
+#: src/pages/users_page.cpp:398
+msgid "That name cannot be stored."
+msgstr ""
+
+#: src/pages/users_page.cpp:562
+msgid "No account logs in automatically. Only one account can."
+msgstr ""
+
+#: src/pages/users_page.cpp:595
+msgid "Add user"
+msgstr ""
+
+#: src/pages/users_page.cpp:626 src/pages/users_page.cpp:756
+msgid "Confirm"
+msgstr ""
+
+#: src/pages/users_page.cpp:702
+msgid "The current user cannot be deleted."
+msgstr ""
+
+#: src/pages/users_page.cpp:706
+msgid "The last administrator cannot be removed."
+msgstr ""
+
+#: src/pages/users_page.cpp:713
+msgid "You can undo this with Cancel in the main window until you press OK."
+msgstr ""
+
+#: src/pages/users_page.cpp:714
+msgid "_Keep"
+msgstr ""
+
+#: src/pages/users_page.cpp:715
+msgid "_Remove"
+msgstr ""
+
+#: src/pages/users_page.cpp:733
+msgid "Change password"
+msgstr ""
+
+#: src/pages/users_page.cpp:749
+msgid "Current password"
+msgstr ""
+
+#: src/pages/users_page.cpp:753
+msgid "New password"
+msgstr ""
+
+#: src/pages/users_page.cpp:760
+msgid "Change"
+msgstr ""
+
+#: src/pages/users_page.cpp:767
+msgid "Enter the new password twice, without a line break."
+msgstr ""
+
+#: src/pages/users_page.cpp:818
+msgid "The last administrator cannot be demoted."
+msgstr ""
+
+#: src/pages/window_page.cpp:75
+msgid "Click to focus"
+msgstr ""
+
+#: src/pages/window_page.cpp:76
+msgid "Focus follows mouse"
+msgstr ""
+
+#: src/pages/window_page.cpp:85
+msgid "Automatically give focus to newly created windows"
+msgstr ""
+
+#: src/pages/window_page.cpp:86
+msgid "Automatically raise windows when they receive focus"
+msgstr ""
+
+#: src/pages/window_page.cpp:87
+msgid "Raise window when clicking inside the application window"
+msgstr ""
+
+#: src/pages/window_page.cpp:88
+msgid "Snap to screen borders"
+msgstr ""
+
+#: src/pages/window_page.cpp:89
+msgid "Snap to other windows"
+msgstr ""
+
+#: src/pages/window_page.cpp:90
+msgid "While moving"
+msgstr ""
+
+#: src/pages/window_page.cpp:91
+msgid "While resizing"
+msgstr ""
+
+#: src/pages/window_page.cpp:92
+msgid "Shade window"
+msgstr ""
+
+#: src/pages/window_page.cpp:93
+msgid "Hide window"
+msgstr ""
+
+#: src/pages/window_page.cpp:94
+msgid "Maximize window"
+msgstr ""
+
+#: src/pages/window_page.cpp:95
+msgid "Fill window"
+msgstr ""
+
+#: src/pages/window_page.cpp:96
+msgid "Always on top"
+msgstr ""
+
+#: src/pages/window_page.cpp:97
+msgid "Nothing"
+msgstr ""
+
+#: src/pages/window_page.cpp:106
+msgid "Delay before focus (ms)"
+msgstr ""
+
+#: src/pages/window_page.cpp:107
+msgid "Focus model"
+msgstr ""
+
+#: src/pages/window_page.cpp:110
+msgid "New window focus"
+msgstr ""
+
+#: src/pages/window_page.cpp:113
+msgid "Delay before raising (ms)"
+msgstr ""
+
+#: src/pages/window_page.cpp:114
+msgid "Raise on focus"
+msgstr ""
+
+#: src/pages/window_page.cpp:117
+msgid "Raise on click"
+msgstr ""
+
+#: src/pages/window_page.cpp:122
+msgid "Shortcuts for window manager actions."
+msgstr ""
+
+#: src/pages/window_page.cpp:128 src/pages/window_page.cpp:232
+msgid "Action"
+msgstr ""
+
+#: src/pages/window_page.cpp:191
+msgid "Left of the title"
+msgstr ""
+
+#: src/pages/window_page.cpp:193
+msgid "Right of the title"
+msgstr ""
+
+#: src/pages/window_page.cpp:197
+msgid "Not shown"
+msgstr ""
+
+#: src/pages/window_page.cpp:207
+msgid ""
+"Menu, stick, shade, hide, maximize, and close. The title sits between the "
+"two sides."
+msgstr ""
+
+#: src/pages/window_page.cpp:221
+msgid "Title bar buttons"
+msgstr ""
+
+#: src/pages/window_page.cpp:225
+msgid "Distance"
+msgstr ""
+
+#: src/pages/window_page.cpp:226
+msgid "Window snapping"
+msgstr ""
+
+#: src/pages/window_page.cpp:230
+msgid "Hide content of windows"
+msgstr ""
+
+#: src/pages/window_page.cpp:233
+msgid "Double click action"
+msgstr ""
+
+#: src/pages/window_page.cpp:536
+msgid ""
+"Custom window-manager shortcuts from this visit can be restored with Cancel."
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:40
+msgid "Bring the window on the current workspace"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:41
+msgid "Switch to the window's workspace"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:44
+msgid "At the center of the screen"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:45
+msgid "Under the mouse pointer"
+msgstr ""
+
+#. TEST-PASS L43: plain words instead of window-manager terms.
+#: src/pages/window_tweaks_page.cpp:66
+msgid "Skip windows that ask to stay out of the taskbar"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:67
+msgid "Cycle through minimized windows in most recently used order"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:68
+msgid "Include minimized windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:69
+msgid "Draw a frame around the selected window while cycling"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:70
+msgid "Raise windows while cycling"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:71
+msgid "Cycle through windows in a list"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:72
+msgid "Stop new windows from taking the focus while you work"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:73
+msgid "Let applications say whether they take the keyboard focus"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:74
+msgid "Raise windows when any mouse button is pressed"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:75
+msgid "Hide the frame of windows when maximized"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:76
+msgid "Hide the title of windows when maximized"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:77
+msgid "Automatically tile windows when moving toward the screen edge"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:78
+msgid "Use edge resistance instead of window snapping"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:79
+msgid "Use the mouse wheel on the title bar to roll up the window"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:80
+msgid "Notify of urgency by making the window decoration blink"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:81
+msgid "Keep urgent windows blinking repeatedly"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:82
+msgid "Enable display compositing"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:83
+msgid "Draw full-screen windows directly (faster games and video)"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:84
+msgid "Show window previews in place of icons when cycling"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:85
+msgid "Show shadows under popup windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:86
+msgid "Show shadows under dock windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:87
+msgid "Show shadows under regular windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:88
+msgid "Zoom the desktop with the mouse wheel"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:89
+msgid "Zoom the pointer along with the desktop"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:109
+msgid "Switching windows (Alt+Tab)"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:117 src/pages/window_tweaks_page.cpp:150
+msgid "New windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:119
+msgid "When a window raises itself"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:123
+msgid "Raised windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:129
+msgid "Key used to grab and move windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:135
+msgid "Moving windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:136
+msgid "Maximized windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:137
+msgid "Windows that need attention"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:144
+msgid "Minimum size for smart placement"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:147
+msgid "By default, place windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:157
+msgid "Compositor"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:159
+msgid "Effects"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:162
+msgid "Zoom"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:164
+msgid "Opacity of window decorations"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:165
+msgid "Opacity of inactive windows"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:166
+msgid "Opacity of windows during move"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:167
+msgid "Opacity of windows during resize"
+msgstr ""
+
+#: src/pages/window_tweaks_page.cpp:168
+msgid "Opacity of popup windows"
+msgstr ""

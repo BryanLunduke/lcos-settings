@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/panel_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/sample.hpp"
 #include "ui_util.hpp"
@@ -22,7 +23,7 @@ PanelPage::PanelPage(XfconfStore& store)
     : store_(store),
       size_(Gtk::Adjustment::create(32, 16, 128, 1, 8)),
       length_(Gtk::Adjustment::create(100, 1, 100, 1, 10)),
-      locked_("Lock the panel"),
+      locked_(_("Lock the panel")),
       opacity_(Gtk::ORIENTATION_HORIZONTAL) {
   begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
@@ -36,16 +37,16 @@ PanelPage::PanelPage(XfconfStore& store)
   page->set_margin_bottom(16);
   body_ = make_vbox(8);
 
-  panel_.append("0", "Panel 1");
-  position_.append("top", "Top");
-  position_.append("bottom", "Bottom");
-  position_.append("left", "Left");
-  position_.append("right", "Right");
-  autohide_.append("0", "Never");
-  autohide_.append("1", "Intelligently");
-  autohide_.append("2", "Always");
-  background_.append("0", "None");
-  background_.append("1", "Solid color");
+  panel_.append("0", _("Panel 1"));
+  position_.append("top", _("Top"));
+  position_.append("bottom", _("Bottom"));
+  position_.append("left", _("Left"));
+  position_.append("right", _("Right"));
+  autohide_.append("0", _("Never"));
+  autohide_.append("1", _("Intelligently"));
+  autohide_.append("2", _("Always"));
+  background_.append("0", _("None"));
+  background_.append("1", _("Solid color"));
   for (const auto& choice : panel_plugin_choices()) {
     if (choice.first != "pager") {
       add_kind_.append(choice.first, choice.second);
@@ -63,20 +64,20 @@ PanelPage::PanelPage(XfconfStore& store)
 
   auto* layout = make_vbox(4);
   FormGrid form;
-  panel_caption_ = form.add("Panel", panel_);
-  form.add("Position", position_);
-  form.add("Size", size_);
+  panel_caption_ = form.add(_("Panel"), panel_);
+  form.add(_("Position"), position_);
+  form.add(_("Size"), size_);
   form.add("Length (%)", length_);
-  form.add("Autohide", autohide_);
+  form.add(_("Autohide"), autohide_);
   form.add_control(locked_);
-  form.add("Background", background_);
-  color_caption_ = form.add("Color", color_);
+  form.add(_("Background"), background_);
+  color_caption_ = form.add(_("Color"), color_);
   // TEST-PASS L41: no colour to pick when the background is None.
   color_caption_->set_no_show_all(true);
   color_.set_no_show_all(true);
-  form.add("Opacity", opacity_);
+  form.add(_("Opacity"), opacity_);
   layout->pack_start(form.grid(), Gtk::PACK_SHRINK);
-  body_->pack_start(*make_frame("Panel", *layout), Gtk::PACK_SHRINK);
+  body_->pack_start(*make_frame(_("Panel"), *layout), Gtk::PACK_SHRINK);
 
   items_list_.set_selection_mode(Gtk::SELECTION_SINGLE);
   set_accessible_name(items_list_, "Panel items");
@@ -104,7 +105,7 @@ PanelPage::PanelPage(XfconfStore& store)
   actions->pack_start(add_kind_, Gtk::PACK_SHRINK);
   actions->pack_start(*add, Gtk::PACK_SHRINK);
   items->pack_start(*actions, Gtk::PACK_SHRINK);
-  body_->pack_start(*make_frame("Items", *items), Gtk::PACK_SHRINK);
+  body_->pack_start(*make_frame(_("Items"), *items), Gtk::PACK_SHRINK);
   page->pack_start(*body_, Gtk::PACK_SHRINK);
 
   panel_.signal_changed().connect([this] {
@@ -280,7 +281,7 @@ void PanelPage::load() {
     }
     body_->set_sensitive(true);
   } else if (!store_.available()) {
-    status_->set_text("Panel settings are not available.");
+    status_->set_text(_("Panel settings are not available."));
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
@@ -294,7 +295,7 @@ void PanelPage::load() {
       panels_.push_back(0);
     }
     if (panels_.empty()) {
-      status_->set_text("No panel is configured.");
+      status_->set_text(_("No panel is configured."));
       if (auto* banner = status_->get_parent()) {
         banner->show();
       }

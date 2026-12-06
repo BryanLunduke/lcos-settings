@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/media_page.hpp"
+#include "i18n.hpp"
 
 #include "ui_util.hpp"
 
@@ -29,7 +30,7 @@ CommandWidgets add_command(XfconfStore& store, FormGrid& form, int& freeze_,
                            const char* command, const char* command_label = "Command") {
   auto* check = Gtk::manage(new Gtk::CheckButton(caption));
   auto* entry = Gtk::manage(new Gtk::Entry());
-  entry->set_placeholder_text("Program to run, e.g. xfburn");
+  entry->set_placeholder_text(_("Program to run, e.g. xfburn"));
   entry->set_tooltip_text("The program to run. In the command, %d stands for the drive (such as /dev/sr0) and %m for the folder it is opened in. Saved when you leave the field or press Enter.");
   auto load = [&store, &freeze_, check, entry, enabled, command] {
     Freeze hold(freeze_);
@@ -105,14 +106,14 @@ MediaPage::MediaPage(XfconfStore& store) : store_(store) {
   add_check(store_, drive_form, freeze_, reloaders_, "Auto-open files on new drives and media",
             "/autoopen/enabled");
   drives->pack_start(drive_form.grid(), Gtk::PACK_SHRINK);
-  storage->pack_start(*make_frame("Removable storage", *drives), Gtk::PACK_SHRINK);
+  storage->pack_start(*make_frame(_("Removable storage"), *drives), Gtk::PACK_SHRINK);
   auto* blank = make_vbox(6);
   FormGrid blank_form;
   auto burn = add_command(store_, blank_form, freeze_, reloaders_,
                           "Burn a CD or DVD when a blank disc is inserted", "/autoburn/enabled",
                           "/autoburn/data-cd-command", "Data CD command");
   auto* audio_burn = Gtk::manage(new Gtk::Entry());
-  audio_burn->set_placeholder_text("Program to run, e.g. xfburn");
+  audio_burn->set_placeholder_text(_("Program to run, e.g. xfburn"));
   audio_burn->set_tooltip_text(
       "The program to run. In the command, %d stands for the drive (such as /dev/sr0) and %m for the folder it is opened in. Saved when you leave the field or press Enter.");
   auto load_audio = [this, audio_burn, burn] {
@@ -139,9 +140,9 @@ MediaPage::MediaPage(XfconfStore& store) : store_(store) {
   burn.check->signal_toggled().connect([audio_burn, burn] {
     audio_burn->set_sensitive(burn.check->get_active());
   });
-  blank_form.add("Audio CD command", *audio_burn);
+  blank_form.add(_("Audio CD command"), *audio_burn);
   blank->pack_start(blank_form.grid(), Gtk::PACK_SHRINK);
-  storage->pack_start(*make_frame("Blank CDs and DVDs", *blank), Gtk::PACK_SHRINK);
+  storage->pack_start(*make_frame(_("Blank CDs and DVDs"), *blank), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*storage), "Storage");
 
   auto* multimedia = make_vbox(8);
@@ -151,20 +152,20 @@ MediaPage::MediaPage(XfconfStore& store) : store_(store) {
   add_command(store_, audio_form, freeze_, reloaders_, "Play audio CDs when inserted",
               "/autoplay-audio-cds/enabled", "/autoplay-audio-cds/command");
   audio->pack_start(audio_form.grid(), Gtk::PACK_SHRINK);
-  multimedia->pack_start(*make_frame("Audio CDs", *audio), Gtk::PACK_SHRINK);
+  multimedia->pack_start(*make_frame(_("Audio CDs"), *audio), Gtk::PACK_SHRINK);
   auto* video = make_vbox(6);
   FormGrid video_form;
   add_command(store_, video_form, freeze_, reloaders_,
               "Play video CDs, DVDs, and Blu-rays when inserted", "/autoplay-video-cds/enabled",
               "/autoplay-video-cds/command");
   video->pack_start(video_form.grid(), Gtk::PACK_SHRINK);
-  multimedia->pack_start(*make_frame("Video CDs, DVDs, and Blu-rays", *video), Gtk::PACK_SHRINK);
+  multimedia->pack_start(*make_frame(_("Video CDs, DVDs, and Blu-rays"), *video), Gtk::PACK_SHRINK);
   auto* players = make_vbox(6);
   FormGrid player_form;
   add_command(store_, player_form, freeze_, reloaders_, "Play music files when connected",
               "/autoipod/enabled", "/autoipod/command");
   players->pack_start(player_form.grid(), Gtk::PACK_SHRINK);
-  multimedia->pack_start(*make_frame("Portable music players", *players), Gtk::PACK_SHRINK);
+  multimedia->pack_start(*make_frame(_("Portable music players"), *players), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*multimedia), "Multimedia");
 
   auto* cameras = make_vbox(8);
@@ -174,7 +175,7 @@ MediaPage::MediaPage(XfconfStore& store) : store_(store) {
   add_command(store_, photo_form, freeze_, reloaders_, "Import digital photographs when connected",
               "/autophoto/enabled", "/autophoto/command");
   photos->pack_start(photo_form.grid(), Gtk::PACK_SHRINK);
-  cameras->pack_start(*make_frame("Digital cameras", *photos), Gtk::PACK_SHRINK);
+  cameras->pack_start(*make_frame(_("Digital cameras"), *photos), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*cameras), "Cameras");
 
   auto* printers = make_vbox(8);
@@ -185,7 +186,7 @@ MediaPage::MediaPage(XfconfStore& store) : store_(store) {
               "Automatically run a program when a printer is connected", "/autoprinter/enabled",
               "/autoprinter/command");
   printer->pack_start(printer_form.grid(), Gtk::PACK_SHRINK);
-  printers->pack_start(*make_frame("Printers", *printer), Gtk::PACK_SHRINK);
+  printers->pack_start(*make_frame(_("Printers"), *printer), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*printers), "Printers");
 
   auto* input = make_vbox(8);
@@ -196,21 +197,21 @@ MediaPage::MediaPage(XfconfStore& store) : store_(store) {
               "Automatically run a program when a USB keyboard is connected",
               "/autokeyboard/enabled", "/autokeyboard/command");
   keyboard->pack_start(keyboard_form.grid(), Gtk::PACK_SHRINK);
-  input->pack_start(*make_frame("Keyboards", *keyboard), Gtk::PACK_SHRINK);
+  input->pack_start(*make_frame(_("Keyboards"), *keyboard), Gtk::PACK_SHRINK);
   auto* mice = make_vbox(6);
   FormGrid mouse_form;
   add_command(store_, mouse_form, freeze_, reloaders_,
               "Automatically run a program when a USB mouse is connected", "/automouse/enabled",
               "/automouse/command");
   mice->pack_start(mouse_form.grid(), Gtk::PACK_SHRINK);
-  input->pack_start(*make_frame("Mice", *mice), Gtk::PACK_SHRINK);
+  input->pack_start(*make_frame(_("Mice"), *mice), Gtk::PACK_SHRINK);
   auto* tablets = make_vbox(6);
   FormGrid tablet_form;
   add_command(store_, tablet_form, freeze_, reloaders_,
               "Automatically run a program when a tablet is connected", "/autotablet/enabled",
               "/autotablet/command");
   tablets->pack_start(tablet_form.grid(), Gtk::PACK_SHRINK);
-  input->pack_start(*make_frame("Tablets", *tablets), Gtk::PACK_SHRINK);
+  input->pack_start(*make_frame(_("Tablets"), *tablets), Gtk::PACK_SHRINK);
   auto* input_scroll = make_page_scroll(*input);
   input_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   notebook_.append_page(*input_scroll, "Input Devices");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/mouse_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/names.hpp"
 #include "logic/themes.hpp"
@@ -42,8 +43,8 @@ constexpr const char* kMiddle = "libinput Middle Emulation Enabled";
 MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
     : store_(store),
       pointers_(pointers),
-      right_handed_("Right-handed"),
-      left_handed_("Left-handed"),
+      right_handed_(_("Right-handed")),
+      left_handed_(_("Left-handed")),
       acceleration_(Gtk::ORIENTATION_HORIZONTAL),
       threshold_(Gtk::ORIENTATION_HORIZONTAL) {
   begin_mnemonic_page();
@@ -57,13 +58,13 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
 
   auto* device_box = make_vbox(8);
   FormGrid device_form;
-  device_form.add("Device", device_);
-  enabled_.set_label("Device enabled");
+  device_form.add(_("Device"), device_);
+  enabled_.set_label(_("Device enabled"));
   device_form.add_control(enabled_);
   auto* hands = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
   hands->pack_start(right_handed_, Gtk::PACK_SHRINK);
   hands->pack_start(left_handed_, Gtk::PACK_SHRINK);
-  device_form.add("Buttons", *hands);
+  device_form.add(_("Buttons"), *hands);
   acceleration_.set_range(0, 10);
   acceleration_.set_increments(0.1, 1);
   acceleration_.set_digits(1);
@@ -80,17 +81,17 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
   threshold_.signal_format_value().connect([](double value) -> Glib::ustring {
     return std::to_string(static_cast<int>(value + 0.5)) + " px";
   });
-  threshold_.set_tooltip_text("How far the pointer moves before it speeds up");
-  reverse_.set_label("Reverse scrolling");
-  device_form.add("Speed", acceleration_);
-  device_form.add("Speed up after", threshold_);
+  threshold_.set_tooltip_text(_("How far the pointer moves before it speeds up"));
+  reverse_.set_label(_("Reverse scrolling"));
+  device_form.add(_("Speed"), acceleration_);
+  device_form.add(_("Speed up after"), threshold_);
   device_form.add_control(reverse_);
   device_note_ = make_label("");
   device_note_->set_line_wrap(true);
   device_form.add_full(*device_note_);
   auto* reset = Gtk::manage(new Gtk::Button("Reset to defaults"));
   reset->set_halign(Gtk::ALIGN_START);
-  reset->set_tooltip_text("Put this device's pointer settings back to the defaults");
+  reset->set_tooltip_text(_("Put this device's pointer settings back to the defaults"));
   device_form.add_full(*reset);
   reset->signal_clicked().connect([this] {
     const PointerDevice* device = current();
@@ -101,40 +102,40 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
     show_device();
   });
   device_box->pack_start(device_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Device", *device_box), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Device"), *device_box), Gtk::PACK_SHRINK);
 
   auto* touch = make_vbox(8);
-  tap_.set_label("Tap to click");
-  natural_.set_label("Natural scrolling");
-  disable_typing_.set_label("Disable this touchpad while typing");
-  disable_typing_global_.set_label("Disable touchpads while typing (all devices)");
+  tap_.set_label(_("Tap to click"));
+  natural_.set_label(_("Natural scrolling"));
+  disable_typing_.set_label(_("Disable this touchpad while typing"));
+  disable_typing_global_.set_label(_("Disable touchpads while typing (all devices)"));
   typing_duration_.set_range(0.1, 5.0);
   typing_duration_.set_increments(0.1, 0.5);
   typing_duration_.set_digits(1);
-  scroll_method_.append("two-finger", "Two-finger scrolling");
-  scroll_method_.append("edge", "Edge scrolling");
-  scroll_method_.append("button", "Button scrolling");
-  scroll_method_.append("none", "No scrolling");
-  click_method_.append("button-areas", "Bottom button areas");
-  click_method_.append("clickfinger", "Click with two or three fingers");
-  click_method_.append("none", "Off");
-  middle_.set_label("Middle click emulation");
+  scroll_method_.append("two-finger", _("Two-finger scrolling"));
+  scroll_method_.append("edge", _("Edge scrolling"));
+  scroll_method_.append("button", _("Button scrolling"));
+  scroll_method_.append("none", _("No scrolling"));
+  click_method_.append("button-areas", _("Bottom button areas"));
+  click_method_.append("clickfinger", _("Click with two or three fingers"));
+  click_method_.append("none", _("Off"));
+  middle_.set_label(_("Middle click emulation"));
   FormGrid touch_form;
   touch_form.add_control(tap_);
   touch_form.add_control(natural_);
   touch_form.add_control(disable_typing_);
-  touch_form.add("Scrolling", scroll_method_);
-  touch_form.add("Click method", click_method_);
+  touch_form.add(_("Scrolling"), scroll_method_);
+  touch_form.add(_("Click method"), click_method_);
   touch_form.add_control(middle_);
   touch->pack_start(touch_form.grid(), Gtk::PACK_SHRINK);
-  touch_group_ = make_frame("Touchpad", *touch);
+  touch_group_ = make_frame(_("Touchpad"), *touch);
   page->pack_start(*touch_group_, Gtk::PACK_SHRINK);
   auto* typing = make_vbox(8);
   FormGrid typing_form;
   typing_form.add_control(disable_typing_global_);
-  typing_form.add("Typing pause (seconds)", typing_duration_);
+  typing_form.add(_("Typing pause (seconds)"), typing_duration_);
   typing->pack_start(typing_form.grid(), Gtk::PACK_SHRINK);
-  typing_group_ = make_frame("While typing", *typing);
+  typing_group_ = make_frame(_("While typing"), *typing);
   page->pack_start(*typing_group_, Gtk::PACK_SHRINK);
 
   auto* behavior = make_vbox(8);
@@ -148,11 +149,11 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
   drag_.set_increments(1, 4);
   drag_.set_digits(0);
   FormGrid behavior_form;
-  behavior_form.add("Double-click time (ms)", double_time_);
-  behavior_form.add("Double-click distance", double_distance_);
-  behavior_form.add("Drag threshold", drag_);
+  behavior_form.add(_("Double-click time (ms)"), double_time_);
+  behavior_form.add(_("Double-click distance"), double_distance_);
+  behavior_form.add(_("Drag threshold"), drag_);
   behavior->pack_start(behavior_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Behavior", *behavior), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Behavior"), *behavior), Gtk::PACK_SHRINK);
 
   auto* theme = make_vbox(8);
   cursor_size_.set_range(0, 128);
@@ -160,10 +161,10 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
   cursor_size_.set_digits(0);
   FormGrid theme_form;
   cursor_theme_.set_size_request(220, -1);
-  theme_form.add("Cursor theme", cursor_theme_);
-  theme_form.add("Cursor size (0 = default)", cursor_size_);
+  theme_form.add(_("Cursor theme"), cursor_theme_);
+  theme_form.add(_("Cursor size (0 = default)"), cursor_size_);
   theme->pack_start(theme_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Cursor", *theme), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Cursor"), *theme), Gtk::PACK_SHRINK);
 
   device_.signal_changed().connect([this] {
     if (freeze_ == 0) {
@@ -391,7 +392,7 @@ void MousePage::show_device() {
   click_method_.set_sensitive(touch);
   middle_.set_sensitive(touch);
   if (!have) {
-    device_note_->set_text("No pointer devices were found.");
+    device_note_->set_text(_("No pointer devices were found."));
     return;
   }
   if (!any_touchpad) {

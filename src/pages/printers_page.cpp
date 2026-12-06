@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/printers_page.hpp"
+#include "i18n.hpp"
 
 #include "pages/printer_dialogs.hpp"
 
@@ -43,7 +44,7 @@ PrintersPage::PrintersPage() {
   auto* banner = make_empty_state("printer", "Looking for CUPS…", &status_);
   retry_ = Gtk::manage(new Gtk::Button("Check _again", true));
   retry_->set_valign(Gtk::ALIGN_CENTER);
-  retry_->set_tooltip_text("Look for the printing service again");
+  retry_->set_tooltip_text(_("Look for the printing service again"));
   retry_->set_no_show_all(true);
   retry_->signal_clicked().connect([this] { later([this] { refresh(); }); });
   banner->pack_start(*retry_, Gtk::PACK_SHRINK);
@@ -64,19 +65,19 @@ PrintersPage::PrintersPage() {
   actions->get_style_context()->add_class("lcos-actions");
   auto* add = Gtk::manage(new Gtk::Button("Add _printer…", true));
   add->get_style_context()->add_class("lcos-primary");
-  add->set_tooltip_text("Find a printer on the network or USB, or enter its address");
+  add->set_tooltip_text(_("Find a printer on the network or USB, or enter its address"));
   auto* refresh_button = Gtk::manage(new Gtk::Button("_Refresh", true));
   refresh_button->set_relief(Gtk::RELIEF_NONE);
   refresh_button->get_style_context()->add_class("lcos-link-button");
-  refresh_button->set_tooltip_text("Check the printers and jobs again");
+  refresh_button->set_tooltip_text(_("Check the printers and jobs again"));
   actions->pack_start(*add, Gtk::PACK_SHRINK);
   actions->pack_start(*refresh_button, Gtk::PACK_SHRINK);
   queues->pack_start(*actions, Gtk::PACK_SHRINK);
-  body_->pack_start(*make_frame("Printers", *queues), Gtk::PACK_SHRINK);
+  body_->pack_start(*make_frame(_("Printers"), *queues), Gtk::PACK_SHRINK);
 
   auto* queue = make_vbox(8);
   queue->pack_start(*list_scroll(jobs_), Gtk::PACK_SHRINK);
-  jobs_frame_ = make_frame("Jobs", *queue);
+  jobs_frame_ = make_frame(_("Jobs"), *queue);
   body_->pack_start(*jobs_frame_, Gtk::PACK_SHRINK);
   page->pack_start(*body_, Gtk::PACK_SHRINK);
 
@@ -242,9 +243,9 @@ Gtk::ListBoxRow* PrintersPage::printer_row(const PrinterRecord& printer) {
   parts.row->set_tooltip_text(printer_row_tooltip(printer));
   const std::string name = printer.name;
   const bool live = snapshot_.available;
-  auto* test = make_row_button("Test page", "Print a test page on " + shown);
-  auto* options = make_row_button("Options…", "Options for " + name);
-  options->set_tooltip_text("Paper size, two-sided, color, and quality defaults");
+  auto* test = make_row_button(_("Test page"), "Print a test page on " + shown);
+  auto* options = make_row_button(_("Options…"), "Options for " + name);
+  options->set_tooltip_text(_("Paper size, two-sided, color, and quality defaults"));
   auto* pause = make_row_button(printer.paused ? "Resume" : "Pause", (printer.paused ? "Resume " : "Pause ") + name);
   std::vector<RowMenuItem> more;
   if (!printer.is_default) {
@@ -254,7 +255,7 @@ Gtk::ListBoxRow* PrintersPage::printer_row(const PrinterRecord& printer) {
   // TEST-PASS L33: a "…" menu holding only Remove is a button instead.
   Gtk::Widget* menu = nullptr;
   if (more.size() == 1) {
-    auto* remove = make_row_button("Remove…", "Remove " + shown);
+    auto* remove = make_row_button(_("Remove…"), "Remove " + shown);
     remove->signal_clicked().connect([this, name] { later([this, name] { remove_printer(name); }); });
     menu = remove;
   } else {
@@ -276,7 +277,7 @@ Gtk::ListBoxRow* PrintersPage::job_row(const PrintJob& job) {
   parts.row->set_name(std::to_string(job.id));
   parts.row->set_selectable(false);
   parts.row->set_activatable(false);
-  auto* cancel = make_row_button("Cancel", "Cancel job " + title);
+  auto* cancel = make_row_button(_("Cancel"), "Cancel job " + title);
   cancel->set_sensitive(snapshot_.available && job_can_cancel(job));
   parts.actions->pack_start(*cancel, Gtk::PACK_SHRINK);
   const int id = job.id;
@@ -316,7 +317,7 @@ void PrintersPage::refresh() {
     }
     retry_->show();
   } else if (snapshot_.printers.empty()) {
-    status_->set_text("No printers yet. Use Add printer to find one on the network or USB.");
+    status_->set_text(_("No printers yet. Use Add printer to find one on the network or USB."));
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }

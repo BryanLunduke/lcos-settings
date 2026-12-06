@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/bluetooth_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/sample.hpp"
 #include "ui_util.hpp"
@@ -20,7 +21,7 @@ std::string device_label(const BtDevice& device) { return device.name.empty() ? 
 
 }  // namespace
 
-BluetoothPage::BluetoothPage() : scan_("_Scan", true) {
+BluetoothPage::BluetoothPage() : scan_(_("_Scan"), true) {
   begin_mnemonic_page();
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll);
@@ -34,20 +35,20 @@ BluetoothPage::BluetoothPage() : scan_("_Scan", true) {
 
   auto* adapter = make_vbox(8);
   FormGrid form;
-  form.add("Powered", powered_);
-  form.add("Discoverable", discoverable_);
+  form.add(_("Powered"), powered_);
+  form.add(_("Discoverable"), discoverable_);
   for (const auto& choice : discoverable_timeout_choices()) {
     timeout_.append(std::to_string(choice.first), choice.second);
   }
-  form.add("Stay discoverable for", timeout_);
-  form.add("Name", name_);
+  form.add(_("Stay discoverable for"), timeout_);
+  form.add(_("Name"), name_);
   adapter->pack_start(form.grid(), Gtk::PACK_SHRINK);
   name_note_ = make_note("");
   name_note_->set_no_show_all(true);
   adapter->pack_start(*name_note_, Gtk::PACK_SHRINK);
-  agent_note_ = make_note("When you pair, or a device sends you a file, Command Center asks you first.");
+  agent_note_ = make_note(_("When you pair, or a device sends you a file, Command Center asks you first."));
   adapter->pack_start(*agent_note_, Gtk::PACK_SHRINK);
-  body_->pack_start(*make_frame("Adapter", *adapter), Gtk::PACK_SHRINK);
+  body_->pack_start(*make_frame(_("Adapter"), *adapter), Gtk::PACK_SHRINK);
 
   // Each row carries its own Pair, Connect, or Disconnect, Send file, and
   // a "…" menu for Rename, Trusted, and Remove. Scan is the page's button.
@@ -63,16 +64,16 @@ BluetoothPage::BluetoothPage() : scan_("_Scan", true) {
   devices->pack_start(*list_scroll, Gtk::PACK_SHRINK);
   auto* actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
   actions->get_style_context()->add_class("lcos-actions");
-  scan_.set_tooltip_text("Look for nearby devices for about 15 seconds");
+  scan_.set_tooltip_text(_("Look for nearby devices for about 15 seconds"));
   actions->pack_start(scan_, Gtk::PACK_SHRINK);
   devices->pack_start(*actions, Gtk::PACK_SHRINK);
   // Progress and results get their own line, so the Downloads hint stays.
   transfer_note_ = make_note("");
   transfer_note_->set_no_show_all(true);
   devices->pack_start(*transfer_note_, Gtk::PACK_SHRINK);
-  devices->pack_start(*make_note("Files sent to this computer are saved in Downloads after you accept them."),
+  devices->pack_start(*make_note(_("Files sent to this computer are saved in Downloads after you accept them.")),
                       Gtk::PACK_SHRINK);
-  body_->pack_start(*make_frame("Devices", *devices), Gtk::PACK_SHRINK);
+  body_->pack_start(*make_frame(_("Devices"), *devices), Gtk::PACK_SHRINK);
   page->pack_start(*body_, Gtk::PACK_SHRINK);
 
   // Bluetooth is a live page (CODE-REVIEW #31): every adapter change takes
@@ -367,21 +368,21 @@ Gtk::ListBoxRow* BluetoothPage::device_row(const BtDevice& device) {
   const bool ready = snapshot_.adapter && snapshot_.adapter_info.powered && !working;
   Gtk::Button* main = nullptr;
   if (!device.paired) {
-    main = make_row_button("Pair", "Pair with " + name);
+    main = make_row_button(_("Pair"), "Pair with " + name);
     main->set_sensitive(ready && !pairing_);
     main->signal_clicked().connect([this, path] { later([this, path] { pair_device(path); }); });
   } else if (device.connected) {
-    main = make_row_button("Disconnect", "Disconnect " + name);
+    main = make_row_button(_("Disconnect"), "Disconnect " + name);
     main->set_sensitive(ready);
     main->signal_clicked().connect([this, path] { later([this, path] { connect_device(path, false); }); });
   } else {
-    main = make_row_button("Connect", "Connect " + name);
+    main = make_row_button(_("Connect"), "Connect " + name);
     main->set_sensitive(ready);
     main->signal_clicked().connect([this, path] { later([this, path] { connect_device(path, true); }); });
   }
   parts.actions->pack_start(*main, Gtk::PACK_SHRINK);
   if (device.paired && bluetooth_offers_send(device)) {
-    auto* send = make_row_button("Send file…", "Send a file to " + name);
+    auto* send = make_row_button(_("Send file…"), "Send a file to " + name);
     send->set_sensitive(ready && transfer_.empty());
     send->signal_clicked().connect([this, path] { later([this, path] { send_file(path); }); });
     parts.actions->pack_start(*send, Gtk::PACK_SHRINK);
@@ -431,7 +432,7 @@ void BluetoothPage::refresh() {
     show_banner(true);
     body_->set_sensitive(false);
   } else if (!snapshot_.adapter) {
-    status_->set_text("No Bluetooth adapter was found. Plug one in; this page updates by itself.");
+    status_->set_text(_("No Bluetooth adapter was found. Plug one in; this page updates by itself."));
     show_banner(true);
     body_->set_sensitive(false);
   } else {
@@ -461,7 +462,7 @@ void BluetoothPage::rebuild() {
     if (blueman_running()) {
       // CODE-REVIEW #29: Blueman's applet, if someone installed and
       // started it, takes pairing and incoming files instead.
-      agent_note_->set_text("Blueman is running, so it asks about pairing and incoming files instead.");
+      agent_note_->set_text(_("Blueman is running, so it asks about pairing and incoming files instead."));
     } else {
       agent_note_->set_text(running ? "When you pair, or a device sends you a file, Command Center asks you first."
                                     : "When you pair, Command Center starts its pairing helper.");
@@ -516,7 +517,7 @@ void BluetoothPage::rename_device(const std::string& path) {
   if (device == nullptr) {
     return;
   }
-  Gtk::Dialog dialog("Rename Device", true);
+  Gtk::Dialog dialog(_("Rename Device"), true);
   if (auto* parent = dynamic_cast<Gtk::Window*>(get_toplevel())) {
     dialog.set_transient_for(*parent);
   }
@@ -541,8 +542,8 @@ void BluetoothPage::rename_device(const std::string& path) {
   problem->set_max_width_chars(44);
   problem->set_no_show_all(true);
   dialog.get_content_area()->pack_start(*problem, Gtk::PACK_SHRINK);
-  dialog.add_button("_Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Re_name", Gtk::RESPONSE_OK);
+  dialog.add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Re_name"), Gtk::RESPONSE_OK);
   dialog.set_default_response(Gtk::RESPONSE_OK);
   dialog.show_all();
   // A name BlueZ would refuse keeps the dialog open with what was typed
@@ -572,8 +573,8 @@ void BluetoothPage::send_file(const std::string& path) {
     chooser.set_transient_for(*parent);
   }
   chooser.set_default_size(720, 460);
-  chooser.add_button("_Cancel", Gtk::RESPONSE_CANCEL);
-  chooser.add_button("_Send", Gtk::RESPONSE_ACCEPT);
+  chooser.add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
+  chooser.add_button(_("_Send"), Gtk::RESPONSE_ACCEPT);
   if (chooser.run() != Gtk::RESPONSE_ACCEPT) {
     return;
   }

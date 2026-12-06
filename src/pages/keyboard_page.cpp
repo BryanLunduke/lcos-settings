@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/keyboard_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/shortcuts.hpp"
 #include "logic/text.hpp"
@@ -37,7 +38,7 @@ class GrabDialog : public Gtk::Dialog {
     label->set_margin_start(16);
     label->set_margin_end(16);
     get_content_area()->pack_start(*label, Gtk::PACK_SHRINK);
-    add_button("Cancel", Gtk::RESPONSE_CANCEL);
+    add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
     set_default_size(380, 120);
     show_all();
   }
@@ -65,7 +66,7 @@ class GrabDialog : public Gtk::Dialog {
 };
 
 bool ask_command(Gtk::Window& parent, std::string& command, bool& startup) {
-  Gtk::Dialog dialog("Application shortcut", parent, true);
+  Gtk::Dialog dialog(_("Application shortcut"), parent, true);
   auto* grid = Gtk::manage(new Gtk::Grid());
   grid->set_row_spacing(8);
   grid->set_column_spacing(8);
@@ -79,20 +80,20 @@ bool ask_command(Gtk::Window& parent, std::string& command, bool& startup) {
   auto* browse = Gtk::manage(new Gtk::Button("Browse…"));
   auto* notify = Gtk::manage(new Gtk::CheckButton("Startup notification"));
   notify->set_active(startup);
-  grid->attach(*make_label("Command"), 0, 0, 1, 1);
+  grid->attach(*make_label(_("Command")), 0, 0, 1, 1);
   grid->attach(*entry, 1, 0, 1, 1);
   grid->attach(*browse, 2, 0, 1, 1);
   grid->attach(*notify, 1, 1, 2, 1);
   dialog.get_content_area()->pack_start(*grid, Gtk::PACK_SHRINK);
   entry->set_activates_default(true);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
   dialog.add_button("OK", Gtk::RESPONSE_OK);
   dialog.set_default_response(Gtk::RESPONSE_OK);
   dialog.show_all();
   browse->signal_clicked().connect([&] {
     Gtk::FileChooserDialog chooser(dialog, "Command", Gtk::FILE_CHOOSER_ACTION_OPEN);
-    chooser.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-    chooser.add_button("Open", Gtk::RESPONSE_OK);
+    chooser.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+    chooser.add_button(_("Open"), Gtk::RESPONSE_OK);
     if (chooser.run() == Gtk::RESPONSE_OK) {
       entry->set_text(chooser.get_filename());
     }
@@ -135,8 +136,8 @@ bool confirm_shortcut_conflict(XfconfStore& store, Gtk::Window& parent, const st
   Gtk::MessageDialog dialog(parent, "Replace the existing shortcut?", false, Gtk::MESSAGE_QUESTION,
                             Gtk::BUTTONS_NONE, true);
   dialog.set_secondary_text(body);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Replace", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Replace"), Gtk::RESPONSE_OK);
   dialog.set_default_response(Gtk::RESPONSE_CANCEL);
   return dialog.run() == Gtk::RESPONSE_OK;
 }
@@ -158,7 +159,7 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   pack_start(*scroll, Gtk::PACK_EXPAND_WIDGET);
 
   auto* behavior = make_vbox(8);
-  repeat_.set_label("Key repeat");
+  repeat_.set_label(_("Key repeat"));
   delay_.set_range(10, 1000);
   delay_.set_increments(10, 50);
   delay_.set_value(500);
@@ -167,37 +168,37 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   rate_.set_increments(1, 10);
   rate_.set_value(20);
   rate_.set_digits(0);
-  blink_.set_label("Cursor blinks");
+  blink_.set_label(_("Cursor blinks"));
   blink_time_.set_range(100, 2500);
   blink_time_.set_increments(50, 100);
   blink_time_.set_digits(0);
-  numlock_.set_label("Restore Num Lock at login");
+  numlock_.set_label(_("Restore Num Lock at login"));
   FormGrid behavior_form;
   behavior_form.add_control(repeat_);
-  behavior_form.add("Delay (ms)", delay_);
-  behavior_form.add("Speed (per second)", rate_);
+  behavior_form.add(_("Delay (ms)"), delay_);
+  behavior_form.add(_("Speed (per second)"), rate_);
   behavior_form.add_control(blink_);
-  behavior_form.add("Blink time (ms)", blink_time_);
+  behavior_form.add(_("Blink time (ms)"), blink_time_);
   behavior_form.add_control(numlock_);
   auto* test = Gtk::manage(new Gtk::Entry());
-  test->set_placeholder_text("Type here to try key repeat");
-  behavior_form.add("Test", *test);
+  test->set_placeholder_text(_("Type here to try key repeat"));
+  behavior_form.add(_("Test"), *test);
   behavior->pack_start(behavior_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Behavior", *behavior), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Behavior"), *behavior), Gtk::PACK_SHRINK);
 
   auto* layout = make_vbox(8);
-  system_defaults_.set_label("Use system defaults");
+  system_defaults_.set_label(_("Use system defaults"));
   FormGrid defaults_form;
   defaults_form.add_control(system_defaults_);
   layout->pack_start(defaults_form.grid(), Gtk::PACK_SHRINK);
   FormGrid model_form;
-  model_form.add("Model", model_);
+  model_form.add(_("Model"), model_);
   layout->pack_start(model_form.grid(), Gtk::PACK_SHRINK);
   layouts_ = Gtk::ListStore::create(layout_columns_);
   layouts_view_.set_model(layouts_);
   set_accessible_name(layouts_view_, "Keyboard layouts");
-  layouts_view_.append_column("Layout", layout_columns_.layout);
-  layouts_view_.append_column("Variant", layout_columns_.variant);
+  layouts_view_.append_column(_("Layout"), layout_columns_.layout);
+  layouts_view_.append_column(_("Variant"), layout_columns_.variant);
   layouts_view_.set_headers_visible(true);
   layouts_view_.get_selection()->set_mode(Gtk::SELECTION_SINGLE);
   auto* layout_scroll = Gtk::manage(new Gtk::ScrolledWindow());
@@ -210,27 +211,27 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   auto* remove_layout = Gtk::manage(new Gtk::Button("Remove"));
   auto* up = Gtk::manage(new Gtk::Button("↑"));
   auto* down = Gtk::manage(new Gtk::Button("↓"));
-  up->set_tooltip_text("Move up");
-  down->set_tooltip_text("Move down");
+  up->set_tooltip_text(_("Move up"));
+  down->set_tooltip_text(_("Move down"));
   layout_buttons->pack_start(*add_layout, Gtk::PACK_SHRINK);
   layout_buttons->pack_start(*remove_layout, Gtk::PACK_SHRINK);
   layout_buttons->pack_start(*up, Gtk::PACK_SHRINK);
   layout_buttons->pack_start(*down, Gtk::PACK_SHRINK);
   layout->pack_start(*layout_buttons, Gtk::PACK_SHRINK);
   FormGrid option_form;
-  option_form.add("Variant", variant_);
-  option_form.add("Switch layout", group_);
-  option_form.add("Compose key", compose_);
+  option_form.add(_("Variant"), variant_);
+  option_form.add(_("Switch layout"), group_);
+  option_form.add(_("Compose key"), compose_);
   layout->pack_start(option_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Layout", *layout), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Layout"), *layout), Gtk::PACK_SHRINK);
 
   auto* shortcuts = make_vbox(8);
   shortcuts_ = Gtk::ListStore::create(shortcut_columns_);
   shortcuts_view_.set_model(shortcuts_);
   set_accessible_name(shortcuts_view_, "Application shortcuts");
-  shortcuts_view_.append_column("Shortcut", shortcut_columns_.accel);
-  shortcuts_view_.append_column("Command", shortcut_columns_.command);
-  shortcuts_view_.append_column("From", shortcut_columns_.origin);
+  shortcuts_view_.append_column(_("Shortcut"), shortcut_columns_.accel);
+  shortcuts_view_.append_column(_("Command"), shortcut_columns_.command);
+  shortcuts_view_.append_column(_("From"), shortcut_columns_.origin);
   fit_tree_view(layouts_view_);
   fit_tree_view(shortcuts_view_);
   auto* shortcut_scroll = Gtk::manage(new Gtk::ScrolledWindow());
@@ -248,7 +249,7 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   shortcut_buttons->pack_start(*remove_shortcut, Gtk::PACK_SHRINK);
   shortcut_buttons->pack_start(*reset_shortcut, Gtk::PACK_SHRINK);
   shortcuts->pack_start(*shortcut_buttons, Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Application shortcuts", *shortcuts), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Application shortcuts"), *shortcuts), Gtk::PACK_SHRINK);
 
   repeat_.signal_toggled().connect([this] {
     if (freeze_ == 0) {
@@ -329,7 +330,7 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   layouts_view_.get_selection()->signal_changed().connect(
       sigc::mem_fun(*this, &KeyboardPage::refill_variant_combo));
   add_layout->signal_clicked().connect([this] {
-    Gtk::Dialog dialog("Add layout", parent_, true);
+    Gtk::Dialog dialog(_("Add layout"), parent_, true);
     Gtk::ComboBoxText choices;
     for (const auto& item : rules_.layouts) {
       choices.append(item.name, item.description);
@@ -342,8 +343,8 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
       choices.set_active(0);
     }
     dialog.get_content_area()->pack_start(choices, Gtk::PACK_SHRINK);
-    dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-    dialog.add_button("Add", Gtk::RESPONSE_OK);
+    dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+    dialog.add_button(_("Add"), Gtk::RESPONSE_OK);
     dialog.show_all();
     if (dialog.run() != Gtk::RESPONSE_OK || choices.get_active_id().empty()) {
       return;
@@ -393,9 +394,9 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   reset_shortcut->signal_clicked().connect([this] {
     Gtk::MessageDialog dialog(parent_, "Reset application shortcuts?", false, Gtk::MESSAGE_QUESTION,
                               Gtk::BUTTONS_NONE, true);
-    dialog.set_secondary_text("Custom application shortcuts from this visit can be restored with Cancel.");
-    dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-    dialog.add_button("Reset", Gtk::RESPONSE_OK);
+    dialog.set_secondary_text(_("Custom application shortcuts from this visit can be restored with Cancel."));
+    dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+    dialog.add_button(_("Reset"), Gtk::RESPONSE_OK);
     dialog.set_default_response(Gtk::RESPONSE_CANCEL);
     if (dialog.run() != Gtk::RESPONSE_OK) {
       return;
@@ -435,9 +436,9 @@ void KeyboardPage::load_rules() {
     model_.append(item.name, item.description);
   }
   group_.remove_all();
-  group_.append("", "None");
+  group_.append("", _("None"));
   compose_.remove_all();
-  compose_.append("", "None");
+  compose_.append("", _("None"));
   if (const XkbOptionGroup* grp = find_option_group(rules_, "grp")) {
     for (const auto& option : grp->options) {
       group_.append(option.name, option.description);
@@ -554,7 +555,7 @@ void KeyboardPage::write_layouts() {
 void KeyboardPage::refill_variant_combo() {
   Freeze freeze(freeze_);
   variant_.remove_all();
-  variant_.append("", "Default");
+  variant_.append("", _("Default"));
   auto iter = layouts_view_.get_selection()->get_selected();
   if (!iter) {
     variant_.set_active_id("");
@@ -656,7 +657,7 @@ void KeyboardPage::remove_shortcut() {
     Gtk::MessageDialog dialog(parent_, "Default shortcuts stay in the list.", false,
                               Gtk::MESSAGE_INFO, Gtk::BUTTONS_OK, true);
     dialog.set_secondary_text(
-        "Add a custom shortcut with the same keys to override one, or edit it.");
+        _("Add a custom shortcut with the same keys to override one, or edit it."));
     dialog.run();
     return;
   }

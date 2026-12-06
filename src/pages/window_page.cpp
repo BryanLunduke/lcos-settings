@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/window_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/button_layout.hpp"
 #include "logic/shortcuts.hpp"
@@ -31,7 +32,7 @@ class GrabDialog : public Gtk::Dialog {
     label->set_margin_start(16);
     label->set_margin_end(16);
     get_content_area()->pack_start(*label, Gtk::PACK_SHRINK);
-    add_button("Cancel", Gtk::RESPONSE_CANCEL);
+    add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
     set_default_size(420, 120);
     show_all();
   }
@@ -71,8 +72,8 @@ void prepare_scale(Gtk::Scale& scale, double lower, double upper, double step) {
 WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
     : store_(store),
       parent_(parent),
-      click_focus_("Click to focus"),
-      follow_focus_("Focus follows mouse"),
+      click_focus_(_("Click to focus")),
+      follow_focus_(_("Focus follows mouse")),
       focus_delay_(Gtk::ORIENTATION_HORIZONTAL),
       raise_delay_(Gtk::ORIENTATION_HORIZONTAL),
       snap_width_(Gtk::ORIENTATION_HORIZONTAL) {
@@ -81,19 +82,19 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
   prepare_scale(focus_delay_, 5, 2000, 10);
   prepare_scale(raise_delay_, 5, 2000, 10);
   prepare_scale(snap_width_, 5, 100, 1);
-  focus_new_.set_label("Automatically give focus to newly created windows");
-  raise_on_focus_.set_label("Automatically raise windows when they receive focus");
-  raise_on_click_.set_label("Raise window when clicking inside the application window");
-  snap_border_.set_label("Snap to screen borders");
-  snap_windows_.set_label("Snap to other windows");
-  box_move_.set_label("While moving");
-  box_resize_.set_label("While resizing");
-  double_click_.append("shade", "Shade window");
-  double_click_.append("hide", "Hide window");
-  double_click_.append("maximize", "Maximize window");
-  double_click_.append("fill", "Fill window");
-  double_click_.append("above", "Always on top");
-  double_click_.append("none", "Nothing");
+  focus_new_.set_label(_("Automatically give focus to newly created windows"));
+  raise_on_focus_.set_label(_("Automatically raise windows when they receive focus"));
+  raise_on_click_.set_label(_("Raise window when clicking inside the application window"));
+  snap_border_.set_label(_("Snap to screen borders"));
+  snap_windows_.set_label(_("Snap to other windows"));
+  box_move_.set_label(_("While moving"));
+  box_resize_.set_label(_("While resizing"));
+  double_click_.append("shade", _("Shade window"));
+  double_click_.append("hide", _("Hide window"));
+  double_click_.append("maximize", _("Maximize window"));
+  double_click_.append("fill", _("Fill window"));
+  double_click_.append("above", _("Always on top"));
+  double_click_.append("none", _("Nothing"));
 
   pack_start(notebook_, Gtk::PACK_EXPAND_WIDGET);
 
@@ -102,30 +103,30 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
   FormGrid model(220);
   model.add_control(click_focus_);
   model.add_control(follow_focus_);
-  model.add("Delay before focus (ms)", focus_delay_);
-  focus->pack_start(*make_frame("Focus model", model.grid()), Gtk::PACK_SHRINK);
+  model.add(_("Delay before focus (ms)"), focus_delay_);
+  focus->pack_start(*make_frame(_("Focus model"), model.grid()), Gtk::PACK_SHRINK);
   FormGrid created(220);
   created.add_control(focus_new_);
-  focus->pack_start(*make_frame("New window focus", created.grid()), Gtk::PACK_SHRINK);
+  focus->pack_start(*make_frame(_("New window focus"), created.grid()), Gtk::PACK_SHRINK);
   FormGrid raise(220);
   raise.add_control(raise_on_focus_);
-  raise.add("Delay before raising (ms)", raise_delay_);
-  focus->pack_start(*make_frame("Raise on focus", raise.grid()), Gtk::PACK_SHRINK);
+  raise.add(_("Delay before raising (ms)"), raise_delay_);
+  focus->pack_start(*make_frame(_("Raise on focus"), raise.grid()), Gtk::PACK_SHRINK);
   FormGrid click(220);
   click.add_control(raise_on_click_);
-  focus->pack_start(*make_frame("Raise on click", click.grid()), Gtk::PACK_SHRINK);
+  focus->pack_start(*make_frame(_("Raise on click"), click.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*focus), "Focus");
 
   auto* keys = make_vbox(8);
   keys->set_border_width(0);
-  auto* caption = make_label("Shortcuts for window manager actions.");
+  auto* caption = make_label(_("Shortcuts for window manager actions."));
   caption->set_line_wrap(true);
   keys->pack_start(*caption, Gtk::PACK_SHRINK);
   shortcuts_ = Gtk::ListStore::create(shortcut_columns_);
   shortcuts_view_.set_model(shortcuts_);
   set_accessible_name(shortcuts_view_, "Window manager shortcuts");
-  shortcuts_view_.append_column("Action", shortcut_columns_.label);
-  shortcuts_view_.append_column("Shortcut", shortcut_columns_.accel);
+  shortcuts_view_.append_column(_("Action"), shortcut_columns_.label);
+  shortcuts_view_.append_column(_("Shortcut"), shortcut_columns_.accel);
   shortcuts_view_.set_headers_visible(true);
   shortcuts_view_.get_column(0)->set_expand(true);
   shortcuts_view_.get_column(0)->set_resizable(true);
@@ -187,13 +188,13 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
     hide->signal_clicked().connect([this, &list] { apply_button_action(selected_button(list), "hide"); });
     return column;
   };
-  columns->pack_start(*make_side("Left of the title", left_buttons_, "right", "Move right"),
+  columns->pack_start(*make_side(_("Left of the title"), left_buttons_, "right", "Move right"),
                       Gtk::PACK_EXPAND_WIDGET);
-  columns->pack_start(*make_side("Right of the title", right_buttons_, "left", "Move left"),
+  columns->pack_start(*make_side(_("Right of the title"), right_buttons_, "left", "Move left"),
                       Gtk::PACK_EXPAND_WIDGET);
   title_buttons->pack_start(*columns, Gtk::PACK_SHRINK);
   auto* hidden_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
-  auto* hidden_label = make_label("Not shown");
+  auto* hidden_label = make_label(_("Not shown"));
   hidden_label->set_valign(Gtk::ALIGN_CENTER);
   auto* show_left = Gtk::manage(new Gtk::Button("Show on the left"));
   auto* show_right = Gtk::manage(new Gtk::Button("Show on the right"));
@@ -203,7 +204,7 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
   hidden_row->pack_start(*show_right, Gtk::PACK_SHRINK);
   title_buttons->pack_start(*hidden_row, Gtk::PACK_SHRINK);
   auto* button_note = make_note(
-      "Menu, stick, shade, hide, maximize, and close. The title sits between the two sides.");
+      _("Menu, stick, shade, hide, maximize, and close. The title sits between the two sides."));
   title_buttons->pack_start(*button_note, Gtk::PACK_SHRINK);
   show_left->signal_clicked().connect([this] {
     const std::string id = hidden_buttons_.get_active_id();
@@ -217,19 +218,19 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
       apply_button_action(id[0], "right");
     }
   });
-  advanced->pack_start(*make_frame("Title bar buttons", *title_buttons), Gtk::PACK_SHRINK);
+  advanced->pack_start(*make_frame(_("Title bar buttons"), *title_buttons), Gtk::PACK_SHRINK);
   FormGrid snap(180);
   snap.add_control(snap_border_);
   snap.add_control(snap_windows_);
-  snap.add("Distance", snap_width_);
-  advanced->pack_start(*make_frame("Window snapping", snap.grid()), Gtk::PACK_SHRINK);
+  snap.add(_("Distance"), snap_width_);
+  advanced->pack_start(*make_frame(_("Window snapping"), snap.grid()), Gtk::PACK_SHRINK);
   FormGrid hidden(180);
   hidden.add_control(box_move_);
   hidden.add_control(box_resize_);
-  advanced->pack_start(*make_frame("Hide content of windows", hidden.grid()), Gtk::PACK_SHRINK);
+  advanced->pack_start(*make_frame(_("Hide content of windows"), hidden.grid()), Gtk::PACK_SHRINK);
   FormGrid action(180);
-  action.add("Action", double_click_);
-  advanced->pack_start(*make_frame("Double click action", action.grid()), Gtk::PACK_SHRINK);
+  action.add(_("Action"), double_click_);
+  advanced->pack_start(*make_frame(_("Double click action"), action.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*advanced), "Advanced");
 
   click_focus_.signal_toggled().connect([this] {
@@ -510,8 +511,8 @@ void WindowPage::edit_shortcut() {
     Gtk::MessageDialog dialog(parent_, "Replace the existing shortcut?", false,
                               Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_NONE, true);
     dialog.set_secondary_text(body);
-    dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-    dialog.add_button("Replace", Gtk::RESPONSE_OK);
+    dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+    dialog.add_button(_("Replace"), Gtk::RESPONSE_OK);
     dialog.set_default_response(Gtk::RESPONSE_CANCEL);
     if (dialog.run() != Gtk::RESPONSE_OK) {
       return;
@@ -532,7 +533,7 @@ void WindowPage::clear_shortcut() {
 void WindowPage::reset_shortcuts() {
   Gtk::MessageDialog dialog(parent_, "Reset window manager shortcuts?", false,
                             Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_YES_NO, true);
-  dialog.set_secondary_text("Custom window-manager shortcuts from this visit can be restored with Cancel.");
+  dialog.set_secondary_text(_("Custom window-manager shortcuts from this visit can be restored with Cancel."));
   if (dialog.run() != Gtk::RESPONSE_YES) {
     return;
   }

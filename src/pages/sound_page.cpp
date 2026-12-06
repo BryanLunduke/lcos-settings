@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/sound_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/atomic_file.hpp"
 #include "logic/sample.hpp"
@@ -213,17 +214,17 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
 
   auto* out = make_vbox(8);
   FormGrid out_form;
-  out_form.add("Device", output_);
-  output_port_label_ = out_form.add("Port", output_port_);
-  out_form.add("Volume", *volume_with_mute(stream_tail_, output_volume_, output_mute_));
-  output_balance_label_ = out_form.add("Balance", *volume_with_tail(stream_tail_, output_balance_));
+  out_form.add(_("Device"), output_);
+  output_port_label_ = out_form.add(_("Port"), output_port_);
+  out_form.add(_("Volume"), *volume_with_mute(stream_tail_, output_volume_, output_mute_));
+  output_balance_label_ = out_form.add(_("Balance"), *volume_with_tail(stream_tail_, output_balance_));
   out->pack_start(out_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Output", *out), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Output"), *out), Gtk::PACK_SHRINK);
 
   auto* in = make_vbox(8);
   FormGrid in_form;
-  in_form.add("Device", input_);
-  input_port_label_ = in_form.add("Port", input_port_);
+  in_form.add(_("Device"), input_);
+  input_port_label_ = in_form.add(_("Port"), input_port_);
   // TEST-PASS L12: a device without ports hides the row; show_all() on the
   // page must not bring back an empty combo.
   for (Gtk::Widget* widget : std::initializer_list<Gtk::Widget*>{&output_port_, &input_port_, output_port_label_, input_port_label_}) {
@@ -231,8 +232,8 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
       widget->set_no_show_all(true);
     }
   }
-  in_form.add("Volume", *volume_with_mute(stream_tail_, input_volume_, input_mute_));
-  input_balance_label_ = in_form.add("Balance", *volume_with_tail(stream_tail_, input_balance_));
+  in_form.add(_("Volume"), *volume_with_mute(stream_tail_, input_volume_, input_mute_));
+  input_balance_label_ = in_form.add(_("Balance"), *volume_with_tail(stream_tail_, input_balance_));
   input_meter_.set_mode(Gtk::LEVEL_BAR_MODE_CONTINUOUS);
   input_meter_.set_min_value(0);
   input_meter_.set_max_value(1);
@@ -253,7 +254,7 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   stream_tail_->add_widget(*meter_spacer);
   meter_row->pack_start(*meter_line, Gtk::PACK_EXPAND_WIDGET);
   meter_row->pack_start(*meter_spacer, Gtk::PACK_SHRINK);
-  in_form.add("Input level", *meter_row);
+  in_form.add(_("Input level"), *meter_row);
   in->pack_start(in_form.grid(), Gtk::PACK_SHRINK);
   input_note_ = make_note(kPulseInput);
   input_note_->set_no_show_all(true);
@@ -263,31 +264,31 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   input_port_.set_sensitive(false);
   input_volume_.set_sensitive(false);
   input_mute_.set_sensitive(false);
-  page->pack_start(*make_frame("Input", *in), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Input"), *in), Gtk::PACK_SHRINK);
 
   auto* card = make_vbox(8);
   FormGrid card_form;
-  profile_label_ = card_form.add("Profile", profile_);
+  profile_label_ = card_form.add(_("Profile"), profile_);
   card->pack_start(card_form.grid(), Gtk::PACK_SHRINK);
-  card_group_ = make_frame("Sound card", *card);
+  card_group_ = make_frame(_("Sound card"), *card);
   card_group_->set_no_show_all(true);
   card_group_->hide();
   page->pack_start(*card_group_, Gtk::PACK_SHRINK);
 
   apps_ = make_vbox(6);
-  page->pack_start(*make_frame("Applications", *apps_), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Applications"), *apps_), Gtk::PACK_SHRINK);
   recording_ = make_vbox(6);
-  page->pack_start(*make_frame("Recording", *recording_), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Recording"), *recording_), Gtk::PACK_SHRINK);
 
   auto* events = make_vbox(8);
-  event_sounds_.set_label("Event sounds");
-  input_feedback_.set_label("Input feedback sounds");
+  event_sounds_.set_label(_("Event sounds"));
+  input_feedback_.set_label(_("Input feedback sounds"));
   FormGrid event_form;
-  event_form.add("Sound theme", sound_theme_);
+  event_form.add(_("Sound theme"), sound_theme_);
   event_form.add_control(event_sounds_);
   event_form.add_control(input_feedback_);
   events->pack_start(event_form.grid(), Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame("Event sounds", *events), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Event sounds"), *events), Gtk::PACK_SHRINK);
 
   output_.signal_changed().connect([this] {
     if (freeze_ > 0) {
@@ -1224,7 +1225,7 @@ void SoundPage::refresh() {
     if (source_rows.empty()) {
       // TEST-PASS L12: say so instead of a blank menu (only a monitor of
       // an output, or nothing, is present).
-      input_.append("", "No input device");
+      input_.append("", _("No input device"));
       input_.set_active(0);
     }
     if (!state.default_source.empty()) {
@@ -1664,20 +1665,20 @@ void SoundPage::show_sample() {
     banner->hide();
   }
   output_.remove_all();
-  output_.append("alsa_output.built_in", "Built-in Audio");
-  output_.append("alsa_output.headset", "USB Headset");
+  output_.append("alsa_output.built_in", _("Built-in Audio"));
+  output_.append("alsa_output.headset", _("USB Headset"));
   output_.set_active(0);
   input_.remove_all();
-  input_.append("alsa_input.built_in", "Built-in Microphone");
+  input_.append("alsa_input.built_in", _("Built-in Microphone"));
   input_.set_active(0);
   input_.set_sensitive(true);
   output_port_.remove_all();
-  output_port_.append("analog-output-speaker", "Speakers");
-  output_port_.append("analog-output-headphones", "Headphones");
+  output_port_.append("analog-output-speaker", _("Speakers"));
+  output_port_.append("analog-output-headphones", _("Headphones"));
   output_port_.set_active(0);
   output_port_.set_visible(true);
   input_port_.remove_all();
-  input_port_.append("analog-input-mic", "Microphone");
+  input_port_.append("analog-input-mic", _("Microphone"));
   input_port_.set_active(0);
   input_port_.set_visible(true);
   if (output_port_label_ != nullptr) {
@@ -1705,7 +1706,7 @@ void SoundPage::show_sample() {
   input_volume_.set_sensitive(true);
   input_mute_.set_sensitive(true);
   profile_.remove_all();
-  profile_.append("output:analog-stereo+input:analog-stereo", "Analog Stereo Duplex");
+  profile_.append("output:analog-stereo+input:analog-stereo", _("Analog Stereo Duplex"));
   profile_.set_active(0);
   profile_.show();
   if (profile_label_ != nullptr) {
@@ -1732,8 +1733,8 @@ void SoundPage::show_sample() {
     scale->set_digits(0);
     scale->set_value(std::stod(app[1]));
     auto* device = Gtk::manage(new Gtk::ComboBoxText());
-    device->append("alsa_output.built_in", "Built-in Audio");
-    device->append("alsa_output.headset", "USB Headset");
+    device->append("alsa_output.built_in", _("Built-in Audio"));
+    device->append("alsa_output.headset", _("USB Headset"));
     device->set_active(std::stoi(app[2]));
     cap_combo_width(*device);
     auto* mute = make_mute(std::string("Mute ") + app[0]);
@@ -1749,10 +1750,10 @@ void SoundPage::show_sample() {
   record_scale->set_range(0, 150);
   record_scale->set_digits(0);
   record_scale->set_value(60);
-  auto* record_mute = make_mute("Mute Voice");
+  auto* record_mute = make_mute(_("Mute Voice"));
   auto* record_device = Gtk::manage(new Gtk::ComboBoxText());
-  record_device->append("alsa_input.built_in", "Built-in Microphone");
-  record_device->append("alsa_input.headset", "USB Headset Microphone");
+  record_device->append("alsa_input.built_in", _("Built-in Microphone"));
+  record_device->append("alsa_input.headset", _("USB Headset Microphone"));
   record_device->set_active(1);
   cap_combo_width(*record_device);
   recording_->pack_start(

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/language_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/locales.hpp"
 #include "logic/system_model.hpp"
@@ -67,12 +68,12 @@ LanguagePage::LanguagePage(PrivSession& session, Gtk::Window& parent)
   auto* page = make_vbox(8);
   page->set_border_width(0);
   FormGrid form(160);
-  form.add("System language", language_);
-  form.add("Dates and times", dates_);
-  form.add("Numbers", numbers_);
-  form.add("Currency", currency_);
+  form.add(_("System language"), language_);
+  form.add(_("Dates and times"), dates_);
+  form.add(_("Numbers"), numbers_);
+  form.add(_("Currency"), currency_);
   auto* find = Gtk::manage(new Gtk::SearchEntry());
-  find->set_placeholder_text("Search languages, for example German");
+  find->set_placeholder_text(_("Search languages, for example German"));
   find->signal_search_changed().connect([this, find] {
     show_matching(find->get_text().lowercase());
   });
@@ -102,11 +103,11 @@ LanguagePage::LanguagePage(PrivSession& session, Gtk::Window& parent)
   preview->set_halign(Gtk::ALIGN_START);
   preview->set_xalign(0);
   preview->get_style_context()->add_class("lcos-dim");
-  form.add("Sample", *preview);
+  form.add(_("Sample"), *preview);
   auto* apply_button = Gtk::manage(new Gtk::Button("Set language"));
   apply_button->set_halign(Gtk::ALIGN_START);
   form.add_control(*apply_button);
-  page->pack_start(*make_frame("Locale", *locale_box), Gtk::PACK_SHRINK);
+  page->pack_start(*make_frame(_("Locale"), *locale_box), Gtk::PACK_SHRINK);
   auto* note = make_note(
       "Pick a language by its name, then choose Set language. A language that is not installed yet is "
       "installed first. Keyboard layouts are on the Keyboard page.");
@@ -162,7 +163,7 @@ void LanguagePage::fill(Gtk::ComboBoxText& combo, bool same_as_language) {
   const std::string selected = combo.get_active_id();
   combo.remove_all();
   if (same_as_language) {
-    combo.append("", "Same as the system language");
+    combo.append("", _("Same as the system language"));
   }
   for (const auto& locale : locales_) {
     const std::string pretty = locale_display_name(locale.name);
@@ -316,7 +317,7 @@ void LanguagePage::apply() {
         if (result.error == "Cancelled." || result.error.find("cancelled") != std::string::npos) {
           Gtk::MessageDialog dialog(parent_, "Locale generation was cancelled.", false,
                                     Gtk::MESSAGE_INFO, Gtk::BUTTONS_OK, true);
-          dialog.set_secondary_text("The locale list was restored.");
+          dialog.set_secondary_text(_("The locale list was restored."));
           dialog.run();
         } else {
           tell(result.error);
