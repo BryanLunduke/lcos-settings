@@ -39,6 +39,9 @@ class SoundPage : public SettingsPage {
   bool discard_pending() override;
   std::string pending_detail() const override;
   void on_page_shown() override;
+  // The level meter's record stream exists only while the page is mapped.
+  void on_map() override;
+  void on_unmap() override;
   void reload_from_store() override { refresh(); }
   int output_volume_percent() const;
   void set_output_volume_percent(int percent);
@@ -130,6 +133,7 @@ class SoundPage : public SettingsPage {
   std::map<std::uint32_t, AppRow> app_rows_;
   std::map<std::uint32_t, AppRow> capture_rows_;
   std::string peak_source_;
+  bool meter_on_ = false;
 
   Gtk::ComboBoxText output_;
   Gtk::ComboBoxText output_port_;

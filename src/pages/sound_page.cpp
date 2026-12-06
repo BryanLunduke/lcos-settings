@@ -450,6 +450,18 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   show_all();
 }
 
+void SoundPage::on_map() {
+  Gtk::Box::on_map();
+  meter_on_ = true;
+  pulse_.set_peak_source(peak_source_);
+}
+
+void SoundPage::on_unmap() {
+  meter_on_ = false;
+  pulse_.set_peak_source("");
+  Gtk::Box::on_unmap();
+}
+
 void SoundPage::on_page_shown() {
   pulse_.connect();
   refresh();
@@ -1306,10 +1318,14 @@ void SoundPage::refresh() {
       input_note_->show();
     }
   }
+  // The microphone is opened for the level meter only while the Sound
+  // page is on screen (CODE-REVIEW #11).
   const std::string peak_name = source != nullptr ? source->name : std::string();
   if (peak_name != peak_source_) {
     peak_source_ = peak_name;
-    pulse_.set_peak_source(peak_name);
+    if (meter_on_) {
+      pulse_.set_peak_source(peak_name);
+    }
   }
   if (peak_name.empty() && meter_value_ != nullptr) {
     input_meter_.set_value(0);
