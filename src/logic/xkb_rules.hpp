@@ -53,6 +53,9 @@ std::pair<std::string, std::string> encode_layouts(
     const std::vector<LayoutChoice>& choices);
 std::vector<LayoutChoice> decode_layouts(const std::string& layouts,
                                          const std::string& variants);
+// TEST-PASS L47: XKBLAYOUT and XKBVARIANT from /etc/default/keyboard text,
+// unquoted ("us", ""). Empty when the file does not say.
+std::pair<std::string, std::string> system_keyboard_layouts(const std::string& default_keyboard);
 
 const XkbLayout* find_layout(const XkbRules& rules, const std::string& name);
 const XkbOptionGroup* find_option_group(const XkbRules& rules,

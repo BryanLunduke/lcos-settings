@@ -2,7 +2,11 @@
 // Fixes from the 2026-12-06 review of Command Center 1.1.0-5.
 
 #include "logic/bluetooth_model.hpp"
+#include "logic/backdrop.hpp"
 #include "logic/host_info.hpp"
+#include "logic/panel_model.hpp"
+#include "logic/system_model.hpp"
+#include "logic/xkb_rules.hpp"
 #include "logic/ui_copy.hpp"
 #include "logic/network_model.hpp"
 #include "logic/page_ids.hpp"
@@ -13,6 +17,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -236,11 +241,64 @@ void test_pass2_shell_logic() {
   EXPECT(cpu.label == "Intel Xeon Processor × 2");
 }
 
+// Pass 2: page copy and models (L41, L44, L45, L47, M16, #12).
+void test_pass2_pages_logic() {
+  EXPECT(lcos::timezone_listed("Europe/Berlin"));
+  EXPECT(lcos::timezone_listed("America/Argentina/Cordoba"));
+  EXPECT(lcos::timezone_listed("UTC"));
+  EXPECT(!lcos::timezone_listed("Etc/UTC"));
+  EXPECT(!lcos::timezone_listed("Etc/GMT-9"));
+  EXPECT(!lcos::timezone_listed("Zulu"));
+  EXPECT(!lcos::timezone_listed("US/Eastern"));
+  EXPECT(lcos::page_is_live("date-time"));
+  EXPECT(lcos::page_is_live("language"));
+  EXPECT(lcos::footer_close_only(3, "date-time"));
+
+  EXPECT(lcos::autostart_detail("Show notifications", "xfce4-notifyd") == "Show notifications");
+  EXPECT(lcos::autostart_detail("", "/usr/bin/nm-applet --indicator") == "Runs nm-applet");
+  EXPECT(lcos::autostart_detail("", "sh -c \"systemctl --user start xfce4-notifyd.service\"") ==
+         "Runs systemctl");
+  EXPECT(lcos::autostart_detail("", "env GDK_BACKEND=x11 /usr/bin/blueman-applet") == "Runs blueman-applet");
+  EXPECT(lcos::autostart_detail("", "sh -c \"\"") == "Runs a shell command");
+  EXPECT(lcos::autostart_detail("", "").empty());
+
+  EXPECT(lcos::desktop_entry_name("[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\n") == "Firefox");
+  EXPECT(lcos::desktop_entry_name("[Desktop Action new]\nName=New\n[Desktop Entry]\nName=Mail\n") == "Mail");
+  EXPECT(lcos::desktop_entry_name("no entry").empty());
+  EXPECT(lcos::launcher_title({"Firefox"}) == "Launcher: Firefox");
+  EXPECT(lcos::launcher_title({"Firefox", "Mail"}) == "Launcher: Firefox and more");
+  EXPECT(lcos::launcher_title({}) == "Launcher");
+
+  const auto kb = lcos::system_keyboard_layouts(
+      "# KEYBOARD CONFIGURATION FILE\nXKBMODEL=\"pc105\"\nXKBLAYOUT=\"de,us\"\nXKBVARIANT=\"nodeadkeys,\"\n");
+  EXPECT(kb.first == "de,us");
+  EXPECT(kb.second == "nodeadkeys,");
+  EXPECT(lcos::system_keyboard_layouts("").first.empty());
+
+  EXPECT(lcos::wallpaper_folder_label("/usr/share/backgrounds", "/home/a") == "System wallpapers");
+  EXPECT(lcos::wallpaper_folder_label("/usr/share/xfce4/backdrops", "/home/a") == "Xfce wallpapers");
+  EXPECT(lcos::wallpaper_folder_label("/usr/share/backgrounds/lcos", "/home/a") == "LCOS wallpapers");
+  EXPECT(lcos::wallpaper_folder_label("/home/a/Pictures", "/home/a") == "Pictures");
+  EXPECT(lcos::wallpaper_folder_label("/home/a/Pictures/Walls", "/home/a") == "Pictures/Walls");
+  EXPECT(lcos::wallpaper_folder_label("/srv/art", "/home/a") == "art");
+  EXPECT(lcos::wallpaper_display_name("/usr/share/backgrounds/lcos-desktop-4.png") == "lcos-desktop-4");
+  EXPECT(lcos::wallpaper_display_name("/x/.hidden") == ".hidden");
+
+  const auto standard = lcos::new_account_groups("standard");
+  const auto admin = lcos::new_account_groups("administrator");
+  EXPECT(std::find(standard.begin(), standard.end(), "sudo") == standard.end());
+  EXPECT(std::find(standard.begin(), standard.end(), "lpadmin") == standard.end());
+  EXPECT(std::find(standard.begin(), standard.end(), "audio") != standard.end());
+  EXPECT(std::find(admin.begin(), admin.end(), "sudo") != admin.end());
+  EXPECT(std::find(admin.begin(), admin.end(), "lpadmin") != admin.end());
+}
+
 }  // namespace
 
 int run_review_logic_tests() {
   failures = 0;
   test_pass2_shell_logic();
+  test_pass2_pages_logic();
   test_connection_argument();
   test_receive_confinement();
   test_bluetooth_plain_errors();

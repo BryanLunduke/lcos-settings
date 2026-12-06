@@ -18,6 +18,8 @@
 #include <gtkmm/messagedialog.h>
 #include <gtkmm/scrolledwindow.h>
 
+#include <glibmm/fileutils.h>
+
 #include <cmath>
 #include <fstream>
 #include <map>
@@ -502,9 +504,22 @@ void KeyboardPage::load_layouts() {
     model_.set_active_id(model);
   }
   layouts_->clear();
-  const auto choices = decode_layouts(
-      store_.get_string("keyboard-layout", "/Default/XkbLayout", ""),
-      store_.get_string("keyboard-layout", "/Default/XkbVariant", ""));
+  std::string stored_layouts = store_.get_string("keyboard-layout", "/Default/XkbLayout", "");
+  std::string stored_variants = store_.get_string("keyboard-layout", "/Default/XkbVariant", "");
+  if (stored_layouts.empty()) {
+    // TEST-PASS L47: show the layout the system uses instead of an empty
+    // table. Turning off "Use system defaults" starts from it.
+    try {
+      const auto system = system_keyboard_layouts(Glib::file_get_contents("/etc/default/keyboard"));
+      stored_layouts = system.first;
+      stored_variants = system.second;
+    } catch (const Glib::Error&) {
+    }
+    if (stored_layouts.empty()) {
+      stored_layouts = "us";
+    }
+  }
+  const auto choices = decode_layouts(stored_layouts, stored_variants);
   for (const auto& choice : choices) {
     auto row = layouts_->append();
     (*row)[layout_columns_.layout_id] = choice.layout;

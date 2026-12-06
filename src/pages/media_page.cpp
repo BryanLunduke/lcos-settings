@@ -29,8 +29,8 @@ CommandWidgets add_command(XfconfStore& store, FormGrid& form, int& freeze_,
                            const char* command, const char* command_label = "Command") {
   auto* check = Gtk::manage(new Gtk::CheckButton(caption));
   auto* entry = Gtk::manage(new Gtk::Entry());
-  entry->set_placeholder_text("%d device, %m mount point");
-  entry->set_tooltip_text("Use %d for the device node and %m for the mount point. The command is saved when you leave the field or press Enter.");
+  entry->set_placeholder_text("Program to run, e.g. xfburn");
+  entry->set_tooltip_text("The program to run. In the command, %d stands for the drive (such as /dev/sr0) and %m for the folder it is opened in. Saved when you leave the field or press Enter.");
   auto load = [&store, &freeze_, check, entry, enabled, command] {
     Freeze hold(freeze_);
     check->set_active(store.get_bool(kChannel, enabled, false));
@@ -112,9 +112,9 @@ MediaPage::MediaPage(XfconfStore& store) : store_(store) {
                           "Burn a CD or DVD when a blank disc is inserted", "/autoburn/enabled",
                           "/autoburn/data-cd-command", "Data CD command");
   auto* audio_burn = Gtk::manage(new Gtk::Entry());
-  audio_burn->set_placeholder_text("%d device, %m mount point");
+  audio_burn->set_placeholder_text("Program to run, e.g. xfburn");
   audio_burn->set_tooltip_text(
-      "Use %d for the device node and %m for the mount point. The command is saved when you leave the field or press Enter.");
+      "The program to run. In the command, %d stands for the drive (such as /dev/sr0) and %m for the folder it is opened in. Saved when you leave the field or press Enter.");
   auto load_audio = [this, audio_burn, burn] {
     Freeze hold(freeze_);
     audio_burn->set_text(store_.get_string(kChannel, "/autoburn/audio-cd-command", ""));

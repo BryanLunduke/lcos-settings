@@ -209,4 +209,35 @@ const XkbOptionGroup* find_option_group(const XkbRules& rules,
   return nullptr;
 }
 
+std::pair<std::string, std::string> system_keyboard_layouts(const std::string& default_keyboard) {
+  std::pair<std::string, std::string> out;
+  std::size_t start = 0;
+  while (start < default_keyboard.size()) {
+    std::size_t end = default_keyboard.find('\n', start);
+    if (end == std::string::npos) {
+      end = default_keyboard.size();
+    }
+    std::string line = default_keyboard.substr(start, end - start);
+    start = end + 1;
+    const auto eq = line.find('=');
+    if (line.empty() || line[0] == '#' || eq == std::string::npos) {
+      continue;
+    }
+    const std::string key = line.substr(0, eq);
+    std::string value = line.substr(eq + 1);
+    while (!value.empty() && (value.back() == '\r' || value.back() == ' ')) {
+      value.pop_back();
+    }
+    if (value.size() >= 2 && (value.front() == '"' || value.front() == '\'') && value.back() == value.front()) {
+      value = value.substr(1, value.size() - 2);
+    }
+    if (key == "XKBLAYOUT") {
+      out.first = value;
+    } else if (key == "XKBVARIANT") {
+      out.second = value;
+    }
+  }
+  return out;
+}
+
 }  // namespace lcos

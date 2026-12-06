@@ -259,6 +259,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   auto* swatches = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
   swatches->pack_start(color1_, Gtk::PACK_SHRINK);
   swatches->pack_start(color2_, Gtk::PACK_SHRINK);
+  color2_.set_no_show_all(true);
   FormGrid look(108);
   look.set_label_width(100);
   auto narrow = [](Gtk::Label* label) {
@@ -295,7 +296,9 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   narrow(cycle_form.add("Every", cycle_period_));
   narrow(cycle_form.add("Amount", cycle_timer_));
   cycle_form.add_control(cycle_random_);
-  settings->pack_start(*make_frame("Slideshow", cycle_form.grid()), Gtk::PACK_SHRINK);
+  // TEST-PASS M16: the picture gallery comes right after the look
+  // settings; the slideshow card follows it.
+  auto* slideshow = make_frame("Slideshow", cycle_form.grid());
   top->pack_start(*preview_col, Gtk::PACK_SHRINK);
   top->pack_start(*settings, Gtk::PACK_SHRINK);
   page_box->pack_start(*top, Gtk::PACK_SHRINK);
@@ -341,8 +344,10 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   image_scroll->set_propagate_natural_height(false);
   image_scroll->set_min_content_height(0);
   image_scroll->add(images_);
+  image_scroll->set_min_content_height(230);
   right->pack_start(*image_scroll, Gtk::PACK_EXPAND_WIDGET);
   page_box->pack_start(*right, Gtk::PACK_EXPAND_WIDGET);
+  page_box->pack_start(*slideshow, Gtk::PACK_SHRINK);
   images_.signal_size_allocate().connect([this](Gtk::Allocation& allocation) {
     if (allocation.get_width() < 80) {
       return;
@@ -442,6 +447,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
     const int style = color_style_.get_active_row_number();
     color1_.set_sensitive(style != 3);
     color2_.set_sensitive(style == 1 || style == 2);
+    color2_.set_visible(style == 1 || style == 2);
     preview_.queue_draw();
   });
   color1_.signal_color_set().connect([this] {
@@ -627,6 +633,8 @@ void DesktopPage::reload_fields() {
   const int color_index = color_style_.get_active_row_number();
   color1_.set_sensitive(color_index != 3);
   color2_.set_sensitive(color_index == 1 || color_index == 2);
+  // TEST-PASS M16: one swatch for a solid color, two for a gradient.
+  color2_.set_visible(color_index == 1 || color_index == 2);
 
   all_workspaces_.set_active(store_.get_bool(kChannel, "/backdrop/single-workspace-mode", false));
   cycle_.set_active(store_.get_bool(kChannel, read_property("backdrop-cycle-enable"), false));
@@ -734,15 +742,10 @@ void DesktopPage::rebuild_folders() {
   Freeze freeze(freeze_);
   folder_combo_.remove_all();
   for (const auto& path : folders) {
-    const auto slash = path.find_last_of('/');
-    std::string label = slash == std::string::npos ? path : path.substr(slash + 1);
-    if (label.empty()) {
-      label = path;
-    }
+    std::string label = wallpaper_folder_label(path, Glib::get_home_dir());
     int same = 0;
     for (const auto& other : folders) {
-      if (other != path && other.size() > label.size() &&
-          other.compare(other.size() - label.size(), label.size(), label) == 0) {
+      if (other != path && wallpaper_folder_label(other, Glib::get_home_dir()) == label) {
         ++same;
       }
     }
@@ -830,12 +833,12 @@ void DesktopPage::scan_folder() {
     thumb_images_.push_back(image);
     const auto slash = path.find_last_of('/');
     const std::string filename = slash == std::string::npos ? path : path.substr(slash + 1);
-    auto* name = make_label(filename);
-    name->set_ellipsize(Pango::ELLIPSIZE_END);
+    auto* name = make_label(wallpaper_display_name(path));
+    name->set_ellipsize(Pango::ELLIPSIZE_MIDDLE);
     name->set_justify(Gtk::JUSTIFY_CENTER);
     name->set_hexpand(false);
     name->set_halign(Gtk::ALIGN_CENTER);
-    name->set_max_width_chars(14);
+    name->set_max_width_chars(16);
     name->set_tooltip_text(filename);
     name->get_style_context()->add_class("lcos-thumb-name");
     tile->pack_start(*name, Gtk::PACK_SHRINK);

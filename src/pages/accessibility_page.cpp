@@ -2,6 +2,7 @@
 
 #include "pages/accessibility_page.hpp"
 
+#include "main_window.hpp"
 #include "ui_util.hpp"
 
 #include <gtkmm/box.h>
@@ -45,12 +46,38 @@ AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
 
   auto* technologies = make_vbox(8);
   technologies->set_border_width(0);
-  auto* note = make_label(
-      "When this is enabled, the session manager starts the applications required for screen "
-      "readers and magnifiers the next time you log in.");
-  note->set_line_wrap(true);
-  technologies->pack_start(*note, Gtk::PACK_SHRINK);
-  technologies->pack_start(assistive_, Gtk::PACK_SHRINK);
+  // TEST-PASS L47: a card like the other tabs, and pointers to the
+  // related settings on other pages instead of a near-empty page.
+  auto* readers = make_vbox(6);
+  readers->pack_start(assistive_, Gtk::PACK_SHRINK);
+  readers->pack_start(*make_note("Screen readers and magnifiers start the next time you log in."),
+                      Gtk::PACK_SHRINK);
+  technologies->pack_start(*make_frame("Screen readers and magnifiers", *readers), Gtk::PACK_SHRINK);
+  auto* related = make_vbox(6);
+  struct Link {
+    const char* label;
+    const char* page;
+    const char* tip;
+  };
+  const Link links[] = {
+      {"Bigger text and high contrast…", "appearance", "Text size and style are on the Appearance page"},
+      {"Zoom the desktop…", "window-tweaks/compositor", "Desktop zoom is on Window Manager Tweaks"},
+      {"Pointer size and speed…", "mouse", "Pointer size and speed are on the Mouse page"},
+      {"Key repeat…", "keyboard", "Key repeat is on the Keyboard page"},
+  };
+  for (const auto& link : links) {
+    auto* button = Gtk::manage(new Gtk::Button(link.label));
+    button->set_halign(Gtk::ALIGN_START);
+    button->set_tooltip_text(link.tip);
+    const std::string page = link.page;
+    button->signal_clicked().connect([this, page] {
+      if (auto* window = dynamic_cast<MainWindow*>(get_toplevel())) {
+        window->show_page(page);
+      }
+    });
+    related->pack_start(*button, Gtk::PACK_SHRINK);
+  }
+  technologies->pack_start(*make_frame("Related settings", *related), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*technologies), "Assistive Technologies");
 
   auto* keyboard = make_vbox(8);
