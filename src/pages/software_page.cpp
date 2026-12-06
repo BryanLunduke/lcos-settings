@@ -193,7 +193,7 @@ SoftwarePage::SoftwarePage() {
   form.add("Terminal emulator", terminal_);
   utilities->pack_start(*make_frame("Utilities", form.grid()), Gtk::PACK_SHRINK);
   auto* note = make_label(
-      "These are the exo helpers. Choosing one updates xfce4/helpers.rc and the matching xfce4 helper desktop entry in mimeapps.list.");
+      "These programs open web links, email addresses, folders, and terminal windows for every application.");
   note->set_line_wrap(true);
   note->set_max_width_chars(72);
   utilities->pack_start(*note, Gtk::PACK_SHRINK);

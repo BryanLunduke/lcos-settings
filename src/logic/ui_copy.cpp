@@ -74,7 +74,9 @@ std::string link_title(const NetLink& link) {
   if (link.state == 100 && !link.detail.empty()) {
     return link.detail;
   }
-  return link_kind_label(link);
+  // The row already says "Wired" or "Wi-Fi"; the pill says the rest
+  // (TEST-PASS L16).
+  return {};
 }
 
 Pill link_pill(const NetLink& link) {

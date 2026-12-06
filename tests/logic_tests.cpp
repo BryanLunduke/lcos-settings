@@ -1153,11 +1153,24 @@ void test_command_center_pages() {
   EXPECT(lcos::bluetooth_device_status(device).find("Connected") != std::string::npos);
   EXPECT(lcos::bluetooth_device_status(device).find("Trusted") != std::string::npos);
 
-  EXPECT(lcos::edge_from_position("p=11;x=0;y=0") == lcos::PanelEdge::Bottom);
-  EXPECT(lcos::edge_from_position("p=2;x=0;y=0") == lcos::PanelEdge::Top);
+  // xfce4-panel SnapPosition codes (TEST-PASS M8).
+  EXPECT(lcos::edge_from_position("p=6;x=0;y=0") == lcos::PanelEdge::Top);
+  EXPECT(lcos::edge_from_position("p=6;x=0;y=0", 1) == lcos::PanelEdge::Left);
+  EXPECT(lcos::edge_from_position("p=12;x=0;y=0") == lcos::PanelEdge::Bottom);
+  EXPECT(lcos::edge_from_position("p=10;x=0;y=0") == lcos::PanelEdge::Bottom);
+  EXPECT(lcos::edge_from_position("p=11;x=0;y=0") == lcos::PanelEdge::Top);
   EXPECT(lcos::edge_from_position("p=5;x=10;y=10") == lcos::PanelEdge::Left);
-  EXPECT(lcos::edge_from_position("p=8;x=0;y=0") == lcos::PanelEdge::Right);
-  EXPECT(lcos::position_for_edge(lcos::PanelEdge::Top) == "p=2;x=0;y=0");
+  EXPECT(lcos::edge_from_position("p=8;x=0;y=0") == lcos::PanelEdge::Bottom);
+  EXPECT(lcos::edge_from_position("p=8;x=0;y=0", 2) == lcos::PanelEdge::Left);
+  EXPECT(lcos::edge_from_position("p=2;x=0;y=0", 1) == lcos::PanelEdge::Right);
+  EXPECT(lcos::position_for_edge(lcos::PanelEdge::Top) == "p=6;x=0;y=0");
+  EXPECT(lcos::position_for_edge(lcos::PanelEdge::Bottom) == "p=8;x=0;y=0");
+  for (auto edge : {lcos::PanelEdge::Top, lcos::PanelEdge::Bottom, lcos::PanelEdge::Left, lcos::PanelEdge::Right}) {
+    const int mode = lcos::mode_for_edge(edge, 0);
+    EXPECT(lcos::edge_from_position(lcos::position_for_edge(edge), mode) == edge);
+  }
+  EXPECT(lcos::mode_for_edge(lcos::PanelEdge::Left, 2) == 2);
+  EXPECT(lcos::mode_for_edge(lcos::PanelEdge::Top, 1) == 0);
   EXPECT(lcos::clamp_panel_size(8) == 16);
   EXPECT(lcos::clamp_panel_length(140) == 100);
   EXPECT(lcos::clamp_panel_opacity(-3) == 0);

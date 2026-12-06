@@ -119,7 +119,7 @@ void install_css() {
       "scrolledwindow.lcos-list, scrolledwindow.lcos-list viewport, scrolledwindow.lcos-list list,"
       " scrolledwindow.lcos-list list row {"
       "  background-color: @theme_base_color; background-image: none; color: @theme_text_color; }"
-      "scrolledwindow.lcos-list list row:insensitive, scrolledwindow.lcos-list list row:disabled {"
+      "scrolledwindow.lcos-list list row:disabled {"
       "  background-color: @theme_base_color; color: alpha(@theme_fg_color, 0.45); }"
       ".lcos-volume label { min-width: 3.2em; margin-left: 8px; }"
       "scale.lcos-scale label { margin-left: 10px; min-width: 3em; }"

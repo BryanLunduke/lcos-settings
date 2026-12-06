@@ -76,7 +76,7 @@ void test_link_copy() {
   // No interface name or detail in the pill.
   EXPECT(!mentions(lcos::link_pill(wired).text, "enp0s3"));
   wired.state = 30;
-  EXPECT(lcos::link_title(wired) == "Wired");
+  EXPECT(lcos::link_title(wired).empty());
   EXPECT(lcos::link_pill(wired).text == "Disconnected");
   EXPECT(lcos::link_pill(wired).tone == lcos::PillTone::Neutral);
   wired.state = 50;

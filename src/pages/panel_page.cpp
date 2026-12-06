@@ -119,6 +119,11 @@ PanelPage::PanelPage(XfconfStore& store)
     } else if (id == "right") {
       edge = PanelEdge::Right;
     }
+    const int mode = static_cast<int>(store_.get_uint("xfce4-panel", prop("mode"), 0));
+    const int next_mode = mode_for_edge(edge, mode);
+    if (next_mode != mode) {
+      store_.set_uint("xfce4-panel", prop("mode"), static_cast<unsigned>(next_mode));
+    }
     store_.set_string("xfce4-panel", prop("position"), position_for_edge(edge));
   });
   size_.signal_value_changed().connect([this] {
@@ -318,7 +323,8 @@ void PanelPage::load() {
 void PanelPage::show_panel(int id) {
   panel_id_ = id;
   Freeze freeze(freeze_);
-  std::string position = "p=11;x=0;y=0";
+  std::string position = "p=8;x=0;y=0";
+  int mode = 0;
   unsigned size = 32;
   unsigned length = 100;
   unsigned autohide = 0;
@@ -328,7 +334,7 @@ void PanelPage::show_panel(int id) {
   unsigned opacity = 100;
   items_.clear();
   if (sample_) {
-    position = id == 1 ? "p=2;x=0;y=0" : "p=11;x=0;y=0";
+    position = id == 1 ? "p=6;x=0;y=0" : "p=8;x=0;y=0";
     size = id == 1 ? 28 : 36;
     length = 100;
     autohide = id == 1 ? 1 : 0;
@@ -343,6 +349,7 @@ void PanelPage::show_panel(int id) {
     }
   } else {
     position = store_.get_string("xfce4-panel", prop("position"), position);
+    mode = static_cast<int>(store_.get_uint("xfce4-panel", prop("mode"), 0));
     size = store_.get_uint("xfce4-panel", prop("size"), size);
     length = store_.get_uint("xfce4-panel", prop("length"), length);
     autohide = store_.get_uint("xfce4-panel", prop("autohide-behavior"), autohide);
@@ -361,7 +368,7 @@ void PanelPage::show_panel(int id) {
       items_.push_back(std::move(item));
     }
   }
-  const PanelEdge edge = edge_from_position(position);
+  const PanelEdge edge = edge_from_position(position, mode);
   position_.set_active_id(edge == PanelEdge::Top      ? "top"
                           : edge == PanelEdge::Left   ? "left"
                           : edge == PanelEdge::Right  ? "right"

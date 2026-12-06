@@ -200,8 +200,9 @@ NetworkPage::NetworkPage()
   buttons->pack_start(*import_vpn, Gtk::PACK_SHRINK);
   editor_->pack_start(*buttons, Gtk::PACK_SHRINK);
   plugin_note_ = make_note("OpenVPN and WireGuard import need those NetworkManager plugins.");
+  plugin_note_->set_no_show_all(true);
   editor_->pack_start(*plugin_note_, Gtk::PACK_SHRINK);
-  editor_->pack_start(*make_note("DNS is saved with this connection, not as the system DNS."),
+  editor_->pack_start(*make_note("DNS servers entered here are used only with this connection."),
                       Gtk::PACK_SHRINK);
 
   auto* saved = make_vbox(8);
@@ -850,8 +851,8 @@ void NetworkPage::refresh(bool keep_form) {
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
-    wired_->set_text("Wired");
-    wifi_->set_text("Wi-Fi");
+    wired_->set_text("");
+    wifi_->set_text("");
     set_pill(*wired_pill_, {"Unavailable", PillTone::Neutral});
     set_pill(*wifi_pill_, {"Unavailable", PillTone::Neutral});
     editor_->set_sensitive(false);
@@ -876,27 +877,26 @@ void NetworkPage::refresh(bool keep_form) {
       }
     }
     if (!saw_wired) {
-      wired_->set_text("Wired");
+      wired_->set_text("");
       set_pill(*wired_pill_, {"No device", PillTone::Neutral});
     }
     if (!saw_wifi) {
-      wifi_->set_text("Wi-Fi");
+      wifi_->set_text("");
       set_pill(*wifi_pill_, {"No device", PillTone::Neutral});
     }
     editor_->set_sensitive(true);
   }
+  // Only say something when an import would fail, and say what to
+  // install (TEST-PASS L20).
   std::string plugins;
   if (snapshot_.available && !snapshot_.plugins.openvpn) {
-    plugins = "OpenVPN import needs the NetworkManager OpenVPN plugin. ";
+    plugins = "To import OpenVPN files, install network-manager-openvpn. ";
   }
   if (snapshot_.available && !snapshot_.plugins.wireguard) {
-    plugins += "WireGuard import needs NetworkManager's WireGuard support.";
+    plugins += "WireGuard files cannot be imported on this computer.";
   }
-  if (plugins.empty()) {
-    plugin_note_->set_text("OpenVPN and WireGuard import need those NetworkManager plugins.");
-  } else {
-    plugin_note_->set_text(plugins);
-  }
+  plugin_note_->set_text(plugins);
+  plugin_note_->set_visible(!plugins.empty());
   Freeze freeze(freeze_);
   for (auto* child : list_.get_children()) {
     list_.remove(*child);

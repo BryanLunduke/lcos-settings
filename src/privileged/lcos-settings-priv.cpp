@@ -966,18 +966,6 @@ void action_real_name(const std::string& token, const std::string& name, const s
   }
 }
 
-bool looks_like_image(const std::string& path) {
-  std::ifstream in(path, std::ios::binary);
-  unsigned char magic[8] = {};
-  in.read(reinterpret_cast<char*>(magic), 8);
-  if (!in && in.gcount() < 8) {
-    return false;
-  }
-  const bool png = magic[0] == 0x89 && magic[1] == 'P' && magic[2] == 'N' && magic[3] == 'G';
-  const bool jpeg = magic[0] == 0xff && magic[1] == 0xd8 && magic[2] == 0xff;
-  return png || jpeg;
-}
-
 void action_avatar(const std::string& token, const std::string& name, const std::string& source) {
   const passwd* entry = account_or_fail(name);
   if (source.empty() || source[0] != '/' || source.find("..") != std::string::npos) {
@@ -987,11 +975,39 @@ void action_avatar(const std::string& token, const std::string& name, const std:
   if (realpath(source.c_str(), resolved) == nullptr) {
     fail("invalid picture");
   }
-  struct stat st;
-  if (stat(resolved, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 2 * 1024 * 1024) {
+  // One open, no symlink at the last step, and every check and the copy
+  // from that one descriptor: the file cannot be swapped between the check
+  // and the copy (CODE-REVIEW #32).
+  const int fd = open(resolved, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NOCTTY | O_NONBLOCK);
+  if (fd < 0) {
     fail("invalid picture");
   }
-  if (!looks_like_image(resolved)) {
+  struct stat st;
+  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 2 * 1024 * 1024) {
+    close(fd);
+    fail("invalid picture");
+  }
+  std::string bytes;
+  bytes.reserve(static_cast<std::size_t>(st.st_size));
+  char chunk[65536];
+  while (bytes.size() <= 2u * 1024 * 1024) {
+    const ssize_t got = read(fd, chunk, sizeof(chunk));
+    if (got < 0 && errno == EINTR) {
+      continue;
+    }
+    if (got <= 0) {
+      break;
+    }
+    bytes.append(chunk, static_cast<std::size_t>(got));
+  }
+  close(fd);
+  const auto* magic = reinterpret_cast<const unsigned char*>(bytes.data());
+  const bool png = bytes.size() >= 8 && magic[0] == 0x89 && magic[1] == 'P' && magic[2] == 'N' && magic[3] == 'G';
+  const bool jpeg = bytes.size() >= 8 && magic[0] == 0xff && magic[1] == 0xd8 && magic[2] == 0xff;
+  if (bytes.size() > 2u * 1024 * 1024) {
+    fail("invalid picture");
+  }
+  if (!png && !jpeg) {
     fail("the picture must be a PNG or JPEG file");
   }
   const std::string dest = std::string(entry->pw_dir) + "/.face";
@@ -1000,9 +1016,8 @@ void action_avatar(const std::string& token, const std::string& name, const std:
     fail("refusing to replace a non-regular picture file");
   }
   remember_file(token, "avatar." + name, dest);
-  std::ifstream in(resolved, std::ios::binary);
   std::ostringstream data;
-  data << in.rdbuf();
+  data << bytes;
   lcos::ReplaceRequest request;
   request.mode_if_new = 0644;
   request.force_owner = true;

@@ -756,7 +756,7 @@ std::string connection_draft_error(const ConnectionDraft& draft) {
     if (draft.security == WifiSecurity::WpaPsk) {
       const bool hex64 = secret.size() == 64 && hex_text(secret);
       if (!hex64 && (secret.size() < 8 || secret.size() > 63)) {
-        return "A WPA password has 8 to 63 characters.";
+        return "The Wi-Fi password must be 8 to 63 characters long.";
       }
     } else if (draft.security == WifiSecurity::Wpa3Sae) {
       if (secret.empty()) {

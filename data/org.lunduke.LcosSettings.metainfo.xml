@@ -8,8 +8,9 @@
   <description>
     <p>
       LCOS Command Center is a single settings window for LCOS. It covers
-      display, desktop, appearance, window manager, accessibility,
-      notifications, removable media, power, keyboard, mouse, sound, and
+      network and Wi-Fi, Bluetooth, printers, display, desktop, appearance,
+      window manager, accessibility, notifications, removable media, power,
+      keyboard, mouse, sound, date and time, language, users, startup, and
       default software, and writes the same xfconf channels the XFCE 4.20
       settings tools use.
     </p>
