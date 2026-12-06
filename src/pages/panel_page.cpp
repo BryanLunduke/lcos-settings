@@ -7,6 +7,10 @@
 
 #include <gtkmm/scrolledwindow.h>
 
+#include <algorithm>
+#include <glibmm/fileutils.h>
+#include <glibmm/miscutils.h>
+
 namespace lcos {
 namespace {
 
@@ -66,7 +70,10 @@ PanelPage::PanelPage(XfconfStore& store)
   form.add("Autohide", autohide_);
   form.add_control(locked_);
   form.add("Background", background_);
-  form.add("Color", color_);
+  color_caption_ = form.add("Color", color_);
+  // TEST-PASS L41: no colour to pick when the background is None.
+  color_caption_->set_no_show_all(true);
+  color_.set_no_show_all(true);
   form.add("Opacity", opacity_);
   layout->pack_start(form.grid(), Gtk::PACK_SHRINK);
   body_->pack_start(*make_frame("Panel", *layout), Gtk::PACK_SHRINK);
@@ -77,9 +84,12 @@ PanelPage::PanelPage(XfconfStore& store)
   list_scroll->get_style_context()->add_class("lcos-list");
   list_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   list_scroll->set_shadow_type(Gtk::SHADOW_IN);
+  // TEST-PASS L41: show the whole list (up to about ten rows).
   list_scroll->set_size_request(-1, 40);
-  list_scroll->set_propagate_natural_height(false);
+  list_scroll->set_propagate_natural_height(true);
+  list_scroll->set_max_content_height(300);
   list_scroll->add(items_list_);
+  items_scroll_ = list_scroll;
   auto* items = make_vbox(8);
   items->pack_start(*list_scroll, Gtk::PACK_SHRINK);
   auto* actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
@@ -149,6 +159,7 @@ PanelPage::PanelPage(XfconfStore& store)
     }
   });
   auto write_background = [this] {
+    show_color_row(background_.get_active_id() == "1");
     if (freeze_ > 0 || sample_ || panel_id_ < 0) {
       return;
     }
@@ -159,7 +170,6 @@ PanelPage::PanelPage(XfconfStore& store)
     store_.set_doubles("xfce4-panel", prop("background-rgba"),
                        {rgba.get_red(), rgba.get_green(), rgba.get_blue(), rgba.get_alpha()});
     store_.set_uint("xfce4-panel", prop("leave-opacity"), static_cast<unsigned>(opacity_.get_value()));
-    color_.set_sensitive(solid);
   };
   background_.signal_changed().connect(write_background);
   color_.signal_color_set().connect(write_background);
@@ -365,6 +375,19 @@ void PanelPage::show_panel(int id) {
       Item item;
       item.id = plugin;
       item.name = store_.get_string("xfce4-panel", "/plugins/plugin-" + std::to_string(plugin), "item");
+      if (item.name == "launcher") {
+        std::vector<std::string> names;
+        const std::string dir = Glib::build_filename(Glib::get_user_config_dir(), "xfce4", "panel",
+                                                     "launcher-" + std::to_string(plugin));
+        for (const auto& entry :
+             store_.get_strings("xfce4-panel", "/plugins/plugin-" + std::to_string(plugin) + "/items")) {
+          try {
+            names.push_back(desktop_entry_name(Glib::file_get_contents(Glib::build_filename(dir, entry))));
+          } catch (const Glib::Error&) {
+          }
+        }
+        item.title = launcher_title(names);
+      }
       items_.push_back(std::move(item));
     }
   }
@@ -382,14 +405,14 @@ void PanelPage::show_panel(int id) {
   color.set_rgba(rgba.size() > 0 ? rgba[0] : 0.15, rgba.size() > 1 ? rgba[1] : 0.15,
                  rgba.size() > 2 ? rgba[2] : 0.15, 1);
   color_.set_rgba(color);
-  color_.set_sensitive(background == 1);
+  show_color_row(background == 1);
   opacity_.set_value(clamp_panel_opacity(static_cast<int>(opacity)));
   for (auto* child : items_list_.get_children()) {
     items_list_.remove(*child);
   }
   for (const auto& item : items_) {
     auto* row = Gtk::manage(new Gtk::ListBoxRow());
-    auto* label = make_label(panel_plugin_title(item.name));
+    auto* label = make_label(item.title.empty() ? panel_plugin_title(item.name) : item.title);
     label->set_margin_top(4);
     label->set_margin_bottom(4);
     label->set_margin_start(8);
@@ -397,6 +420,11 @@ void PanelPage::show_panel(int id) {
     items_list_.append(*row);
   }
   items_list_.show_all();
+  if (items_scroll_ != nullptr) {
+    // Every item visible up to ten rows; then the list scrolls (TEST-PASS L41).
+    const int rows = std::max(1, std::min(10, static_cast<int>(items_.size())));
+    items_scroll_->set_min_content_height(rows * 27 + 2);
+  }
 }
 
 }  // namespace lcos

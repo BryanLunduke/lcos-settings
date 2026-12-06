@@ -177,4 +177,35 @@ std::string panel_plugin_title(const std::string& name) {
   return name;
 }
 
+std::string desktop_entry_name(const std::string& desktop_text) {
+  bool in_entry = false;
+  std::size_t start = 0;
+  while (start <= desktop_text.size()) {
+    std::size_t end = desktop_text.find('\n', start);
+    if (end == std::string::npos) {
+      end = desktop_text.size();
+    }
+    std::string line = desktop_text.substr(start, end - start);
+    if (!line.empty() && line.back() == '\r') {
+      line.pop_back();
+    }
+    if (!line.empty() && line[0] == '[') {
+      in_entry = line == "[Desktop Entry]";
+    } else if (in_entry && line.compare(0, 5, "Name=") == 0) {
+      return line.substr(5);
+    }
+    start = end + 1;
+  }
+  return "";
+}
+
+std::string launcher_title(const std::vector<std::string>& entry_names) {
+  for (const auto& name : entry_names) {
+    if (!name.empty()) {
+      return entry_names.size() > 1 ? "Launcher: " + name + " and more" : "Launcher: " + name;
+    }
+  }
+  return "Launcher";
+}
+
 }  // namespace lcos

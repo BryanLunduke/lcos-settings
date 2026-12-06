@@ -40,6 +40,10 @@ int allocate_plugin_id(const std::vector<int>& used);
 // Plugins offered by Add. The pager is omitted; workspaces stay hidden.
 const std::vector<std::pair<std::string, std::string>>& panel_plugin_choices();
 std::string panel_plugin_title(const std::string& name);
+// TEST-PASS L41: "Launcher: Firefox" from the launcher's first .desktop
+// entry (its Name= in [Desktop Entry]); plain "Launcher" when unknown.
+std::string desktop_entry_name(const std::string& desktop_text);
+std::string launcher_title(const std::vector<std::string>& entry_names);
 
 }  // namespace lcos
 

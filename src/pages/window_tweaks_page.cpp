@@ -61,14 +61,15 @@ WindowTweaksPage::WindowTweaksPage(XfconfStore& store)
     prepare_opacity(*scale);
   }
 
-  cycle_minimum_.set_label("Skip windows that have \"skip pager\" or \"skip taskbar\" set");
+  // TEST-PASS L43: plain words instead of window-manager terms.
+  cycle_minimum_.set_label("Skip windows that ask to stay out of the taskbar");
   cycle_minimized_.set_label("Cycle through minimized windows in most recently used order");
-  cycle_hidden_.set_label("Include hidden (iconified) windows");
+  cycle_hidden_.set_label("Include minimized windows");
   cycle_draw_frame_.set_label("Draw a frame around the selected window while cycling");
   cycle_raise_.set_label("Raise windows while cycling");
   cycle_list_.set_label("Cycle through windows in a list");
-  prevent_stealing_.set_label("Activate focus stealing prevention");
-  focus_hint_.set_label("Honor the standard ICCCM focus hint");
+  prevent_stealing_.set_label("Stop new windows from taking the focus while you work");
+  focus_hint_.set_label("Let applications say whether they take the keyboard focus");
   raise_any_.set_label("Raise windows when any mouse button is pressed");
   borderless_.set_label("Hide the frame of windows when maximized");
   titleless_.set_label("Hide the title of windows when maximized");
@@ -78,7 +79,7 @@ WindowTweaksPage::WindowTweaksPage(XfconfStore& store)
   urgent_blink_.set_label("Notify of urgency by making the window decoration blink");
   urgent_repeat_.set_label("Keep urgent windows blinking repeatedly");
   compositing_.set_label("Enable display compositing");
-  unredirect_.set_label("Display fullscreen overlay windows directly");
+  unredirect_.set_label("Draw full-screen windows directly (faster games and video)");
   cycle_preview_.set_label("Show window previews in place of icons when cycling");
   popup_shadow_.set_label("Show shadows under popup windows");
   dock_shadow_.set_label("Show shadows under dock windows");
@@ -96,16 +97,23 @@ WindowTweaksPage::WindowTweaksPage(XfconfStore& store)
 
   auto* cycling = make_vbox(8);
   cycling->set_border_width(0);
-  for (Gtk::CheckButton* check : {&cycle_minimum_, &cycle_minimized_, &cycle_hidden_,
-                                  &cycle_draw_frame_, &cycle_raise_, &cycle_list_}) {
-    cycling->pack_start(*check, Gtk::PACK_SHRINK);
-  }
+  // TEST-PASS L43: each tab groups its options in cards like other pages.
+  auto checks_card = [](const Glib::ustring& title, std::initializer_list<Gtk::CheckButton*> checks) {
+    auto* box = make_vbox(6);
+    for (Gtk::CheckButton* check : checks) {
+      box->pack_start(*check, Gtk::PACK_SHRINK);
+    }
+    return make_frame(title, *box);
+  };
+  cycling->pack_start(*checks_card("Switching windows (Alt+Tab)",
+                                   {&cycle_minimum_, &cycle_minimized_, &cycle_hidden_, &cycle_draw_frame_,
+                                    &cycle_raise_, &cycle_list_}),
+                      Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*cycling), "Cycling");
 
   auto* focus = make_vbox(8);
   focus->set_border_width(0);
-  focus->pack_start(prevent_stealing_, Gtk::PACK_SHRINK);
-  focus->pack_start(focus_hint_, Gtk::PACK_SHRINK);
+  focus->pack_start(*checks_card("New windows", {&prevent_stealing_, &focus_hint_}), Gtk::PACK_SHRINK);
   auto* raised = make_vbox(4);
   raised->pack_start(*make_label("When a window raises itself"), Gtk::PACK_SHRINK);
   raised->pack_start(activate_bring_, Gtk::PACK_SHRINK);
@@ -118,40 +126,46 @@ WindowTweaksPage::WindowTweaksPage(XfconfStore& store)
   access->set_border_width(0);
   FormGrid grab(240);
   grab.add("Key used to grab and move windows", easy_click_);
-  access->pack_start(grab.grid(), Gtk::PACK_SHRINK);
-  for (Gtk::CheckButton* check : {&raise_any_, &borderless_, &titleless_, &tile_on_move_,
-                                  &snap_resist_, &rollup_, &urgent_blink_, &urgent_repeat_}) {
-    access->pack_start(*check, Gtk::PACK_SHRINK);
+  auto* moving = make_vbox(6);
+  moving->pack_start(grab.grid(), Gtk::PACK_SHRINK);
+  for (Gtk::CheckButton* check : {&raise_any_, &tile_on_move_, &snap_resist_, &rollup_}) {
+    moving->pack_start(*check, Gtk::PACK_SHRINK);
   }
+  access->pack_start(*make_frame("Moving windows", *moving), Gtk::PACK_SHRINK);
+  access->pack_start(*checks_card("Maximized windows", {&borderless_, &titleless_}), Gtk::PACK_SHRINK);
+  access->pack_start(*checks_card("Windows that need attention", {&urgent_blink_, &urgent_repeat_}),
+                     Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*access), "Accessibility");
 
   auto* placement = make_vbox(8);
   placement->set_border_width(0);
   FormGrid ratio(260);
   widen_caption(ratio.add("Minimum size for smart placement", placement_ratio_));
-  placement->pack_start(ratio.grid(), Gtk::PACK_SHRINK);
   auto* where = make_vbox(4);
+  where->pack_start(ratio.grid(), Gtk::PACK_SHRINK);
   where->pack_start(*make_label("By default, place windows"), Gtk::PACK_SHRINK);
   where->pack_start(place_center_, Gtk::PACK_SHRINK);
   where->pack_start(place_mouse_, Gtk::PACK_SHRINK);
-  placement->pack_start(*where, Gtk::PACK_SHRINK);
+  placement->pack_start(*make_frame("New windows", *where), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*placement), "Placement");
 
   auto* compositor = make_vbox(8);
   compositor->set_border_width(0);
-  compositor->pack_start(compositing_, Gtk::PACK_SHRINK);
+  auto* effects = make_vbox(6);
+  effects->pack_start(compositing_, Gtk::PACK_SHRINK);
+  compositor->pack_start(*make_frame("Compositor", *effects), Gtk::PACK_SHRINK);
   compositor_options_ = make_vbox(8);
-  for (Gtk::CheckButton* check : {&unredirect_, &cycle_preview_, &popup_shadow_, &dock_shadow_,
-                                  &frame_shadow_, &zoom_desktop_, &zoom_pointer_}) {
-    compositor_options_->pack_start(*check, Gtk::PACK_SHRINK);
-  }
+  compositor_options_->pack_start(*checks_card("Effects", {&unredirect_, &cycle_preview_, &popup_shadow_,
+                                                           &dock_shadow_, &frame_shadow_}),
+                                  Gtk::PACK_SHRINK);
+  compositor_options_->pack_start(*checks_card("Zoom", {&zoom_desktop_, &zoom_pointer_}), Gtk::PACK_SHRINK);
   FormGrid opacity(240);
   widen_caption(opacity.add("Opacity of window decorations", frame_opacity_));
   widen_caption(opacity.add("Opacity of inactive windows", inactive_opacity_));
   widen_caption(opacity.add("Opacity of windows during move", move_opacity_));
   widen_caption(opacity.add("Opacity of windows during resize", resize_opacity_));
   widen_caption(opacity.add("Opacity of popup windows", popup_opacity_));
-  compositor_options_->pack_start(opacity.grid(), Gtk::PACK_SHRINK);
+  compositor_options_->pack_start(*make_frame("Opacity", opacity.grid()), Gtk::PACK_SHRINK);
   compositor->pack_start(*compositor_options_, Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*compositor), "Compositor");
 

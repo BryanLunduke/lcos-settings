@@ -6,6 +6,7 @@
 #include "logic/panel_model.hpp"
 #include "pages/settings_page.hpp"
 
+#include <gtkmm/scrolledwindow.h>
 #include <gtkmm/box.h>
 #include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
@@ -33,7 +34,17 @@ class PanelPage : public SettingsPage {
   struct Item {
     int id = 0;
     std::string name;
+    std::string title;
   };
+  void show_color_row(bool solid) {
+    if (color_caption_ != nullptr) {
+      color_caption_->set_visible(solid);
+    }
+    color_.set_visible(solid);
+    color_.set_sensitive(solid);
+  }
+  Gtk::Label* color_caption_ = nullptr;
+  Gtk::ScrolledWindow* items_scroll_ = nullptr;
 
   void load();
   void show_panel(int id);

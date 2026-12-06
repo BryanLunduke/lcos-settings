@@ -12,6 +12,22 @@
 
 namespace lcos {
 namespace {
+// The first Cursor theme entry: leave the theme to the system.
+constexpr const char* kSystemCursor = "\x01system";
+
+// Other pointer devices that stay on when `except` is turned off.
+int pointer_devices_left(const std::vector<PointerDevice>& devices, const PointerDevice* except) {
+  int left = 0;
+  for (const auto& device : devices) {
+    if (except == nullptr || device.id != except->id) {
+      ++left;
+    }
+  }
+  return left;
+}
+}  // namespace
+
+namespace {
 
 constexpr const char* kDeviceEnabled = "Device Enabled";
 constexpr const char* kTap = "libinput Tapping Enabled";
@@ -52,13 +68,22 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
   acceleration_.set_increments(0.1, 1);
   acceleration_.set_digits(1);
   acceleration_.set_value(5);
+  // TEST-PASS L40: words at the ends instead of a bare "5.0".
+  acceleration_.set_draw_value(false);
+  acceleration_.add_mark(0, Gtk::POS_BOTTOM, "Slow");
+  acceleration_.add_mark(5, Gtk::POS_BOTTOM, "Default");
+  acceleration_.add_mark(10, Gtk::POS_BOTTOM, "Fast");
   threshold_.set_range(1, 30);
   threshold_.set_increments(1, 5);
-  threshold_.set_digits(1);
+  threshold_.set_digits(0);
   threshold_.set_value(4);
+  threshold_.signal_format_value().connect([](double value) -> Glib::ustring {
+    return std::to_string(static_cast<int>(value + 0.5)) + " px";
+  });
+  threshold_.set_tooltip_text("How far the pointer moves before it speeds up");
   reverse_.set_label("Reverse scrolling");
   device_form.add("Speed", acceleration_);
-  device_form.add("Sensitivity", threshold_);
+  device_form.add("Speed up after", threshold_);
   device_form.add_control(reverse_);
   device_note_ = make_label("");
   device_note_->set_line_wrap(true);
@@ -134,6 +159,7 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
   cursor_size_.set_increments(1, 8);
   cursor_size_.set_digits(0);
   FormGrid theme_form;
+  cursor_theme_.set_size_request(220, -1);
   theme_form.add("Cursor theme", cursor_theme_);
   theme_form.add("Cursor size (0 = default)", cursor_size_);
   theme->pack_start(theme_form.grid(), Gtk::PACK_SHRINK);
@@ -145,9 +171,21 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
     }
   });
   enabled_.signal_toggled().connect([this] {
-    if (freeze_ == 0) {
-      write_bool_atom(kDeviceEnabled, enabled_.get_active());
+    if (freeze_ != 0) {
+      return;
     }
+    // TEST-PASS L40: turning off the only pointer leaves no way to click
+    // anything, so ask first.
+    if (!enabled_.get_active() && pointer_devices_left(devices_, current()) == 0 &&
+        !confirm_action(*this, "Turn off the only pointer?",
+                        "This is the only mouse or touchpad. With it off you will need the keyboard "
+                        "to turn it back on.",
+                        "_Turn Off")) {
+      Freeze freeze(freeze_);
+      enabled_.set_active(true);
+      return;
+    }
+    write_bool_atom(kDeviceEnabled, enabled_.get_active());
   });
   right_handed_.signal_toggled().connect([this] {
     if (freeze_ > 0 || current() == nullptr) {
@@ -245,7 +283,10 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
     }
   });
   cursor_theme_.signal_changed().connect([this] {
-    if (freeze_ == 0 && !cursor_theme_.get_active_id().empty()) {
+    if (freeze_ == 0 && cursor_theme_.get_active_row_number() == 0 &&
+        cursor_theme_.get_active_id() == kSystemCursor) {
+      store_.reset("xsettings", "/Gtk/CursorThemeName", false);
+    } else if (freeze_ == 0 && !cursor_theme_.get_active_id().empty()) {
       store_.set_string("xsettings", "/Gtk/CursorThemeName", cursor_theme_.get_active_id());
     }
   });
@@ -268,6 +309,8 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
     const auto themes = scan_cursor_themes(data_roots("icons", true));
     const std::string current = store_.get_string("xsettings", "/Gtk/CursorThemeName", "");
     bool saw = current.empty();
+    // TEST-PASS L40: never an empty menu; "System default" is the unset value.
+    cursor_theme_.append(kSystemCursor, "System default");
     for (const auto& theme : themes) {
       cursor_theme_.append(theme.id, theme.name);
       if (theme.id == current) {
@@ -279,7 +322,7 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
     }
     if (!current.empty()) {
       cursor_theme_.set_active_id(current);
-    } else if (!themes.empty()) {
+    } else {
       cursor_theme_.set_active(0);
     }
     cursor_size_.set_value(store_.get_int("xsettings", "/Gtk/CursorThemeSize", 0));
