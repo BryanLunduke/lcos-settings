@@ -308,6 +308,35 @@ void install_combo(Gtk::ComboBox& combo) {
   }
   combo.signal_state_flags_changed().connect([&combo](Gtk::StateFlags) { combo.queue_draw(); });
   combo.signal_changed().connect([&combo] { combo.queue_draw(); });
+  // TEST-PASS L42/L44: the text is drawn here, in the widget's own font,
+  // so ask for the width that text needs (up to 320 px) rather than rely on
+  // the cell's character estimate, which cut off "Monitor with the mouse
+  // pointer" with room to spare. The request only grows.
+  auto fit_text = [&combo] {
+    auto* labeled = dynamic_cast<Gtk::ComboBoxText*>(&combo);
+    if (labeled == nullptr) {
+      return;
+    }
+    const Glib::ustring text = labeled->get_active_text();
+    if (text.empty()) {
+      return;
+    }
+    int text_width = 0;
+    int text_height = 0;
+    combo.create_pango_layout(text)->get_pixel_size(text_width, text_height);
+    const int want = std::min(320, text_width + 48);
+    int request_width = -1;
+    int request_height = -1;
+    combo.get_size_request(request_width, request_height);
+    if (want > request_width) {
+      combo.set_size_request(want, request_height);
+    }
+  };
+  combo.signal_changed().connect(fit_text);
+  combo.signal_style_updated().connect(fit_text);
+  combo.signal_realize().connect(fit_text);
+  combo.signal_map().connect(fit_text);
+  fit_text();
   combo.signal_draw().connect(
       [&combo](const Cairo::RefPtr<Cairo::Context>& cr) { return draw_combo(combo, cr); }, false);
 }

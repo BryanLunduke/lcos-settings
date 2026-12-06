@@ -450,18 +450,20 @@ inline void cap_combo_width(Gtk::ComboBox& combo) {
     if (auto* text = dynamic_cast<Gtk::CellRendererText*>(cell)) {
       text->property_ellipsize() = Pango::ELLIPSIZE_END;
       // Wide enough for a normal label ("Automatic (DHCP)", "Built-in Audio").
-      // Longer names ellipsize at 24 characters.
+      // Fixed choices up to 34 characters ("Monitor with the mouse pointer",
+      // "Same as the system language") show in full when there is room
+      // (TEST-PASS L42, L44); the minimum width is unchanged.
       text->property_width_chars() = 22;
-      text->property_max_width_chars() = 24;
+      text->property_max_width_chars() = 34;
     }
   }
-  // The button shows at most 24 characters. The tooltip is the full item.
+  // The button shows at most 34 characters. The tooltip is the full item.
   combo.signal_changed().connect([&combo] {
     Glib::ustring full;
     if (auto* labeled = dynamic_cast<Gtk::ComboBoxText*>(&combo)) {
       full = labeled->get_active_text();
     }
-    if (full.length() > 24) {
+    if (full.length() > 34) {
       combo.set_tooltip_text(full);
     }
   });
@@ -836,7 +838,8 @@ inline Gtk::MenuButton* make_row_menu(const Glib::ustring& accessible, const std
   button->get_style_context()->add_class("lcos-row-action");
   button->get_style_context()->add_class("lcos-row-more");
   button->set_focus_on_click(false);
-  button->set_tooltip_text(accessible);
+  // Short, so it is not cut off at the window's right edge (TEST-PASS L33).
+  button->set_tooltip_text("More actions");
   set_accessible_name(*button, accessible);
   auto* menu = Gtk::manage(new Gtk::Menu());
   for (const auto& item : items) {
@@ -1053,7 +1056,8 @@ class FormGrid {
         label->set_line_wrap(true);
         label->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
         label->set_width_chars(20);
-        label->set_max_width_chars(40);
+        // TEST-PASS L43: use the room there is before wrapping.
+        label->set_max_width_chars(72);
         label->set_xalign(0);
         label->set_halign(Gtk::ALIGN_START);
       }

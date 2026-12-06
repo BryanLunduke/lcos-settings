@@ -1251,8 +1251,8 @@ void test_polish_rows(lcos::MainWindow& window, int scale) {
   const std::vector<Want> wants = {
       {"network", {"Disconnect from LCOS"}, {"Connected"}},
       {"printers",
-       {"Print a test page on Office", "Options for Office", "Pause Office", "More actions for Office",
-        "Resume Label", "Cancel job Notes"},
+       {"Print a test page on Office", "Options for Office", "Pause Office", "Remove Office",
+        "More actions for Label", "Resume Label", "Cancel job Notes"},
        {"Default", "Ready", "Paused", "Printing"}},
       {"bluetooth",
        {"Disconnect Pocket Phone", "Send a file to Pocket Phone", "More actions for Pocket Phone"},

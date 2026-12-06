@@ -40,7 +40,14 @@ PrintersPage::PrintersPage() {
   scroll->add(*page);
   pack_start(*scroll, Gtk::PACK_EXPAND_WIDGET);
 
-  page->pack_start(*make_empty_state("printer", "Looking for CUPS…", &status_), Gtk::PACK_SHRINK);
+  auto* banner = make_empty_state("printer", "Looking for CUPS…", &status_);
+  retry_ = Gtk::manage(new Gtk::Button("Check _again", true));
+  retry_->set_valign(Gtk::ALIGN_CENTER);
+  retry_->set_tooltip_text("Look for the printing service again");
+  retry_->set_no_show_all(true);
+  retry_->signal_clicked().connect([this] { later([this] { refresh(); }); });
+  banner->pack_start(*retry_, Gtk::PACK_SHRINK);
+  page->pack_start(*banner, Gtk::PACK_SHRINK);
   page->set_margin_bottom(16);
 
   body_ = make_vbox(8);
@@ -244,7 +251,15 @@ Gtk::ListBoxRow* PrintersPage::printer_row(const PrinterRecord& printer) {
     more.push_back({"Set as default", [this, name] { later([this, name] { set_default(name); }); }});
   }
   more.push_back({"Remove…", [this, name] { later([this, name] { remove_printer(name); }); }});
-  auto* menu = make_row_menu("More actions for " + name, more);
+  // TEST-PASS L33: a "…" menu holding only Remove is a button instead.
+  Gtk::Widget* menu = nullptr;
+  if (more.size() == 1) {
+    auto* remove = make_row_button("Remove…", "Remove " + shown);
+    remove->signal_clicked().connect([this, name] { later([this, name] { remove_printer(name); }); });
+    menu = remove;
+  } else {
+    menu = make_row_menu("More actions for " + shown, more);
+  }
   for (Gtk::Widget* widget : std::vector<Gtk::Widget*>{test, options, pause, menu}) {
     widget->set_sensitive(live);
     parts.actions->pack_start(*widget, Gtk::PACK_SHRINK);
@@ -290,8 +305,8 @@ void PrintersPage::refresh() {
   if (!snapshot_.available) {
     // Say what to do, not only what is wrong (TEST-PASS L32).
     status_->set_text(snapshot_.error.empty() || snapshot_.error == "CUPS is not running."
-                          ? "The printing service (CUPS) is not running. Start it or restart the computer; this "
-                            "page checks again each time you open it."
+                          ? "The printing service (CUPS) is not running. Start it or restart the computer, "
+                            "then choose Check again."
                           : snapshot_.error);
     if (auto* banner = status_->get_parent()) {
       banner->show();
@@ -299,6 +314,7 @@ void PrintersPage::refresh() {
     if (body_ != nullptr) {
       body_->set_sensitive(false);
     }
+    retry_->show();
   } else if (snapshot_.printers.empty()) {
     status_->set_text("No printers yet. Use Add printer to find one on the network or USB.");
     if (auto* banner = status_->get_parent()) {
@@ -314,6 +330,9 @@ void PrintersPage::refresh() {
     if (body_ != nullptr) {
       body_->set_sensitive(true);
     }
+  }
+  if (snapshot_.available) {
+    retry_->hide();
   }
   rebuild();
 }
