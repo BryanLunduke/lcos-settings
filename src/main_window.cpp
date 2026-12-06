@@ -24,6 +24,7 @@
 #include "pages/users_page.hpp"
 #include "pages/window_page.hpp"
 #include "pages/window_tweaks_page.hpp"
+#include "i18n.hpp"
 #include "logic/page_ids.hpp"
 #include "logic/window_fit.hpp"
 #include "ui_util.hpp"
@@ -218,11 +219,11 @@ MainWindow::MainWindow(XfconfStore& store)
       randr_(gdk_x11_display_get_xdisplay(gdk_display_get_default())),
       pointers_(gdk_x11_display_get_xdisplay(gdk_display_get_default())),
       infobar_reveal_(),
-      infobar_revert_("_Revert", true),
-      infobar_apply_("A_pply", true),
-      ok_("_OK", true),
-      apply_("_Apply", true),
-      cancel_("_Cancel", true) {
+      infobar_revert_(_("_Revert"), true),
+      infobar_apply_(_("A_pply"), true),
+      ok_(_("_OK"), true),
+      apply_(_("_Apply"), true),
+      cancel_(_("_Cancel"), true) {
   set_title("LCOS Command Center");
   // Height still changes. Width is locked in fit_to_screen so the section
   // list cannot be dragged off the side. Page dumps opt out so they can
@@ -261,28 +262,28 @@ MainWindow::MainWindow(XfconfStore& store)
       [this](const std::string& id) { mark_page(id); }));
 
   nav_ = {
-      {"overview", "Overview", "computer", "system version hostname memory processor graphics storage kernel uptime resolution xlibre quick settings dark style volume network bluetooth printer panel settings editor", "", PrivKind::Off, overview},
-      {"appearance", "Appearance", "preferences-desktop-theme", "style theme icons font size text bigger smaller dark light dpi antialias hinting toolbar scaling", "Look and Feel", PrivKind::Off, appearance},
-      {"desktop", "Desktop", "preferences-desktop-wallpaper", "wallpaper background picture image slideshow icons menus", "Look and Feel", PrivKind::Off, desktop},
-      {"window-manager", "Window Manager", "preferences-system-windows", "focus shortcuts title bar button layout theme placement", "Look and Feel", PrivKind::Off, windows},
-      {"window-tweaks", "Window Manager Tweaks", "preferences-system", "compositor cycling focus accessibility zoom placement tweaks", "Look and Feel", PrivKind::Off, tweaks},
-      {"notifications", "Notifications", "preferences-system-notifications", "notify theme position log applications timeout per-application", "Look and Feel", PrivKind::Off, notifications},
-      {"panel", "Panel", "org.xfce.panel", "xfce panel position size autohide length opacity plugins", "Look and Feel", PrivKind::Off, panel},
-      {"display", "Display", "preferences-desktop-display", "resolution refresh scale rotation mirror extend monitor primary reflection", "Hardware", PrivKind::Off, display},
-      {"sound", "Sound", "audio-volume-high", "volume mute output input microphone profile stream recording meter", "Hardware", PrivKind::Off, sound},
-      {"printers", "Printers", "printer", "cups queue default pause test page jobs add options", "Hardware", PrivKind::Off, printers},
-      {"power", "Power", "battery", "battery sleep suspend hibernate lid blank brightness lock screensaver screen saver buttons display blanking", "Hardware", PrivKind::Off, power},
-      {"keyboard", "Keyboard", "preferences-desktop-keyboard", "layout repeat shortcut model compose", "Hardware", PrivKind::Off, keyboard},
-      {"mouse", "Mouse", "input-mouse", "pointer touchpad scrolling cursor speed double click double-click acceleration", "Hardware", PrivKind::Off, mouse},
-      {"removable-media", "Removable Drives and Media", "drive-removable-media", "usb camera mount cd dvd printer tablet automount autorun multimedia input devices", "Hardware", PrivKind::Off, media},
-      {"network", "Network", "network-wired", "wired wifi wi-fi wireless hidden network ssid enterprise vpn ipv4 ipv6 dhcp dns connection password networkmanager saved import", "Network", PrivKind::Off, network},
-      {"bluetooth", "Bluetooth", "bluetooth", "adapter pair trust trusted discover bluez device names send files", "Network", PrivKind::Off, bluetooth},
-      {"date-time", "Date and Time", "appointment-soon", "clock timezone ntp calendar", "System", PrivKind::System, datetime},
-      {"language", "Language", "preferences-desktop-locale", "locale region format language", "System", PrivKind::Locale, language},
-      {"users", "Users", "system-users", "account password autologin real name picture administrator", "System", PrivKind::Accounts, users},
-      {"startup", "Startup", "system-run", "autostart session login logout suspend hibernate switch user", "System", PrivKind::Off, startup},
-      {"default-software", "Default Software", "preferences-other", "browser mail terminal mime utilities", "System", PrivKind::Off, software},
-      {"accessibility", "Accessibility", "preferences-desktop-accessibility", "keyboard mouse assistive sticky keys slow keys bounce keys mouse keys", "System", PrivKind::Off, accessibility},
+      {"overview", _("Overview"), "computer", "system version hostname memory processor graphics storage kernel uptime resolution xlibre quick settings dark style volume network bluetooth printer panel settings editor", "", PrivKind::Off, overview},
+      {"appearance", _("Appearance"), "preferences-desktop-theme", "style theme icons font size text bigger smaller dark light dpi antialias hinting toolbar scaling", "Look and Feel", PrivKind::Off, appearance},
+      {"desktop", _("Desktop"), "preferences-desktop-wallpaper", "wallpaper background picture image slideshow icons menus", "Look and Feel", PrivKind::Off, desktop},
+      {"window-manager", _("Window Manager"), "preferences-system-windows", "focus shortcuts title bar button layout theme placement", "Look and Feel", PrivKind::Off, windows},
+      {"window-tweaks", _("Window Manager Tweaks"), "preferences-system", "compositor cycling focus accessibility zoom placement tweaks", "Look and Feel", PrivKind::Off, tweaks},
+      {"notifications", _("Notifications"), "preferences-system-notifications", "notify theme position log applications timeout per-application", "Look and Feel", PrivKind::Off, notifications},
+      {"panel", _("Panel"), "org.xfce.panel", "xfce panel position size autohide length opacity plugins", "Look and Feel", PrivKind::Off, panel},
+      {"display", _("Display"), "preferences-desktop-display", "resolution refresh scale rotation mirror extend monitor primary reflection", "Hardware", PrivKind::Off, display},
+      {"sound", _("Sound"), "audio-volume-high", "volume mute output input microphone profile stream recording meter", "Hardware", PrivKind::Off, sound},
+      {"printers", _("Printers"), "printer", "cups queue default pause test page jobs add options", "Hardware", PrivKind::Off, printers},
+      {"power", _("Power"), "battery", "battery sleep suspend hibernate lid blank brightness lock screensaver screen saver buttons display blanking", "Hardware", PrivKind::Off, power},
+      {"keyboard", _("Keyboard"), "preferences-desktop-keyboard", "layout repeat shortcut model compose", "Hardware", PrivKind::Off, keyboard},
+      {"mouse", _("Mouse"), "input-mouse", "pointer touchpad scrolling cursor speed double click double-click acceleration", "Hardware", PrivKind::Off, mouse},
+      {"removable-media", _("Removable Drives and Media"), "drive-removable-media", "usb camera mount cd dvd printer tablet automount autorun multimedia input devices", "Hardware", PrivKind::Off, media},
+      {"network", _("Network"), "network-wired", "wired wifi wi-fi wireless hidden network ssid enterprise vpn ipv4 ipv6 dhcp dns connection password networkmanager saved import", "Network", PrivKind::Off, network},
+      {"bluetooth", _("Bluetooth"), "bluetooth", "adapter pair trust trusted discover bluez device names send files", "Network", PrivKind::Off, bluetooth},
+      {"date-time", _("Date and Time"), "appointment-soon", "clock timezone ntp calendar", "System", PrivKind::System, datetime},
+      {"language", _("Language"), "preferences-desktop-locale", "locale region format language", "System", PrivKind::Locale, language},
+      {"users", _("Users"), "system-users", "account password autologin real name picture administrator", "System", PrivKind::Accounts, users},
+      {"startup", _("Startup"), "system-run", "autostart session login logout suspend hibernate switch user", "System", PrivKind::Off, startup},
+      {"default-software", _("Default Software"), "preferences-other", "browser mail terminal mime utilities", "System", PrivKind::Off, software},
+      {"accessibility", _("Accessibility"), "preferences-desktop-accessibility", "keyboard mouse assistive sticky keys slow keys bounce keys mouse keys", "System", PrivKind::Off, accessibility},
   };
 
   auto* root = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
@@ -301,7 +302,7 @@ MainWindow::MainWindow(XfconfStore& store)
   auto* side = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
   side->set_hexpand(true);
   search_.get_style_context()->add_class("lcos-search");
-  search_.set_placeholder_text("Search settings");
+  search_.set_placeholder_text(_("Search settings"));
   search_.set_hexpand(true);
   set_accessible_name(search_, "Search settings");
   auto* side_box = Gtk::manage(new SideChrome());
@@ -379,7 +380,7 @@ MainWindow::MainWindow(XfconfStore& store)
   auto* bang = Gtk::manage(new Gtk::Label("!"));
   bang->get_style_context()->add_class("lcos-infobar-icon");
   auto* words = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 1));
-  auto* bar_title = Gtk::manage(new Gtk::Label("You have unsaved changes"));
+  auto* bar_title = Gtk::manage(new Gtk::Label(_("You have unsaved changes")));
   bar_title->set_halign(Gtk::ALIGN_START);
   bar_title->get_style_context()->add_class("lcos-strong");
   infobar_detail_.set_halign(Gtk::ALIGN_START);
@@ -749,7 +750,7 @@ void MainWindow::build_sidebar() {
     adopt_nav_focus(row, true);
     return true;
   });
-  search_empty_ = Gtk::manage(new Gtk::Label("No matching settings"));
+  search_empty_ = Gtk::manage(new Gtk::Label(_("No matching settings")));
   search_empty_->set_halign(Gtk::ALIGN_START);
   search_empty_->set_xalign(0);
   search_empty_->set_margin_top(8);
@@ -925,6 +926,10 @@ void MainWindow::show_page(const std::string& id) {
   }
   const int index = nav_index(page);
   if (index < 0) {
+    // TEST-PASS L9: say so instead of silently showing another page.
+    if (!page.empty()) {
+      g_message("Unknown page \"%s\"; see lcos-settings --list-pages.", page.c_str());
+    }
     return;
   }
   if (nav_depth_ > 0) {
@@ -1212,15 +1217,17 @@ MainWindow::CloseChoice MainWindow::confirm_close() {
   if (count <= 0) {
     return CloseChoice::Discard;
   }
-  const std::string title =
-      count == 1 ? "Discard 1 change?" : "Discard " + std::to_string(count) + " changes?";
+  // Plural forms come from the catalogue, not string concatenation.
+  gchar* counted = g_strdup_printf(ngettext("Discard %d change?", "Discard %d changes?", count), count);
+  const std::string title = counted;
+  g_free(counted);
   Gtk::MessageDialog dialog(*this, title, false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_NONE, true);
   dialog.set_title("LCOS Command Center");
   dialog.set_secondary_text(
-      "Keep editing returns to this window. Discard puts the changes back. Apply and close keeps them.");
-  dialog.add_button("Keep editing", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Discard", Gtk::RESPONSE_REJECT);
-  dialog.add_button("Apply and close", Gtk::RESPONSE_OK);
+      _("Keep editing returns to this window. Discard puts the changes back. Apply and close keeps them."));
+  dialog.add_button(_("Keep editing"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Discard"), Gtk::RESPONSE_REJECT);
+  dialog.add_button(_("Apply and close"), Gtk::RESPONSE_OK);
   dialog.set_default_response(Gtk::RESPONSE_CANCEL);
   const int response = dialog.run();
   if (response == Gtk::RESPONSE_OK) {

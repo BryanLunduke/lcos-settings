@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "application.hpp"
+#include "i18n.hpp"
+
+#include <clocale>
 #include "bt_agent_app.hpp"
 #include "logic/page_ids.hpp"
 
@@ -10,6 +13,11 @@
 #include <vector>
 
 int main(int argc, char* argv[]) {
+  // Message catalogues: /usr/share/locale/<lang>/LC_MESSAGES/lcos-settings.mo
+  setlocale(LC_ALL, "");
+  bindtextdomain(GETTEXT_PACKAGE, LOCALEDIR);
+  bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
+  textdomain(GETTEXT_PACKAGE);
   g_set_prgname("lcos-settings");
   g_set_application_name("LCOS Command Center");
   if (g_getenv("GDK_BACKEND") == nullptr) {

@@ -2,6 +2,8 @@
 
 #include "bt_agent_app.hpp"
 
+#include "i18n.hpp"
+
 #include "logic/bluetooth_model.hpp"
 #include "logic/ui_copy.hpp"
 #include "ui_util.hpp"
@@ -111,8 +113,8 @@ Gtk::Dialog* entry_dialog(const std::string& heading, const std::string& text, G
   auto* entry = Gtk::manage(new Gtk::Entry());
   set_accessible_name(*entry, heading);
   column->pack_start(*entry, Gtk::PACK_SHRINK);
-  dialog->add_button("_Cancel", Gtk::RESPONSE_CANCEL);
-  dialog->add_button("_Pair", Gtk::RESPONSE_OK);
+  dialog->add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog->add_button(_("_Pair"), Gtk::RESPONSE_OK);
   dialog->show_all();
   guard_accept(*dialog, Gtk::RESPONSE_CANCEL);
   // Enter in the field pairs only once something was typed into it.
@@ -223,8 +225,8 @@ void GtkBtPrompter::ask_choice(int id, BtAskKind kind, const std::string& title,
   place(*dialog);
   prepare_dialog(*dialog);
   dialog->get_content_area()->pack_start(*prompt_head(title, question, nullptr), Gtk::PACK_SHRINK);
-  const char* no = kind == BtAskKind::Push ? "_Decline" : "_Reject";
-  const char* yes = kind == BtAskKind::Push ? "_Accept" : kind == BtAskKind::Pair ? "_Pair" : "_Allow";
+  const char* no = kind == BtAskKind::Push ? _("_Decline") : _("_Reject");
+  const char* yes = kind == BtAskKind::Push ? _("_Accept") : kind == BtAskKind::Pair ? _("_Pair") : _("_Allow");
   dialog->add_button(no, Gtk::RESPONSE_CANCEL);
   dialog->add_button(yes, Gtk::RESPONSE_OK);
   dialog->signal_response().connect([this, id, done](int response) {
@@ -246,8 +248,8 @@ void GtkBtPrompter::ask_confirm_code(int id, const std::string& device, const st
       *prompt_head("Pair with " + device + "?", "Confirm that this code is on " + device + ".", &column),
       Gtk::PACK_SHRINK);
   column->pack_start(*code_label(code), Gtk::PACK_SHRINK);
-  dialog->add_button("_Reject", Gtk::RESPONSE_CANCEL);
-  dialog->add_button("_Pair", Gtk::RESPONSE_OK);
+  dialog->add_button(_("_Reject"), Gtk::RESPONSE_CANCEL);
+  dialog->add_button(_("_Pair"), Gtk::RESPONSE_OK);
   dialog->signal_response().connect([this, id, done](int response) {
     finish(id);
     done(response == Gtk::RESPONSE_OK);
@@ -299,7 +301,7 @@ int run_bluetooth_agent(int argc, char** argv) {
   char** app_args = app_argv;
   // The prompts read "Bluetooth" in the taskbar, not "Lcos-settings".
   g_set_prgname("lcos-bluetooth");
-  g_set_application_name("Bluetooth");
+  g_set_application_name(_("Bluetooth"));
   Gtk::Window::set_default_icon_name("bluetooth");
   auto app = Gtk::Application::create(app_argc, app_args, "org.lunduke.LcosSettings.BluetoothAgent",
                                       Gio::APPLICATION_FLAGS_NONE);

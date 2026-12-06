@@ -1,0 +1,4 @@
+# Source files with translatable strings, relative to the top directory.
+src/main_window.cpp
+src/bt_agent_app.cpp
+src/logic/printers.cpp

@@ -1,0 +1,192 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the lcos-settings package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: lcos-settings\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-06 10:47-0600\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/main_window.cpp:222
+msgid "_Revert"
+msgstr ""
+
+#: src/main_window.cpp:223
+msgid "A_pply"
+msgstr ""
+
+#: src/main_window.cpp:224
+msgid "_OK"
+msgstr ""
+
+#: src/main_window.cpp:225
+msgid "_Apply"
+msgstr ""
+
+#: src/main_window.cpp:226 src/bt_agent_app.cpp:116
+msgid "_Cancel"
+msgstr ""
+
+#: src/main_window.cpp:265
+msgid "Overview"
+msgstr ""
+
+#: src/main_window.cpp:266
+msgid "Appearance"
+msgstr ""
+
+#: src/main_window.cpp:267
+msgid "Desktop"
+msgstr ""
+
+#: src/main_window.cpp:268
+msgid "Window Manager"
+msgstr ""
+
+#: src/main_window.cpp:269
+msgid "Window Manager Tweaks"
+msgstr ""
+
+#: src/main_window.cpp:270
+msgid "Notifications"
+msgstr ""
+
+#: src/main_window.cpp:271
+msgid "Panel"
+msgstr ""
+
+#: src/main_window.cpp:272
+msgid "Display"
+msgstr ""
+
+#: src/main_window.cpp:273
+msgid "Sound"
+msgstr ""
+
+#: src/main_window.cpp:274
+msgid "Printers"
+msgstr ""
+
+#: src/main_window.cpp:275
+msgid "Power"
+msgstr ""
+
+#: src/main_window.cpp:276
+msgid "Keyboard"
+msgstr ""
+
+#: src/main_window.cpp:277
+msgid "Mouse"
+msgstr ""
+
+#: src/main_window.cpp:278
+msgid "Removable Drives and Media"
+msgstr ""
+
+#: src/main_window.cpp:279
+msgid "Network"
+msgstr ""
+
+#: src/main_window.cpp:280 src/bt_agent_app.cpp:304
+msgid "Bluetooth"
+msgstr ""
+
+#: src/main_window.cpp:281
+msgid "Date and Time"
+msgstr ""
+
+#: src/main_window.cpp:282
+msgid "Language"
+msgstr ""
+
+#: src/main_window.cpp:283
+msgid "Users"
+msgstr ""
+
+#: src/main_window.cpp:284
+msgid "Startup"
+msgstr ""
+
+#: src/main_window.cpp:285
+msgid "Default Software"
+msgstr ""
+
+#: src/main_window.cpp:286
+msgid "Accessibility"
+msgstr ""
+
+#: src/main_window.cpp:305
+msgid "Search settings"
+msgstr ""
+
+#: src/main_window.cpp:383
+msgid "You have unsaved changes"
+msgstr ""
+
+#: src/main_window.cpp:753
+msgid "No matching settings"
+msgstr ""
+
+#. Plural forms come from the catalogue, not string concatenation.
+#: src/main_window.cpp:1217
+#, c-format
+msgid "Discard %d change?"
+msgid_plural "Discard %d changes?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/main_window.cpp:1223
+msgid ""
+"Keep editing returns to this window. Discard puts the changes back. Apply "
+"and close keeps them."
+msgstr ""
+
+#: src/main_window.cpp:1224
+msgid "Keep editing"
+msgstr ""
+
+#: src/main_window.cpp:1225
+msgid "Discard"
+msgstr ""
+
+#: src/main_window.cpp:1226
+msgid "Apply and close"
+msgstr ""
+
+#: src/bt_agent_app.cpp:117 src/bt_agent_app.cpp:229 src/bt_agent_app.cpp:252
+msgid "_Pair"
+msgstr ""
+
+#: src/bt_agent_app.cpp:228
+msgid "_Decline"
+msgstr ""
+
+#: src/bt_agent_app.cpp:228 src/bt_agent_app.cpp:251
+msgid "_Reject"
+msgstr ""
+
+#: src/bt_agent_app.cpp:229
+msgid "_Accept"
+msgstr ""
+
+#: src/bt_agent_app.cpp:229
+msgid "_Allow"
+msgstr ""
+
+#: src/logic/printers.cpp:131
+#, c-format
+msgid "%lu printer found."
+msgid_plural "%lu printers found."
+msgstr[0] ""
+msgstr[1] ""

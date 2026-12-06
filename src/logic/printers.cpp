@@ -3,6 +3,7 @@
 #include "logic/printers.hpp"
 
 #include <glib.h>
+#include <glib/gi18n.h>
 
 #include <algorithm>
 #include <cctype>
@@ -127,7 +128,11 @@ std::string printer_unique_queue_name(const std::string& name, const std::vector
 }
 
 std::string printer_found_text(std::size_t count) {
-  return std::to_string(count) + (count == 1 ? " printer found." : " printers found.");
+  gchar* text = g_strdup_printf(ngettext("%lu printer found.", "%lu printers found.", static_cast<unsigned long>(count)),
+                                static_cast<unsigned long>(count));
+  std::string out = text;
+  g_free(text);
+  return out;
 }
 
 std::string printer_name_decode(const std::string& text) {
