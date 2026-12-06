@@ -502,7 +502,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   signal_realize().connect(sigc::mem_fun(*this, &DesktopPage::watch_monitors));
   {
     Freeze freeze(freeze_);
-    const std::string saved = store_.get_string(kChannel, property("last-image"), "");
+    const std::string saved = store_.get_string(kChannel, read_property("last-image"), "");
     std::string start = first_wallpaper_dir();
     if (!saved.empty()) {
       const auto slash = saved.find_last_of('/');
@@ -583,6 +583,25 @@ std::string DesktopPage::property(const std::string& leaf) const {
   return backdrop_property(0, monitor, workspace_index(), leaf);
 }
 
+// xfdesktop writes the backdrop under the output name (eDP-1) but older
+// settings, and the LCOS defaults, use monitor0, monitor1 and so on. Read the
+// named key first and fall back to the numbered one, so a wallpaper that is
+// set is shown (M15). Writes always use the named key.
+std::string DesktopPage::read_property(const std::string& leaf) const {
+  const std::string named = property(leaf);
+  if (store_.has(kChannel, named)) {
+    return named;
+  }
+  const int index = monitor_.get_active_row_number();
+  if (index >= 0) {
+    const std::string numbered = backdrop_property(0, std::to_string(index), workspace_index(), leaf);
+    if (store_.has(kChannel, numbered)) {
+      return numbered;
+    }
+  }
+  return named;
+}
+
 void DesktopPage::write_uint(const char* leaf, unsigned value) {
   store_.set_uint(kChannel, property(leaf), value);
 }
@@ -593,35 +612,35 @@ void DesktopPage::write_bool(const char* leaf, bool value) {
 
 void DesktopPage::reload_fields() {
   Freeze freeze(freeze_);
-  const unsigned image_style = store_.get_uint(kChannel, property("image-style"), 5);
+  const unsigned image_style = store_.get_uint(kChannel, read_property("image-style"), 5);
   style_.set_active_id(std::to_string(image_style));
   if (style_.get_active_row_number() < 0) {
     style_.set_active_id("5");
   }
-  const unsigned colors = store_.get_uint(kChannel, property("color-style"), 0);
+  const unsigned colors = store_.get_uint(kChannel, read_property("color-style"), 0);
   color_style_.set_active_id(std::to_string(colors));
   if (color_style_.get_active_row_number() < 0) {
     color_style_.set_active(0);
   }
-  color1_.set_rgba(color_from(store_.get_doubles(kChannel, property("rgba1")), 0.18, 0.27, 0.38));
-  color2_.set_rgba(color_from(store_.get_doubles(kChannel, property("rgba2")), 0.05, 0.08, 0.12));
+  color1_.set_rgba(color_from(store_.get_doubles(kChannel, read_property("rgba1")), 0.18, 0.27, 0.38));
+  color2_.set_rgba(color_from(store_.get_doubles(kChannel, read_property("rgba2")), 0.05, 0.08, 0.12));
   const int color_index = color_style_.get_active_row_number();
   color1_.set_sensitive(color_index != 3);
   color2_.set_sensitive(color_index == 1 || color_index == 2);
 
   all_workspaces_.set_active(store_.get_bool(kChannel, "/backdrop/single-workspace-mode", false));
-  cycle_.set_active(store_.get_bool(kChannel, property("backdrop-cycle-enable"), false));
-  const unsigned period = store_.get_uint(kChannel, property("backdrop-cycle-period"), 1);
+  cycle_.set_active(store_.get_bool(kChannel, read_property("backdrop-cycle-enable"), false));
+  const unsigned period = store_.get_uint(kChannel, read_property("backdrop-cycle-period"), 1);
   cycle_period_.set_active_id(std::to_string(period));
   if (cycle_period_.get_active_row_number() < 0) {
     cycle_period_.set_active(1);
   }
-  const unsigned timer = store_.get_uint(kChannel, property("backdrop-cycle-timer"), 10);
+  const unsigned timer = store_.get_uint(kChannel, read_property("backdrop-cycle-timer"), 10);
   cycle_timer_.set_value(timer == 0 ? 10 : timer);
-  cycle_random_.set_active(store_.get_bool(kChannel, property("backdrop-cycle-random-order"), false));
+  cycle_random_.set_active(store_.get_bool(kChannel, read_property("backdrop-cycle-random-order"), false));
   sync_cycle();
 
-  const std::string image = store_.get_string(kChannel, property("last-image"), "");
+  const std::string image = store_.get_string(kChannel, read_property("last-image"), "");
   if (image_caption_ != nullptr) {
     image_caption_->set_text(picture_caption(image));
     image_caption_->set_tooltip_text(image);

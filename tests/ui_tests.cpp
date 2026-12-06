@@ -1433,6 +1433,18 @@ void test_polish_saver(lcos::MainWindow& window) {
   expect(details->get_visible() == was_on, "power: turning the saver back restores the controls");
 }
 
+// M15: a wallpaper stored under monitor0 shows up even when the output is
+// named something else (the Xvfb output is "screen").
+void test_wallpaper_numbered_key(lcos::MainWindow& window) {
+  window.show_page("desktop");
+  flush_ui();
+  auto* label = dynamic_cast<Gtk::Label*>(find_if(window, [](Gtk::Widget& widget) {
+    auto* l = dynamic_cast<Gtk::Label*>(&widget);
+    return l != nullptr && l->get_text().find("lcos-m15-wall.jpg") != Glib::ustring::npos;
+  }));
+  expect(label != nullptr, "Desktop shows a wallpaper that is stored under monitor0");
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -1446,6 +1458,8 @@ int run_checks(int scale) {
     std::cerr << "xfconf: " << error << "\n";
     return 1;
   }
+  const std::string m15_key = "/backdrop/screen0/monitor0/workspace0/last-image";
+  store.set_string_untracked("xfce4-desktop", m15_key, "/nonexistent/lcos-m15-wall.jpg");
   auto window = std::make_unique<lcos::MainWindow>(store);
   window->show();
   window->present();
@@ -1471,7 +1485,9 @@ int run_checks(int scale) {
   test_polish_rows(*window, scale);
   test_polish_dialogs(*window);
   test_polish_saver(*window);
+  test_wallpaper_numbered_key(*window);
   window.reset();
+  store.reset_untracked("xfce4-desktop", m15_key, false);
   if (failures != 0) {
     std::cerr << failures << " ui check(s) failed at scale " << scale << "\n";
     return 1;
