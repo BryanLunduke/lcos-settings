@@ -893,7 +893,22 @@ void action_add_user(const std::string& token, const std::string& name, const st
     run_command({"userdel", "-r", name}, "");
     fail("could not set the password");
   }
-  if (kind == "administrator" && !run_command({"usermod", "-a", "-G", "sudo", name}, "")) {
+  // CODE-REVIEW #12: the same desktop groups the installer gives, so the
+  // account can use sound, drives, networks and (as administrator) manage
+  // printers.
+  std::string joined;
+  for (const auto& group_name : lcos::new_account_groups(kind)) {
+    if (getgrnam(group_name.c_str()) == nullptr) {
+      continue;
+    }
+    joined += (joined.empty() ? "" : ",") + group_name;
+  }
+  endgrent();
+  if (kind == "administrator" && joined.find("sudo") == std::string::npos) {
+    run_command({"userdel", "-r", name}, "");
+    fail("could not create the account");
+  }
+  if (!joined.empty() && !run_command({"usermod", "-a", "-G", joined, name}, "")) {
     run_command({"userdel", "-r", name}, "");
     fail("could not create the account");
   }

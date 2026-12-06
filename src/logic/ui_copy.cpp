@@ -248,7 +248,10 @@ bool parse_minutes_text(const std::string& text, const char* zero_word, int* min
 }
 
 bool page_is_live(const std::string& page_id) {
-  return page_id == "network" || page_id == "printers" || page_id == "bluetooth" || page_id == "sound";
+  // Date and Time and Language apply through their own Set buttons at
+  // once, so they are live pages too (TEST-PASS L44).
+  return page_id == "network" || page_id == "printers" || page_id == "bluetooth" || page_id == "sound" ||
+         page_id == "date-time" || page_id == "language";
 }
 
 // Live pages always show Close (TEST-PASS M1): their own pending edits use

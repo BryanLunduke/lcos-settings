@@ -108,8 +108,8 @@ LanguagePage::LanguagePage(PrivSession& session, Gtk::Window& parent)
   form.add_control(*apply_button);
   page->pack_start(*make_frame("Locale", *locale_box), Gtk::PACK_SHRINK);
   auto* note = make_note(
-      "Pick a language by its name. Set language turns on a locale that is not generated yet. "
-      "Keyboard layouts are on the Keyboard page.");
+      "Pick a language by its name, then choose Set language. A language that is not installed yet is "
+      "installed first. Keyboard layouts are on the Keyboard page.");
   page->pack_start(*note, Gtk::PACK_SHRINK);
   auto refresh_preview = [this, preview] {
     const std::string code = language_.get_active_id();
@@ -145,7 +145,7 @@ void LanguagePage::show_matching(const Glib::ustring& query) {
     }
     std::string label = pretty == locale.name ? locale.name : pretty + "  —  " + locale.name;
     if (!locale.generated) {
-      label += " (not generated)";
+      label += " (not installed yet)";
     }
     language_.append(locale.name, label);
   }
@@ -168,7 +168,7 @@ void LanguagePage::fill(Gtk::ComboBoxText& combo, bool same_as_language) {
     const std::string pretty = locale_display_name(locale.name);
     std::string label = pretty == locale.name ? locale.name : pretty + "  —  " + locale.name;
     if (!locale.generated) {
-      label += " (not generated)";
+      label += " (not installed yet)";
     }
     combo.append(locale.name, label);
   }

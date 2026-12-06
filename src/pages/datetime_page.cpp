@@ -103,6 +103,8 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   zone_scroll->set_size_request(-1, 240);
   zone_scroll->add(zones_view_);
   zone_box->pack_start(*zone_scroll, Gtk::PACK_SHRINK);
+  // The zone changes as soon as you choose it (double-click or Set); the
+  // page is a live page with Close in the footer (TEST-PASS L44, M1).
   auto* set_zone = Gtk::manage(new Gtk::Button("_Set time zone", true));
   set_zone->set_halign(Gtk::ALIGN_START);
   zone_box->pack_start(*set_zone, Gtk::PACK_SHRINK);
@@ -121,9 +123,9 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   set_button->set_halign(Gtk::ALIGN_START);
   set_time_ = set_button;
   set_box->pack_start(*set_button, Gtk::PACK_SHRINK);
-  auto* ntp_note = make_label(
-      "Automatic time uses chrony, which LCOS starts from sysvinit. The clock can be set by hand only while that is off.");
-  ntp_note->set_line_wrap(true);
+  // TEST-PASS L44: wraps inside the card and says what it means for you.
+  auto* ntp_note = make_note(
+      "Automatic time keeps the clock right over the internet. Turn it off to set the date and time by hand.");
   set_box->pack_start(*ntp_note, Gtk::PACK_SHRINK);
   scroll_page->pack_start(*make_frame("Date and time", *set_box), Gtk::PACK_SHRINK);
 
@@ -269,6 +271,9 @@ bool DateTimePage::discard_pending() {
 void DateTimePage::load_zones() {
   zones_.clear();
   collect_zones("/usr/share/zoneinfo", "", zones_);
+  zones_.erase(std::remove_if(zones_.begin(), zones_.end(),
+                              [](const std::string& zone) { return !timezone_listed(zone); }),
+               zones_.end());
   std::sort(zones_.begin(), zones_.end());
   show_zones();
 }
@@ -293,7 +298,7 @@ void DateTimePage::show_zones() {
     }
     auto row = zone_store_->append();
     (*row)[zone_columns_.name] = zone;
-    if (zone == current) {
+    if (zone == current || (zone == "UTC" && current == "Etc/UTC")) {
       selected = row;
     }
   }

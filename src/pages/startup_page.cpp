@@ -145,7 +145,9 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
   apps_view_.append_column("On", *toggle);
   apps_view_.get_column(0)->add_attribute(toggle->property_active(), columns_.enabled);
   apps_view_.append_column("Application", columns_.name);
-  apps_view_.append_column("Command", columns_.command);
+  // TEST-PASS L45: what the entry does, not its command line (which is in
+  // the tooltip and the Edit dialog).
+  apps_view_.append_column("Description", columns_.detail);
   fit_tree_view(apps_view_);
   apps_view_.set_has_tooltip(true);
   apps_view_.signal_query_tooltip().connect(
@@ -168,7 +170,7 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
           if (!text.empty()) {
             text += "\n";
           }
-          text += "System entry. Remove only hides it (Hidden=true).";
+          text += "Comes with the system. Remove only turns it off for you.";
         }
         if (text.empty()) {
           return false;
@@ -329,6 +331,7 @@ void StartupPage::reload_apps() {
     }
     (*iter)[columns_.name] = name;
     (*iter)[columns_.command] = row.command;
+    (*iter)[columns_.detail] = autostart_detail(row.comment, row.command);
     (*iter)[columns_.id] = row.id;
     (*iter)[columns_.removable] = row.removable;
     (*iter)[columns_.show_in_xfce] = row.show_in_xfce;

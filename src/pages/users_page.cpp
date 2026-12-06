@@ -25,6 +25,12 @@
 
 namespace lcos {
 namespace {
+constexpr const char* kAccountTypeHelp =
+    "Everyone can use sound, printers, removable drives, and networks. Administrators can also "
+    "install software, change system settings, and add or remove printers.";
+}  // namespace
+
+namespace {
 
 std::string read_text(const std::string& path) {
   std::ifstream in(path);
@@ -267,6 +273,8 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   username_value_->set_hexpand(true);
   form.add("Username", *username_value_);
   form.add("Account type", type_);
+  // CODE-REVIEW #12: say what the type allows, including printers.
+  type_.set_tooltip_text(kAccountTypeHelp);
   auto* password_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
   auto* dots = Gtk::manage(new Gtk::Label("● ● ● ● ● ● ● ●"));
   dots->set_halign(Gtk::ALIGN_START);
@@ -618,6 +626,9 @@ void UsersPage::add_user() {
   grid->attach(*confirm, 1, 3, 1, 1);
   grid->attach(*make_label("Account type"), 0, 4, 1, 1);
   grid->attach(*kind, 1, 4, 1, 1);
+  auto* kind_note = make_note(kAccountTypeHelp);
+  kind_note->set_max_width_chars(48);
+  grid->attach(*kind_note, 1, 5, 1, 1);
   auto* error = Gtk::manage(new Gtk::Label(""));
   error->set_halign(Gtk::ALIGN_START);
   error->set_xalign(0);

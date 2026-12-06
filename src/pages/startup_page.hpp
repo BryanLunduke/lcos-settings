@@ -41,6 +41,7 @@ class StartupPage : public SettingsPage {
       add(id);
       add(removable);
       add(show_in_xfce);
+      add(detail);
     }
     Gtk::TreeModelColumn<bool> enabled;
     Gtk::TreeModelColumn<Glib::ustring> name;
@@ -48,6 +49,7 @@ class StartupPage : public SettingsPage {
     Gtk::TreeModelColumn<Glib::ustring> id;
     Gtk::TreeModelColumn<bool> removable;
     Gtk::TreeModelColumn<bool> show_in_xfce;
+    Gtk::TreeModelColumn<Glib::ustring> detail;
   };
 
   void reload_apps();
