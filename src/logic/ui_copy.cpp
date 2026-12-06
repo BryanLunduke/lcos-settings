@@ -177,11 +177,14 @@ std::vector<Pill> bluetooth_pills(const BtDevice& device) {
   return pills;
 }
 
+// Every row has a second line, so paired and unpaired rows are the same
+// height: the kind of device, after "Not paired" when it is not.
 std::string bluetooth_row_summary(const BtDevice& device) {
+  const std::string kind = bluetooth_device_kind(device.icon);
   if (!device.paired && !device.connected) {
-    return "Not paired";
+    return "Not paired · " + kind;
   }
-  return {};
+  return kind;
 }
 
 std::string bluetooth_row_tooltip(const BtDevice& device) {

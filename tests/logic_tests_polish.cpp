@@ -157,7 +157,12 @@ void test_bluetooth_copy() {
   EXPECT(pills.size() == 1 && pills[0].text == "Paired");
   phone.paired = false;
   EXPECT(lcos::bluetooth_pills(phone).empty());
-  EXPECT(lcos::bluetooth_row_summary(phone) == "Not paired");
+  EXPECT(lcos::bluetooth_row_summary(phone) == "Not paired · Device");
+  phone.icon = "phone";
+  EXPECT(lcos::bluetooth_row_summary(phone) == "Not paired · Phone");
+  phone.paired = true;
+  EXPECT(lcos::bluetooth_row_summary(phone) == "Phone");
+  phone.paired = false;
   EXPECT(lcos::bluetooth_code_display("004821") == "004 821");
   EXPECT(lcos::bluetooth_code_display("0000") == "0000");
   EXPECT(lcos::bluetooth_code_display("12a456") == "12a456");
