@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/notifications_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/notify_log.hpp"
 #include "ui_util.hpp"
@@ -50,39 +51,39 @@ void collect_themes(const std::string& root, std::set<std::string>& names) {
 NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
     : store_(store), parent_(parent), opacity_(Gtk::ORIENTATION_HORIZONTAL) {
   begin_mnemonic_page();
-  display_fields_.append("full", "Icon, summary, and body");
-  display_fields_.append("icon-summary", "Icon and summary");
-  display_fields_.append("icon-appname", "Icon and application name");
-  show_on_.append("active-monitor", "Monitor with the mouse pointer");
-  show_on_.append("primary-monitor", "Primary monitor");
-  show_on_.append("all-monitors", "All monitors");
-  location_.append("top-left", "Top left");
-  location_.append("bottom-left", "Bottom left");
-  location_.append("top-right", "Top right");
-  location_.append("bottom-right", "Bottom right");
-  location_.append("top-center", "Top center");
-  location_.append("bottom-center", "Bottom center");
-  datetime_.append("locale-default", "Locale default");
-  datetime_.append("relative-times", "Relative times");
+  display_fields_.append("full", _("Icon, summary, and body"));
+  display_fields_.append("icon-summary", _("Icon and summary"));
+  display_fields_.append("icon-appname", _("Icon and application name"));
+  show_on_.append("active-monitor", _("Monitor with the mouse pointer"));
+  show_on_.append("primary-monitor", _("Primary monitor"));
+  show_on_.append("all-monitors", _("All monitors"));
+  location_.append("top-left", _("Top left"));
+  location_.append("bottom-left", _("Bottom left"));
+  location_.append("top-right", _("Top right"));
+  location_.append("bottom-right", _("Bottom right"));
+  location_.append("top-center", _("Top center"));
+  location_.append("bottom-center", _("Bottom center"));
+  datetime_.append("locale-default", _("Locale default"));
+  datetime_.append("relative-times", _("Relative times"));
   datetime_.append("iso8601", "ISO8601");
-  datetime_.append("custom", "Custom");
-  log_level_.append("not-fully-shown", "Only when not fully shown");
-  log_level_.append("always", "Always");
-  log_apps_.append("all", "All");
-  log_apps_.append("except-blocked", "All except blocked");
-  log_apps_.append("only-blocked", "Only blocked");
+  datetime_.append("custom", _("Custom"));
+  log_level_.append("not-fully-shown", _("Only when not fully shown"));
+  log_level_.append("always", _("Always"));
+  log_apps_.append("all", _("All"));
+  log_apps_.append("except-blocked", _("All except blocked"));
+  log_apps_.append("only-blocked", _("Only blocked"));
 
-  do_not_disturb_.set_label("Do not disturb");
-  gauge_ignores_.set_label("Always show percent-value notifications");
-  mute_sounds_.set_label("Mute sounds");
-  min_width_enabled_.set_label("Minimum notification width");
-  expire_enabled_.set_label("Disappear after a timeout");
-  expire_override_.set_label("Honor the time requested by the application");
-  fadeout_.set_label("Fade out when a notification closes");
-  slideout_.set_label("Slide out when a notification closes");
-  text_with_gauge_.set_label("Show text with percent-value notifications");
-  log_enabled_.set_label("Keep a notification log");
-  log_limit_.set_label("Limit the log size");
+  do_not_disturb_.set_label(_("Do not disturb"));
+  gauge_ignores_.set_label(_("Always show percent-value notifications"));
+  mute_sounds_.set_label(_("Mute sounds"));
+  min_width_enabled_.set_label(_("Minimum notification width"));
+  expire_enabled_.set_label(_("Disappear after a timeout"));
+  expire_override_.set_label(_("Honor the time requested by the application"));
+  fadeout_.set_label(_("Fade out when a notification closes"));
+  slideout_.set_label(_("Slide out when a notification closes"));
+  text_with_gauge_.set_label(_("Show text with percent-value notifications"));
+  log_enabled_.set_label(_("Keep a notification log"));
+  log_limit_.set_label(_("Limit the log size"));
 
   opacity_.set_range(0.1, 1.0);
   opacity_.set_increments(0.05, 0.1);
@@ -104,50 +105,50 @@ NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
   general->set_border_width(0);
   auto* shown = make_vbox(8);
   FormGrid shown_form(220);
-  shown_form.add("When displaying notifications, show", display_fields_);
-  shown_form.add("Show notifications on", show_on_);
+  shown_form.add(_("When displaying notifications, show"), display_fields_);
+  shown_form.add(_("Show notifications on"), show_on_);
   shown->pack_start(shown_form.grid(), Gtk::PACK_SHRINK);
-  general->pack_start(*make_frame("What is shown", *shown), Gtk::PACK_SHRINK);
+  general->pack_start(*make_frame(_("What is shown"), *shown), Gtk::PACK_SHRINK);
   auto* quiet = make_vbox(8);
   FormGrid quiet_form(220);
   quiet_form.add_control(do_not_disturb_);
   quiet_form.add_control(gauge_ignores_);
   quiet_form.add_control(mute_sounds_);
   quiet->pack_start(quiet_form.grid(), Gtk::PACK_SHRINK);
-  general->pack_start(*make_frame("Quiet", *quiet), Gtk::PACK_SHRINK);
+  general->pack_start(*make_frame(_("Quiet"), *quiet), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*general), "General");
 
   auto* appearance = make_vbox(8);
   appearance->set_border_width(0);
   auto* look_box = make_vbox(8);
   FormGrid look(220);
-  look.add("Theme", theme_);
-  look.add("Position", location_);
-  look.add("Opacity", opacity_);
+  look.add(_("Theme"), theme_);
+  look.add(_("Position"), location_);
+  look.add(_("Opacity"), opacity_);
   look_box->pack_start(look.grid(), Gtk::PACK_SHRINK);
-  appearance->pack_start(*make_frame("Look", *look_box), Gtk::PACK_SHRINK);
+  appearance->pack_start(*make_frame(_("Look"), *look_box), Gtk::PACK_SHRINK);
   auto* timing = make_vbox(8);
   FormGrid timing_form(220);
   timing_form.add_control(min_width_enabled_);
-  timing_form.add("Width", min_width_);
+  timing_form.add(_("Width"), min_width_);
   timing_form.add_control(expire_enabled_);
-  timing_form.add("Seconds", expire_timeout_);
+  timing_form.add(_("Seconds"), expire_timeout_);
   timing_form.add_control(expire_override_);
   timing->pack_start(timing_form.grid(), Gtk::PACK_SHRINK);
-  appearance->pack_start(*make_frame("Size and timing", *timing), Gtk::PACK_SHRINK);
+  appearance->pack_start(*make_frame(_("Size and timing"), *timing), Gtk::PACK_SHRINK);
   auto* motion = make_vbox(8);
   FormGrid motion_form(220);
   motion_form.add_control(fadeout_);
   motion_form.add_control(slideout_);
   motion->pack_start(motion_form.grid(), Gtk::PACK_SHRINK);
-  appearance->pack_start(*make_frame("Motion", *motion), Gtk::PACK_SHRINK);
+  appearance->pack_start(*make_frame(_("Motion"), *motion), Gtk::PACK_SHRINK);
   auto* text = make_vbox(8);
   FormGrid text_form(220);
   text_form.add_control(text_with_gauge_);
-  text_form.add("Date format", datetime_);
-  text_form.add("Custom format", datetime_custom_);
+  text_form.add(_("Date format"), datetime_);
+  text_form.add(_("Custom format"), datetime_custom_);
   text->pack_start(text_form.grid(), Gtk::PACK_SHRINK);
-  appearance->pack_start(*make_frame("Text", *text), Gtk::PACK_SHRINK);
+  appearance->pack_start(*make_frame(_("Text"), *text), Gtk::PACK_SHRINK);
   auto* preview = Gtk::manage(new Gtk::Button("Show preview"));
   preview->set_halign(Gtk::ALIGN_START);
   preview->set_margin_start(12);
@@ -164,7 +165,7 @@ NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
   apps_ = Gtk::ListStore::create(app_columns_);
   apps_view_.set_model(apps_);
   set_accessible_name(apps_view_, "Notification applications");
-  apps_view_.append_column("Application", app_columns_.name);
+  apps_view_.append_column(_("Application"), app_columns_.name);
   auto add_toggle = [this](const char* title, Gtk::TreeModelColumn<bool>& column, int kind) {
     auto* renderer = Gtk::manage(new Gtk::CellRendererToggle());
     renderer->set_activatable(true);
@@ -190,9 +191,9 @@ NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
       load_apps();
     });
   };
-  add_toggle("Muted", app_columns_.muted, 0);
-  add_toggle("Critical", app_columns_.critical, 1);
-  add_toggle("Log", app_columns_.logged, 2);
+  add_toggle(_("Muted"), app_columns_.muted, 0);
+  add_toggle(_("Critical"), app_columns_.critical, 1);
+  add_toggle(_("Log"), app_columns_.logged, 2);
   apps_view_.get_column(0)->set_expand(true);
   auto* app_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*app_scroll);
@@ -211,13 +212,13 @@ NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
   auto* log_box = make_vbox(8);
   FormGrid log_form(180);
   log_form.add_control(log_enabled_);
-  log_form.add("Log notifications", log_level_);
-  log_form.add("Log applications", log_apps_);
+  log_form.add(_("Log notifications"), log_level_);
+  log_form.add(_("Log applications"), log_apps_);
   log_form.add_control(log_limit_);
-  log_form.add("Maximum entries", log_size_);
+  log_form.add(_("Maximum entries"), log_size_);
   log_box->pack_start(log_form.grid(), Gtk::PACK_SHRINK);
   auto* log_actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
-  log_count_ = make_label("No entries");
+  log_count_ = make_label(_("No entries"));
   log_count_->set_valign(Gtk::ALIGN_CENTER);
   clear_log_ = Gtk::manage(new Gtk::Button("Clear log"));
   clear_log_->set_halign(Gtk::ALIGN_START);
@@ -225,9 +226,9 @@ NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
   log_actions->pack_start(*log_count_, Gtk::PACK_SHRINK);
   log_box->pack_start(*log_actions, Gtk::PACK_SHRINK);
   auto* log_note = make_note(
-      "The notification plugin in the panel shows the log. Clear log removes the saved entries.");
+      _("The notification plugin in the panel shows the log. Clear log removes the saved entries."));
   log_box->pack_start(*log_note, Gtk::PACK_SHRINK);
-  log->pack_start(*make_frame("Log", *log_box), Gtk::PACK_SHRINK);
+  log->pack_start(*make_frame(_("Log"), *log_box), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*log), "Log");
 
   auto bind_string = [this](Gtk::ComboBoxText& combo, const char* prop) {
@@ -453,7 +454,7 @@ void NotificationsPage::refresh_log_count() {
     if (count == 1) {
       log_count_->set_text("1 entry");
     } else if (count == 0) {
-      log_count_->set_text("No entries");
+      log_count_->set_text(_("No entries"));
     } else {
       log_count_->set_text(std::to_string(count) + " entries");
     }

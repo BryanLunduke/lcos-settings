@@ -2,6 +2,8 @@
 
 #include "logic/network_model.hpp"
 
+#include <glib.h>
+
 #include <arpa/inet.h>
 
 #include <algorithm>
@@ -566,12 +568,44 @@ WifiSecurity wifi_security_from_key_mgmt(const std::string& key_mgmt) {
   return WifiSecurity::Open;
 }
 
+std::string ssid_display(const std::string& bytes) {
+  std::string out;
+  const char* at = bytes.data();
+  const char* end = at + bytes.size();
+  auto escape = [&out](unsigned char byte) {
+    static const char* hex = "0123456789ABCDEF";
+    out += "\\x";
+    out.push_back(hex[byte >> 4]);
+    out.push_back(hex[byte & 15]);
+  };
+  while (at < end) {
+    const gunichar ch = g_utf8_get_char_validated(at, end - at);
+    if (ch == static_cast<gunichar>(-1) || ch == static_cast<gunichar>(-2)) {
+      escape(static_cast<unsigned char>(*at));
+      ++at;
+      continue;
+    }
+    const char* next = g_utf8_next_char(at);
+    const bool bidi = (ch >= 0x202A && ch <= 0x202E) || (ch >= 0x2066 && ch <= 0x2069) || ch == 0x200E ||
+                      ch == 0x200F || ch == 0x061C;
+    if (ch < 0x20 || ch == 0x7F || bidi) {
+      for (const char* byte = at; byte < next; ++byte) {
+        escape(static_cast<unsigned char>(*byte));
+      }
+    } else {
+      out.append(at, next);
+    }
+    at = next;
+  }
+  return out;
+}
+
 std::string wifi_security_label(WifiSecurity security) {
   switch (security) {
     case WifiSecurity::Open:
       return "Open";
     case WifiSecurity::Owe:
-      return "Enhanced Open";
+      return "Open, encrypted";
     case WifiSecurity::Wep:
       return "WEP";
     case WifiSecurity::WpaPsk:
@@ -638,7 +672,50 @@ std::string wifi_row_detail(const WifiNetwork& network) {
   } else if (!network.saved_uuid.empty()) {
     detail += " · Saved";
   }
+  if (network.twin) {
+    detail += " · Another network uses this name";
+  }
   return detail;
+}
+
+WifiClass wifi_class(WifiSecurity security) {
+  switch (security) {
+    case WifiSecurity::Open:
+    case WifiSecurity::Owe:
+      return WifiClass::Open;
+    case WifiSecurity::Wep:
+      return WifiClass::Wep;
+    case WifiSecurity::WpaPsk:
+    case WifiSecurity::Wpa3Sae:
+      return WifiClass::Personal;
+    case WifiSecurity::Enterprise:
+      return WifiClass::Enterprise;
+  }
+  return WifiClass::Open;
+}
+
+WifiClass wifi_class_for_key_mgmt(const std::string& key_mgmt) {
+  if (key_mgmt == "none" || key_mgmt == "ieee8021x") {
+    return WifiClass::Wep;
+  }
+  if (key_mgmt == "wpa-psk" || key_mgmt == "sae") {
+    return WifiClass::Personal;
+  }
+  if (key_mgmt == "wpa-eap" || key_mgmt == "wpa-eap-suite-b-192") {
+    return WifiClass::Enterprise;
+  }
+  return WifiClass::Open;
+}
+
+std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid,
+                            WifiSecurity security) {
+  std::vector<NetConnection> same;
+  for (const auto& connection : connections) {
+    if (connection.wifi && wifi_class_for_key_mgmt(connection.key_mgmt) == wifi_class(security)) {
+      same.push_back(connection);
+    }
+  }
+  return saved_wifi_uuid(same, ssid);
 }
 
 std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& access_points) {
@@ -647,8 +724,11 @@ std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& acc
     if (point.ssid.empty()) {
       continue;
     }
-    auto found = std::find_if(merged.begin(), merged.end(),
-                              [&](const WifiNetwork& have) { return have.ssid == point.ssid; });
+    // One row per name and kind of security: an open access point with a
+    // secured network's name never takes over that row.
+    auto found = std::find_if(merged.begin(), merged.end(), [&](const WifiNetwork& have) {
+      return have.ssid == point.ssid && wifi_class(have.security) == wifi_class(point.security);
+    });
     if (found == merged.end()) {
       merged.push_back(point);
       continue;
@@ -663,7 +743,18 @@ std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& acc
     found->saved_uuid = saved;
     found->active = active;
   }
-  std::stable_sort(merged.begin(), merged.end(), [](const WifiNetwork& a, const WifiNetwork& b) {
+  for (auto& row : merged) {
+    for (const auto& other : merged) {
+      if (&row != &other && row.ssid == other.ssid) {
+        row.twin = true;
+      }
+    }
+  }
+  return sorted_wifi(std::move(merged));
+}
+
+std::vector<WifiNetwork> sorted_wifi(std::vector<WifiNetwork> rows) {
+  std::stable_sort(rows.begin(), rows.end(), [](const WifiNetwork& a, const WifiNetwork& b) {
     if (a.active != b.active) {
       return a.active;
     }
@@ -672,7 +763,25 @@ std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& acc
     }
     return a.ssid < b.ssid;
   });
-  return merged;
+  return rows;
+}
+
+std::string wifi_order_key(const WifiNetwork& network) {
+  return network.ssid + '\x01' + std::to_string(static_cast<int>(wifi_class(network.security)));
+}
+
+void keep_wifi_order(std::vector<WifiNetwork>& rows, const std::vector<std::string>& order) {
+  auto place = [&order](const WifiNetwork& network) {
+    const std::string key = wifi_order_key(network);
+    for (std::size_t at = 0; at < order.size(); ++at) {
+      if (order[at] == key) {
+        return at;
+      }
+    }
+    return order.size();
+  };
+  std::stable_sort(rows.begin(), rows.end(),
+                   [&place](const WifiNetwork& a, const WifiNetwork& b) { return place(a) < place(b); });
 }
 
 std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid) {
@@ -693,17 +802,19 @@ std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const
 
 std::string connection_draft_error(const ConnectionDraft& draft) {
   if (draft.kind == "wifi") {
-    if (draft.ssid.empty()) {
+    const std::string& raw = draft.ssid_bytes.empty() ? draft.ssid : draft.ssid_bytes;
+    if (raw.empty()) {
       return "Enter the network name (SSID).";
     }
-    if (draft.ssid.size() > 32) {
-      return "A network name can be at most 32 bytes.";
+    if (raw.size() > 32) {
+      return "That network name is too long. Wi-Fi names can be at most 32 bytes, which is fewer "
+             "letters when they are accented or not Latin.";
     }
     const std::string& secret = draft.secret;
     if (draft.security == WifiSecurity::WpaPsk) {
       const bool hex64 = secret.size() == 64 && hex_text(secret);
       if (!hex64 && (secret.size() < 8 || secret.size() > 63)) {
-        return "A WPA password has 8 to 63 characters.";
+        return "The Wi-Fi password must be 8 to 63 characters long.";
       }
     } else if (draft.security == WifiSecurity::Wpa3Sae) {
       if (secret.empty()) {

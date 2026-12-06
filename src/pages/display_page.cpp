@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/display_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/confirm.hpp"
 #include "logic/names.hpp"
@@ -175,8 +176,8 @@ class ConfirmDialog : public Gtk::Dialog {
     text->pack_start(summary_, Gtk::PACK_SHRINK);
     body->pack_start(*text, Gtk::PACK_EXPAND_WIDGET);
     get_content_area()->pack_start(*body, Gtk::PACK_EXPAND_WIDGET);
-    auto* revert = add_button("Revert", Gtk::RESPONSE_REJECT);
-    auto* keep = add_button("Keep Changes", Gtk::RESPONSE_ACCEPT);
+    auto* revert = add_button(_("Revert"), Gtk::RESPONSE_REJECT);
+    auto* keep = add_button(_("Keep Changes"), Gtk::RESPONSE_ACCEPT);
     (void)revert;
     keep->get_style_context()->add_class("lcos-primary");
     keep->set_can_default(true);
@@ -277,7 +278,7 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
 
   auto* arrange_tools = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
   arrange_tools->set_margin_top(12);
-  auto* hint = make_label("Drag the displays to match how they sit on your desk.");
+  auto* hint = make_label(_("Drag the displays to match how they sit on your desk."));
   hint->set_hexpand(true);
   hint->set_ellipsize(Pango::ELLIPSIZE_END);
   hint->set_halign(Gtk::ALIGN_START);
@@ -325,15 +326,15 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   selected_group->pack_start(*head, Gtk::PACK_SHRINK);
 
   FormGrid form;
-  primary_.set_label("Primary display");
-  enabled_.set_label("Use this display");
+  primary_.set_label(_("Primary display"));
+  enabled_.set_label(_("Use this display"));
   if (enabled_.get_accessible()) {
     enabled_.get_accessible()->set_name("Use this display");
   }
   form.add_control(enabled_);
   form.add_control(primary_);
-  form.add("Resolution", resolution_);
-  refresh_label_ = form.add("Refresh rate", refresh_);
+  form.add(_("Resolution"), resolution_);
+  refresh_label_ = form.add(_("Refresh rate"), refresh_);
   scale_.set_range(0.1, 10.0);
   scale_.set_increments(0.1, 1.0);
   scale_.set_digits(2);
@@ -373,31 +374,31 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   custom_scale_->signal_clicked().connect([this] { scale_popover_->popup(); });
   scale_row->pack_start(*linked, Gtk::PACK_SHRINK);
   scale_row->pack_end(*custom_scale_, Gtk::PACK_SHRINK);
-  form.add("Scale", *scale_row);
-  form.add("Rotation", rotation_);
-  form.add("Reflection", reflection_);
+  form.add(_("Scale"), *scale_row);
+  form.add(_("Rotation"), rotation_);
+  form.add(_("Reflection"), reflection_);
   x_pos_.set_range(-8000, 16000);
   y_pos_.set_range(-8000, 16000);
   x_pos_.set_increments(1, 50);
   y_pos_.set_increments(1, 50);
   x_pos_.set_digits(0);
   y_pos_.set_digits(0);
-  form.add("Position X", x_pos_);
-  form.add("Position Y", y_pos_);
+  form.add(_("Position X"), x_pos_);
+  form.add(_("Position Y"), y_pos_);
   form.grid().set_margin_start(12);
   form.grid().set_margin_end(8);
   form.grid().set_margin_top(12);
   selected_group->pack_start(form.grid(), Gtk::PACK_SHRINK);
   right->pack_start(*selected_group, Gtk::PACK_SHRINK);
 
-  rotation_.append("0", "Normal");
-  rotation_.append("90", "Clockwise");
-  rotation_.append("180", "Upside down");
-  rotation_.append("270", "Counter-clockwise");
-  reflection_.append("0", "None");
-  reflection_.append("X", "Horizontal");
-  reflection_.append("Y", "Vertical");
-  reflection_.append("XY", "Both axes");
+  rotation_.append("0", _("Normal"));
+  rotation_.append("90", _("Clockwise"));
+  rotation_.append("180", _("Upside down"));
+  rotation_.append("270", _("Counter-clockwise"));
+  reflection_.append("0", _("None"));
+  reflection_.append("X", _("Horizontal"));
+  reflection_.append("Y", _("Vertical"));
+  reflection_.append("XY", _("Both axes"));
 
   output_combo_.signal_changed().connect([this] {
     if (freeze_ > 0) {
@@ -474,17 +475,17 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   y_pos_.signal_value_changed().connect(move_output);
 
   auto* policies = make_vbox(8);
-  on_connect_.append("0", "Do nothing");
-  on_connect_.append("1", "Show the display dialog");
-  on_connect_.append("2", "Mirror displays");
-  on_connect_.append("3", "Extend the desktop");
-  auto_profile_.append("0", "Never");
-  auto_profile_.append("1", "On connect");
-  auto_profile_.append("2", "On disconnect");
-  auto_profile_.append("3", "Always");
+  on_connect_.append("0", _("Do nothing"));
+  on_connect_.append("1", _("Show the display dialog"));
+  on_connect_.append("2", _("Mirror displays"));
+  on_connect_.append("3", _("Extend the desktop"));
+  auto_profile_.append("0", _("Never"));
+  auto_profile_.append("1", _("On connect"));
+  auto_profile_.append("2", _("On disconnect"));
+  auto_profile_.append("3", _("Always"));
   FormGrid policy_form;
-  policy_form.add("New display", on_connect_);
-  policy_form.add("Saved profiles", auto_profile_);
+  policy_form.add(_("New display"), on_connect_);
+  policy_form.add(_("Saved profiles"), auto_profile_);
   policies->pack_start(policy_form.grid(), Gtk::PACK_SHRINK);
   on_connect_.signal_changed().connect([this] {
     if (freeze_ > 0 || on_connect_.get_active_id().empty()) {
@@ -499,7 +500,7 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
     store_.set_int("displays", "/AutoEnableProfiles",
                    std::stoi(auto_profile_.get_active_id()));
   });
-  right->pack_start(*make_frame("When displays are plugged in", *policies), Gtk::PACK_SHRINK);
+  right->pack_start(*make_frame(_("When displays are plugged in"), *policies), Gtk::PACK_SHRINK);
 
   auto* profile_box = make_vbox(8);
   profile_box->pack_start(profiles_, Gtk::PACK_SHRINK);
@@ -518,7 +519,7 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   profile_buttons->pack_start(*save, Gtk::PACK_SHRINK);
   profile_buttons->pack_start(*remove, Gtk::PACK_SHRINK);
   profile_box->pack_start(*profile_buttons, Gtk::PACK_SHRINK);
-  right->pack_start(*make_frame("Profiles", *profile_box), Gtk::PACK_SHRINK);
+  right->pack_start(*make_frame(_("Profiles"), *profile_box), Gtk::PACK_SHRINK);
 
   status_ = make_label("");
   status_->set_line_wrap(true);
@@ -609,7 +610,7 @@ void DisplayPage::load_hardware() {
                           ? "No connected displays were found."
                           : randr_.error());
   } else if (!preserve_baseline) {
-    status_->set_text("Drag a display to move it. Mirror and Extend update the layout. Apply asks you to keep it.");
+    status_->set_text(_("Drag a display to move it. Mirror and Extend update the layout. Apply asks you to keep it."));
   }
   if (!preserve_baseline) {
     session_open_ = outputs_;
@@ -764,7 +765,7 @@ void DisplayPage::push_selected_from_fields() {
       Freeze freeze(freeze_);
       output->active = true;
       enabled_.set_active(true);
-      status_->set_text("At least one display has to stay on.");
+      status_->set_text(_("At least one display has to stay on."));
       return;
     }
     if (output->primary) {
@@ -965,7 +966,7 @@ void DisplayPage::refresh_output_heading() {
   }
   const OutputConfig* output = selected();
   if (output == nullptr) {
-    output_heading_->set_text("Display");
+    output_heading_->set_text(_("Display"));
     return;
   }
   const std::string title = output_ui_name(*output);
@@ -1320,7 +1321,7 @@ bool DisplayPage::commit_pending() {
     store_.drop_channel("displays");
     dirty_ = false;
     pending_changed.emit();
-    status_->set_text("Display layout kept.");
+    status_->set_text(_("Display layout kept."));
     reload_profiles();
     return true;
   }
@@ -1351,7 +1352,7 @@ bool DisplayPage::commit_pending() {
                         ? 0
                         : std::clamp(selected_index_, 0, static_cast<int>(outputs_.size()) - 1);
   rebuild_output_combo();
-  status_->set_text("Reverted to the previous layout. Adjust it and press Apply to try again.");
+  status_->set_text(_("Reverted to the previous layout. Adjust it and press Apply to try again."));
   show_selected();
   redraw();
   return false;
@@ -1590,30 +1591,30 @@ void DisplayPage::load_profile(const std::string& id) {
         store_.get_bool("displays", display_prop(id, output.name, "Primary"), false);
   }
   if (!any && id != "Default") {
-    status_->set_text("That profile has no settings for the connected displays.");
+    status_->set_text(_("That profile has no settings for the connected displays."));
     return;
   }
   ensure_primary();
   mark_dirty();
   show_selected();
   redraw();
-  status_->set_text("Profile loaded into the layout. Press Apply to put it on screen.");
+  status_->set_text(_("Profile loaded into the layout. Press Apply to put it on screen."));
 }
 
 void DisplayPage::save_profile() {
   if (outputs_.empty()) {
     return;
   }
-  Gtk::Dialog dialog("Save display profile", parent_, true);
+  Gtk::Dialog dialog(_("Save display profile"), parent_, true);
   auto* entry = Gtk::manage(new Gtk::Entry());
-  entry->set_placeholder_text("Profile name");
+  entry->set_placeholder_text(_("Profile name"));
   entry->set_margin_top(8);
   entry->set_margin_bottom(8);
   entry->set_margin_start(8);
   entry->set_margin_end(8);
   dialog.get_content_area()->pack_start(*entry, Gtk::PACK_SHRINK);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Save", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Save"), Gtk::RESPONSE_OK);
   dialog.show_all();
   if (dialog.run() != Gtk::RESPONSE_OK) {
     return;
@@ -1634,7 +1635,7 @@ void DisplayPage::delete_profile() {
   const std::string id = profiles_.get_active_id();
   const auto props = display_strings(store_);
   if (id.empty() || id == "Default" || id == "Temp" || !is_user_display_profile(id, props)) {
-    status_->set_text("The Default profile stays. Choose another profile to delete.");
+    status_->set_text(_("The Default profile stays. Choose another profile to delete."));
     return;
   }
   store_.reset("displays", "/" + id, true);

@@ -145,13 +145,18 @@ void input_cb(pa_context*, const pa_sink_input_info* info, int eol, void* user) 
   self->add_input(std::move(input));
 }
 
-void capture_cb(pa_context*, const pa_source_output_info* info, int eol, void* user) {
+void capture_cb(pa_context* context, const pa_source_output_info* info, int eol, void* user) {
   auto* self = static_cast<PulseClient*>(user);
   if (eol != 0) {
     self->list_finished();
     return;
   }
   if (info == nullptr) {
+    return;
+  }
+  // Command Center's own level meter is not a recording to list or move,
+  // as in pavucontrol (CODE-REVIEW #11).
+  if (context != nullptr && info->client != PA_INVALID_INDEX && info->client == pa_context_get_index(context)) {
     return;
   }
   PaCapture capture;
@@ -624,7 +629,10 @@ void PulseClient::set_peak_source(const std::string& source_name) {
     return;
   }
   pa_stream_set_read_callback(impl_->peak, peak_cb, this);
-  const pa_stream_flags_t flags = static_cast<pa_stream_flags_t>(PA_STREAM_PEAK_DETECT | PA_STREAM_ADJUST_LATENCY);
+  // DONT_MOVE: the meter measures the chosen input and is never moved to
+  // another one behind the page's back.
+  const pa_stream_flags_t flags =
+      static_cast<pa_stream_flags_t>(PA_STREAM_PEAK_DETECT | PA_STREAM_ADJUST_LATENCY | PA_STREAM_DONT_MOVE);
   if (pa_stream_connect_record(impl_->peak, source_name.c_str(), &attr, flags) < 0) {
     pa_stream_unref(impl_->peak);
     impl_->peak = nullptr;

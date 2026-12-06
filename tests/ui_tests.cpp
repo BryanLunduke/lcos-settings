@@ -6,8 +6,11 @@
 #include "bt_agent_app.hpp"
 #include "logic/page_ids.hpp"
 #include "main_window.hpp"
+#include "logic/advanced_tools.hpp"
 #include "pages/network_dialogs.hpp"
+#include "pages/network_page.hpp"
 #include "pages/printer_dialogs.hpp"
+#include "pages/printers_page.hpp"
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
@@ -25,7 +28,10 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#include <sys/stat.h>
 #include <sys/wait.h>
+#include <cstdio>
+#include <memory>
 
 namespace {
 
@@ -873,13 +879,20 @@ void test_settings_11(lcos::MainWindow& window) {
       ++failures;
     }
   }
-  const char* banned[] = {"Advanced…", "Ad_vanced…", "More options…"};
+  // "Advanced…" is allowed exactly twice: the Network and Printers buttons
+  // that open the real tools (test_advanced_buttons covers them). Nothing
+  // else may be an Advanced or More options button.
+  const char* banned[] = {"Ad_vanced…", "More options…"};
+  int advanced_network = 0;
+  int advanced_printers = 0;
   walk(window, [&](Gtk::Widget& widget) {
     auto* button = dynamic_cast<Gtk::Button*>(&widget);
     if (button == nullptr) {
       return;
     }
     const std::string label = button->get_label();
+    advanced_network += label == "Advanced…" ? 1 : 0;
+    advanced_printers += label == "Advanced Print Settings…" ? 1 : 0;
     for (const char* name : banned) {
       if (label == name) {
         std::cerr << "button " << label << " is still in the window\n";
@@ -887,6 +900,8 @@ void test_settings_11(lcos::MainWindow& window) {
       }
     }
   });
+  expect(advanced_network == 1, "exactly one Advanced… button (Network)");
+  expect(advanced_printers == 1, "exactly one Advanced Print Settings… button (Printers)");
   window.show_page("overview");
   flush_ui();
 }
@@ -1012,8 +1027,85 @@ void test_bt_prompter() {
   flush_ui();
 }
 
+// CODE-REVIEW #4 / TEST-PASS M3: every Bluetooth prompt defaults to
+// Reject/Cancel, does not take focus on map, and its accept button only
+// becomes clickable a second after it appears.
+void test_bt_prompt_defaults() {
+  lcos::GtkBtPrompter prompter;
+  struct Case {
+    int id;
+    const char* what;
+    const char* accept;
+  };
+  bool answer = true;
+  prompter.ask_choice(21, lcos::BtAskKind::Push, "Accept a file from Phone?", "Phone wants to send you a.jpg",
+                      [&](bool ok) { answer = ok; });
+  prompter.ask_choice(22, lcos::BtAskKind::InputService, "Allow Keyboard?", "Keyboard wants to use input",
+                      [&](bool ok) { answer = ok; });
+  prompter.ask_confirm_code(23, "Pocket Phone", "004821", [&](bool ok) { answer = ok; });
+  prompter.ask_pin(24, "Keyboard K380", [&](bool ok, std::string) { answer = ok; });
+  const Case cases[] = {{21, "file prompt", "Accept"}, {22, "service prompt", "Allow"},
+                        {23, "pairing code prompt", "Pair"}, {24, "PIN prompt", "Pair"}};
+  flush_ui();
+  for (const Case& item : cases) {
+    Gtk::Dialog* dialog = prompter.dialog(item.id);
+    expect(dialog != nullptr, std::string("the ") + item.what + " opens");
+    if (dialog == nullptr) {
+      continue;
+    }
+    auto* no = dialog->get_widget_for_response(Gtk::RESPONSE_CANCEL);
+    auto* yes = dialog->get_widget_for_response(Gtk::RESPONSE_OK);
+    expect(no != nullptr && no->has_default(), std::string("the ") + item.what + " defaults to Reject/Cancel");
+    expect(yes != nullptr && !yes->get_sensitive(),
+           std::string("the ") + item.what + " accept button is off right after it appears");
+    auto* button = dynamic_cast<Gtk::Button*>(yes);
+    expect(button != nullptr && lcos::strip_mnemonic_marks(button->get_label()) == item.accept,
+           std::string("the ") + item.what + " accept button reads " + item.accept);
+    expect(!dialog->get_focus_on_map(), std::string("the ") + item.what + " does not take focus when it appears");
+    expect(!dialog->get_resizable(), std::string("the ") + item.what + " cannot be maximized");
+  }
+  // Enter in the empty PIN field does not pair.
+  if (Gtk::Dialog* pin = prompter.dialog(24)) {
+    if (Gtk::Entry* entry = find_entry(*pin)) {
+      entry->activate();
+      flush_ui();
+      expect(prompter.dialog(24) != nullptr, "Enter in an empty PIN field does not answer");
+    }
+  }
+  const gint64 until = g_get_monotonic_time() + 1200 * 1000;
+  while (g_get_monotonic_time() < until) {
+    flush_ui();
+  }
+  for (const Case& item : cases) {
+    if (Gtk::Dialog* dialog = prompter.dialog(item.id)) {
+      auto* yes = dialog->get_widget_for_response(Gtk::RESPONSE_OK);
+      expect(yes != nullptr && yes->get_sensitive(),
+             std::string("the ") + item.what + " accept button turns on after a second");
+    }
+  }
+  // Pressing Enter (activating the default) rejects.
+  answer = true;
+  if (Gtk::Dialog* file = prompter.dialog(21)) {
+    // What Enter does: activate the window's default widget.
+    // A button's keyboard activation clicks after a short visual delay.
+    if (Gtk::Widget* def = file->get_default_widget()) {
+      def->activate();
+    }
+    const gint64 settle = g_get_monotonic_time() + 500 * 1000;
+    while (g_get_monotonic_time() < settle) {
+      flush_ui();
+    }
+    expect(!answer && prompter.dialog(21) == nullptr, "Enter on the file prompt declines it");
+  }
+  for (int id : {22, 23, 24}) {
+    prompter.close(id);
+  }
+  flush_ui();
+}
+
 void test_dialogs_11(lcos::MainWindow& window) {
   test_bt_prompter();
+  test_bt_prompt_defaults();
   using namespace lcos;
   ConnectionDraft psk;
   psk.ssid = "LCOS-Home";
@@ -1162,6 +1254,123 @@ void test_polish_footer(lcos::MainWindow& window) {
   }
 }
 
+Gtk::Button* find_button(Gtk::Widget& root, const std::string& label) {
+  Gtk::Button* found = nullptr;
+  walk(root, [&](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    if (button != nullptr && button->get_label() == label) {
+      found = button;
+    }
+  });
+  return found;
+}
+
+void write_stub(const std::string& path, const std::string& text) {
+  std::string dir = path.substr(0, path.rfind('/'));
+  std::string make = "mkdir -p '" + dir + "'";
+  if (std::system(make.c_str()) != 0) {
+    ++failures;
+  }
+  FILE* file = std::fopen(path.c_str(), "w");
+  if (file == nullptr) {
+    ++failures;
+    return;
+  }
+  std::fputs(text.c_str(), file);
+  std::fclose(file);
+  ::chmod(path.c_str(), 0755);
+}
+
+// The Advanced buttons on Network and Printers: insensitive with a plain
+// tooltip unless a real tool exists; a click starts that exact program,
+// detached, with no arguments.
+void test_advanced_buttons() {
+  const std::string base = "/tmp/lcos-adv-ui-" + std::to_string(::getpid());
+  const std::string cleanup = "rm -rf '" + base + "'";
+  std::system(cleanup.c_str());
+  struct Case {
+    const char* name;
+    const char* label;
+    const char* real;
+    const char* plain;
+    lcos::AdvancedTool tool;
+  };
+  const Case cases[] = {
+      {"network", "Advanced…", "/usr/bin/nm-connection-editor.lcos", "/usr/bin/nm-connection-editor",
+       lcos::AdvancedTool::Network},
+      {"printers", "Advanced Print Settings…", "/usr/bin/system-config-printer.lcos",
+       "/usr/bin/system-config-printer", lcos::AdvancedTool::Printers},
+  };
+  for (const Case& item : cases) {
+    const std::string root = base + "/" + item.name;
+    auto page_button = [&](std::unique_ptr<Gtk::Widget>& page) {
+      lcos::set_advanced_tools_root(root);
+      if (item.tool == lcos::AdvancedTool::Network) {
+        page.reset(new lcos::NetworkPage());
+      } else {
+        page.reset(new lcos::PrintersPage());
+      }
+      flush_ui();
+      return find_button(*page, item.label);
+    };
+    std::unique_ptr<Gtk::Widget> page;
+    // Nothing installed.
+    std::string make = "mkdir -p '" + root + "/usr/bin'";
+    std::system(make.c_str());
+    Gtk::Button* button = page_button(page);
+    expect(button != nullptr, std::string(item.label) + " button exists");
+    if (button == nullptr) {
+      continue;
+    }
+    expect(!button->get_sensitive(), std::string(item.label) + " is insensitive with no tool");
+    expect(button->get_tooltip_text().find("aren't installed") != Glib::ustring::npos,
+           std::string(item.label) + " says the tool is not installed");
+    // Only the Command Center wrapper.
+    write_stub(root + item.plain, "#!/bin/sh\nexec /usr/libexec/lcos/cc-redirect \"$0\" \"$@\"\n");
+    button = page_button(page);
+    expect(button != nullptr && !button->get_sensitive(),
+           std::string(item.label) + " is insensitive with only the wrapper");
+    // A real .lcos that logs how it was started.
+    const std::string log = root + "/started.log";
+    write_stub(root + item.real,
+               "#!/bin/sh\nprintf '%s|%s|%s' \"$0\" \"$#\" \"$(cut -d' ' -f6 /proc/self/stat)\" > '" + log +
+                   "'\n");
+    button = page_button(page);
+    expect(button != nullptr && button->get_sensitive(), std::string(item.label) + " is sensitive with .lcos");
+    if (button != nullptr && button->get_sensitive()) {
+      expect(button->get_tooltip_text().find("aren't installed") == Glib::ustring::npos,
+             std::string(item.label) + " tooltip is not the missing message");
+      button->clicked();
+      std::string started;
+      for (int i = 0; i < 60 && started.empty(); ++i) {
+        flush_ui();
+        ::usleep(50000);
+        if (FILE* file = std::fopen(log.c_str(), "r")) {
+          char buffer[512] = {0};
+          if (std::fgets(buffer, sizeof(buffer), file) != nullptr) {
+            started = buffer;
+          }
+          std::fclose(file);
+        }
+      }
+      const std::string expected = root + item.real + "|0|";
+      expect(started.compare(0, expected.size(), expected) == 0,
+             std::string(item.label) + " started the .lcos program with no arguments: " + started);
+      const std::string session = started.substr(std::min(started.size(), expected.size()));
+      expect(!session.empty() && std::atoi(session.c_str()) != static_cast<int>(::getsid(0)),
+             std::string(item.label) + " launched detached (own session): " + started);
+    }
+    // A program that cannot start is reported, not silently ignored.
+    write_stub(root + item.real, "#!/nonexistent/interpreter\n");
+    lcos::set_advanced_tools_root(root);
+    expect(!lcos::start_advanced_tool(item.tool).empty(),
+           std::string(item.label) + " reports a program that cannot start");
+    page.reset();
+  }
+  lcos::set_advanced_tools_root(std::string());
+  std::system(cleanup.c_str());
+}
+
 void test_polish_rows(lcos::MainWindow& window, int scale) {
   // The sample data has a connected network, printers, and devices, so the
   // row actions and pills are all on screen.
@@ -1174,8 +1383,8 @@ void test_polish_rows(lcos::MainWindow& window, int scale) {
   const std::vector<Want> wants = {
       {"network", {"Disconnect from LCOS"}, {"Connected"}},
       {"printers",
-       {"Print a test page on Office", "Options for Office", "Pause Office", "More actions for Office",
-        "Resume Label", "Cancel job Notes"},
+       {"Print a test page on Office", "Options for Office", "Pause Office", "Remove Office",
+        "More actions for Label", "Resume Label", "Cancel job Notes"},
        {"Default", "Ready", "Paused", "Printing"}},
       {"bluetooth",
        {"Disconnect Pocket Phone", "Send a file to Pocket Phone", "More actions for Pocket Phone"},
@@ -1356,6 +1565,73 @@ void test_polish_saver(lcos::MainWindow& window) {
   expect(details->get_visible() == was_on, "power: turning the saver back restores the controls");
 }
 
+// M15: a wallpaper stored under monitor0 shows up even when the output is
+// named something else (the Xvfb output is "screen").
+// Pass 2: Overview Tab stops (L5), sidebar name (L1), footer letters (L6),
+// and --page=network/wifi scrolling to the Wi-Fi card (L8).
+void test_pass2_shell(lcos::MainWindow& window) {
+  window.show_page("overview");
+  flush_ui();
+  int tiles = 0;
+  int focusable_tiles = 0;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    if (button != nullptr && button->get_style_context()->has_class("lcos-tile")) {
+      ++tiles;
+      if (button->get_can_focus()) {
+        ++focusable_tiles;
+      }
+    }
+  });
+  expect(tiles > 0, "L5: Overview has tiles");
+  expect(focusable_tiles == 0, "L5: an Overview tile is one Tab stop (its FlowBox child), not two");
+  Gtk::Widget* short_name = find_if(window, [](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    return label != nullptr && label->get_text() == "Removable Media";
+  });
+  expect(short_name != nullptr, "L1: the sidebar uses the short name Removable Media");
+  window.show_page("network");
+  flush_ui();
+  Gtk::Button* close = footer_button(window, "Close");
+  expect(close != nullptr && close->get_label().find('_') != Glib::ustring::npos,
+         "L6: the Close footer button has an Alt letter");
+  window.show_page("overview");
+  flush_ui();
+  window.show_page("network/wifi");
+  for (int i = 0; i < 6; ++i) {
+    flush_ui();
+    g_usleep(60 * 1000);
+  }
+  flush_ui();
+  auto* title = dynamic_cast<Gtk::Label*>(find_if(window, [](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    return label != nullptr && label->get_text() == "Wi-Fi networks";
+  }));
+  expect(title != nullptr, "L8: the Network page has a Wi-Fi card");
+  Gtk::ScrolledWindow* scroll = nullptr;
+  for (Gtk::Widget* node = title; node != nullptr && scroll == nullptr; node = node->get_parent()) {
+    scroll = dynamic_cast<Gtk::ScrolledWindow*>(node);
+  }
+  if (scroll != nullptr) {
+    auto adjustment = scroll->get_vadjustment();
+    const bool can_scroll = adjustment->get_upper() > adjustment->get_page_size() + 1;
+    expect(!can_scroll || adjustment->get_value() > 0, "L8: --page=network/wifi scrolls to the Wi-Fi card");
+  }
+  expect(lcos::section_title_matches("Wi-Fi networks", "wifi"), "L8: wifi matches Wi-Fi networks");
+  window.show_page("overview");
+  flush_ui();
+}
+
+void test_wallpaper_numbered_key(lcos::MainWindow& window) {
+  window.show_page("desktop");
+  flush_ui();
+  auto* label = dynamic_cast<Gtk::Label*>(find_if(window, [](Gtk::Widget& widget) {
+    auto* l = dynamic_cast<Gtk::Label*>(&widget);
+    return l != nullptr && l->get_text().find("lcos-m15-wall.jpg") != Glib::ustring::npos;
+  }));
+  expect(label != nullptr, "Desktop shows a wallpaper that is stored under monitor0");
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -1369,6 +1645,8 @@ int run_checks(int scale) {
     std::cerr << "xfconf: " << error << "\n";
     return 1;
   }
+  const std::string m15_key = "/backdrop/screen0/monitor0/workspace0/last-image";
+  store.set_string_untracked("xfce4-desktop", m15_key, "/nonexistent/lcos-m15-wall.jpg");
   auto window = std::make_unique<lcos::MainWindow>(store);
   window->show();
   window->present();
@@ -1394,7 +1672,11 @@ int run_checks(int scale) {
   test_polish_rows(*window, scale);
   test_polish_dialogs(*window);
   test_polish_saver(*window);
+  test_wallpaper_numbered_key(*window);
+  test_pass2_shell(*window);
+  test_advanced_buttons();
   window.reset();
+  store.reset_untracked("xfce4-desktop", m15_key, false);
   if (failures != 0) {
     std::cerr << failures << " ui check(s) failed at scale " << scale << "\n";
     return 1;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/overview_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/helper_status.hpp"
 
@@ -57,7 +58,7 @@ const TileSpec kTiles[] = {
     {"power", "Power", "battery", "Hardware"},
     {"keyboard", "Keyboard", "preferences-desktop-keyboard", "Hardware"},
     {"mouse", "Mouse", "input-mouse", "Hardware"},
-    {"removable-media", "Removable Drives and Media", "drive-removable-media", "Hardware"},
+    {"removable-media", "Removable Media", "drive-removable-media", "Hardware"},
     {"network", "Network", "network-wired", "Network"},
     {"bluetooth", "Bluetooth", "bluetooth", "Network"},
     {"date-time", "Date and Time", "appointment-soon", "System"},
@@ -211,7 +212,7 @@ void launch_tool(Gtk::Widget& owner, const std::string& command) {
     Glib::spawn_command_line_async(command);
   } catch (const Glib::Error& error) {
     auto* parent = dynamic_cast<Gtk::Window*>(owner.get_toplevel());
-    Gtk::MessageDialog alert("Could not open that settings program", false, Gtk::MESSAGE_ERROR,
+    Gtk::MessageDialog alert(_("Could not open that settings program"), false, Gtk::MESSAGE_ERROR,
                              Gtk::BUTTONS_OK, true);
     if (parent != nullptr) {
       alert.set_transient_for(*parent);
@@ -304,11 +305,11 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   hostname_->set_ellipsize(Pango::ELLIPSIZE_END);
   hostname_->set_hexpand(false);
   hostname_->get_style_context()->add_class("lcos-host");
-  auto* rename = Gtk::manage(new Gtk::Button("Rename…"));
+  auto* rename = Gtk::manage(new Gtk::Button("Re_name…", true));
   rename->set_relief(Gtk::RELIEF_NONE);
   rename->set_valign(Gtk::ALIGN_CENTER);
   rename->get_style_context()->add_class("lcos-link-button");
-  rename->set_tooltip_text("Change the name of this computer");
+  rename->set_tooltip_text(_("Change the name of this computer"));
   rename->signal_clicked().connect(sigc::mem_fun(*this, &OverviewPage::rename_host));
   host_row->pack_start(*hostname_, Gtk::PACK_SHRINK);
   host_row->pack_start(*rename, Gtk::PACK_SHRINK);
@@ -327,16 +328,23 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   for (int i = 0; i < 9; ++i) {
     auto* cap = Gtk::manage(new Gtk::Label(captions[i]));
     cap->set_halign(Gtk::ALIGN_START);
+    // TEST-PASS L2: a caption lines up with the first line of its value.
+    cap->set_valign(Gtk::ALIGN_START);
+    cap->set_yalign(0);
     cap->get_style_context()->add_class("lcos-faint");
     cap->get_style_context()->add_class("lcos-fact");
     *values[i] = Gtk::manage(new Gtk::Label());
     (*values[i])->set_halign(Gtk::ALIGN_FILL);
     (*values[i])->set_hexpand(true);
+    // Values still wrap rather than hide text; the shorter processor name
+    // (no "(R)") fits one line at the default size, and a wrapped value
+    // keeps its caption on its first line (TEST-PASS L2).
     (*values[i])->set_line_wrap(true);
     (*values[i])->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
     (*values[i])->set_ellipsize(Pango::ELLIPSIZE_NONE);
+    (*values[i])->set_valign(Gtk::ALIGN_START);
     (*values[i])->set_width_chars(10);
-    (*values[i])->set_max_width_chars(28);
+    (*values[i])->set_max_width_chars(34);
     tip_when_ellipsized(**values[i]);
     (*values[i])->set_xalign(0);
     (*values[i])->get_style_context()->add_class("lcos-fact");
@@ -345,10 +353,10 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   }
   info->set_size_request(120, -1);
   info->pack_start(*facts, Gtk::PACK_SHRINK);
-  copy_info_ = Gtk::manage(new Gtk::Button("Copy system info"));
+  copy_info_ = Gtk::manage(new Gtk::Button("Copy system _info", true));
   copy_info_->set_halign(Gtk::ALIGN_START);
   copy_info_->set_margin_top(8);
-  copy_info_->set_tooltip_text("Copy these details for a bug report");
+  copy_info_->set_tooltip_text(_("Copy these details for a bug report"));
   copy_info_->signal_clicked().connect(sigc::mem_fun(*this, &OverviewPage::copy_system_info));
   info->pack_start(*copy_info_, Gtk::PACK_SHRINK);
   identity->pack_start(*info, Gtk::PACK_EXPAND_WIDGET);
@@ -369,7 +377,10 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   qh->set_margin_bottom(2);
   qh->get_style_context()->add_class("lcos-kicker");
   quick->attach(*qh, 0, 0, 2, 1);
-  auto* dark_label = make_label("Dark style");
+  auto* dark_label = make_label("");
+  // TEST-PASS L6: Alt shows letters for the Overview controls too.
+  dark_label->set_text_with_mnemonic(_("_Dark style"));
+  dark_label->set_mnemonic_widget(dark_);
   dark_label->set_halign(Gtk::ALIGN_START);
   dark_label->set_hexpand(true);
   dark_label->set_ellipsize(Pango::ELLIPSIZE_END);
@@ -383,7 +394,9 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     dark_label->hide();
     dark_.hide();
   }
-  auto* login_label = make_label("Automatic login");
+  auto* login_label = make_label("");
+  login_label->set_text_with_mnemonic(_("Automatic _login"));
+  login_label->set_mnemonic_widget(autologin_);
   login_label->set_halign(Gtk::ALIGN_START);
   login_label->set_hexpand(true);
   login_label->set_ellipsize(Pango::ELLIPSIZE_END);
@@ -398,7 +411,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   volume_mute_ = Gtk::manage(new Gtk::ToggleButton());
   volume_mute_->set_image(*icon_image("audio-volume-high", 16));
   volume_mute_->set_relief(Gtk::RELIEF_NONE);
-  volume_mute_->set_tooltip_text("Mute");
+  volume_mute_->set_tooltip_text(_("Mute"));
   volume_mute_->set_valign(Gtk::ALIGN_CENTER);
   set_accessible_name(*volume_mute_, "Mute");
   vol->pack_start(*volume_mute_, Gtk::PACK_SHRINK);
@@ -484,10 +497,18 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
       button->add(*box);
       const std::string id = tile.id;
       button->signal_clicked().connect([this, id] { open(id); });
+      // TEST-PASS L5: the FlowBox child is the one Tab stop for a tile.
+      button->set_can_focus(false);
+      set_accessible_name(*button, tile.title);
       tiles->insert(*button, -1);
       ++column;
     }
     (void)column;
+    tiles->signal_child_activated().connect([](Gtk::FlowBoxChild* child) {
+      if (auto* button = child == nullptr ? nullptr : dynamic_cast<Gtk::Button*>(child->get_child())) {
+        button->clicked();
+      }
+    });
     auto* frame = make_frame(section, *tiles);
     page->pack_start(*frame, Gtk::PACK_SHRINK);
   }
@@ -529,11 +550,18 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     button->add(*box);
     const std::string command = tool.command;
     button->signal_clicked().connect([this, command] { launch_tool(*this, command); });
+    button->set_can_focus(false);
+    set_accessible_name(*button, tool.title);
     tools->insert(*button, -1);
     ++tool_count;
   }
+  tools->signal_child_activated().connect([](Gtk::FlowBoxChild* child) {
+    if (auto* button = child == nullptr ? nullptr : dynamic_cast<Gtk::Button*>(child->get_child())) {
+      button->clicked();
+    }
+  });
   if (tool_count > 0) {
-    auto* frame = make_frame("Other settings", *tools);
+    auto* frame = make_frame(_("Other settings"), *tools);
     page->pack_start(*frame, Gtk::PACK_SHRINK);
   }
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
@@ -604,7 +632,7 @@ void OverviewPage::open(const std::string& id) {
 
 void OverviewPage::rename_host() {
   auto* parent = dynamic_cast<Gtk::Window*>(get_toplevel());
-  Gtk::Dialog dialog("Rename this computer", true);
+  Gtk::Dialog dialog(_("Rename this computer"), true);
   if (parent != nullptr && parent != &dialog) {
     dialog.set_transient_for(*parent);
   }
@@ -633,8 +661,8 @@ void OverviewPage::rename_host() {
   box->pack_start(*note, Gtk::PACK_SHRINK);
   box->pack_start(*entry, Gtk::PACK_SHRINK);
   box->pack_start(*error, Gtk::PACK_SHRINK);
-  dialog.add_button("_Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("_Rename", Gtk::RESPONSE_OK);
+  dialog.add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("_Rename"), Gtk::RESPONSE_OK);
   dialog.set_default_response(Gtk::RESPONSE_OK);
   entry->signal_changed().connect([&] {
     const std::string name = entry->get_text();
@@ -644,7 +672,7 @@ void OverviewPage::rename_host() {
     if (name.empty() || unchanged) {
       error->set_text("");
     } else if (!valid_hostname(name)) {
-      error->set_text("That name is not a valid hostname.");
+      error->set_text(_("That name is not a valid hostname."));
     } else {
       error->set_text("");
     }
@@ -666,12 +694,12 @@ void OverviewPage::rename_host() {
     }
     const std::string message =
         result.error.empty() ? "The name was not changed." : result.error;
-    Gtk::MessageDialog alert("Could not rename this computer", false, Gtk::MESSAGE_ERROR,
+    Gtk::MessageDialog alert(_("Could not rename this computer"), false, Gtk::MESSAGE_ERROR,
                              Gtk::BUTTONS_OK, true);
     if (parent != nullptr) {
       alert.set_transient_for(*parent);
     }
-    alert.set_title("Rename this computer");
+    alert.set_title(_("Rename this computer"));
     alert.set_secondary_text(message);
     alert.run();
     return;
@@ -681,9 +709,9 @@ void OverviewPage::rename_host() {
   if (parent != nullptr) {
     renamed.set_transient_for(*parent);
   }
-  renamed.set_title("Rename this computer");
+  renamed.set_title(_("Rename this computer"));
   renamed.set_secondary_text(
-      "Some programs keep the previous name until you log out or restart the computer.");
+      _("Some programs keep the previous name until you log out or restart the computer."));
   renamed.run();
 }
 
@@ -696,11 +724,11 @@ void OverviewPage::copy_system_info() {
     clipboard->store();
   }
   if (copy_info_ != nullptr) {
-    copy_info_->set_label("Copied");
+    copy_info_->set_label(_("Copied"));
     Glib::signal_timeout().connect_seconds(
         [this] {
           if (copy_info_ != nullptr) {
-            copy_info_->set_label("Copy system info");
+            copy_info_->set_label(_("Copy system _info"));
           }
           return false;
         },
@@ -747,7 +775,7 @@ void OverviewPage::refresh_host() {
   if (kicker_ != nullptr) {
     if (facts.lcos) {
       set_small_caps(*kicker_, "The Lunduke Computer Operating System");
-      kicker_->set_tooltip_text("The Lunduke Computer Operating System");
+      kicker_->set_tooltip_text(_("The Lunduke Computer Operating System"));
       kicker_->show();
     } else if (!facts.kicker.empty()) {
       set_small_caps(*kicker_, facts.kicker);
@@ -832,7 +860,7 @@ bool OverviewPage::discard_pending() {
     if (parent != nullptr) {
       alert.set_transient_for(*parent);
     }
-    alert.set_title("Rename this computer");
+    alert.set_title(_("Rename this computer"));
     alert.run();
     return false;
   }

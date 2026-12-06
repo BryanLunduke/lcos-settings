@@ -12,6 +12,12 @@ namespace lcos {
 // BlueZ over the system D-Bus. A missing service or adapter is a snapshot flag.
 class BluezClient {
  public:
+  using Done = std::function<void(const std::string&)>;
+  using SendDone = std::function<void(const std::string& error, const std::string& transfer,
+                                      const std::string& session)>;
+  using StatusDone = std::function<void(const std::string& status, unsigned long long sent,
+                                        unsigned long long size)>;
+
   BtSnapshot snapshot(bool sample) const;
   std::string set_powered(const std::string& adapter, bool on);
   std::string set_discoverable(const std::string& adapter, bool on);
@@ -38,6 +44,14 @@ class BluezClient {
   std::string transfer_status(const std::string& transfer, unsigned long long* sent,
                               unsigned long long* size) const;
   void end_session(const std::string& session);
+
+  // The slow calls without blocking the window (CODE-REVIEW #3). done runs
+  // on the main loop with "" or a plain sentence; callers guard lifetime.
+  void connect_device_async(const std::string& device, Done done);
+  void disconnect_device_async(const std::string& device, Done done);
+  void remove_device_async(const std::string& adapter, const std::string& device, Done done);
+  void send_file_async(const std::string& address, const std::string& file, SendDone done);
+  void transfer_status_async(const std::string& transfer, StatusDone done);
 };
 
 // True when the Command Center pairing agent owns its name on the session bus.

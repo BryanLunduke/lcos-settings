@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/accessibility_page.hpp"
+#include "i18n.hpp"
 
+#include "main_window.hpp"
 #include "ui_util.hpp"
 
 #include <gtkmm/box.h>
@@ -25,14 +27,14 @@ void prepare_spin(Gtk::SpinButton& spin, double lower, double upper, double step
 
 AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
   begin_mnemonic_page();
-  assistive_.set_label("Enable assistive technologies");
-  sticky_.set_label("Use sticky keys");
-  sticky_lock_.set_label("Lock sticky keys");
-  sticky_two_.set_label("Disable sticky keys if two keys are pressed");
-  slow_.set_label("Use slow keys");
-  bounce_.set_label("Use bounce keys");
-  mouse_keys_.set_label("Use mouse emulation");
-  find_cursor_.set_label("Show the pointer location when Control is pressed");
+  assistive_.set_label(_("Enable assistive technologies"));
+  sticky_.set_label(_("Use sticky keys"));
+  sticky_lock_.set_label(_("Lock sticky keys"));
+  sticky_two_.set_label(_("Disable sticky keys if two keys are pressed"));
+  slow_.set_label(_("Use slow keys"));
+  bounce_.set_label(_("Use bounce keys"));
+  mouse_keys_.set_label(_("Use mouse emulation"));
+  find_cursor_.set_label(_("Show the pointer location when Control is pressed"));
   prepare_spin(slow_delay_, 50, 1000, 10);
   prepare_spin(bounce_delay_, 50, 1000, 1);
   prepare_spin(mouse_delay_, 1, 1000, 10);
@@ -45,12 +47,38 @@ AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
 
   auto* technologies = make_vbox(8);
   technologies->set_border_width(0);
-  auto* note = make_label(
-      "When this is enabled, the session manager starts the applications required for screen "
-      "readers and magnifiers the next time you log in.");
-  note->set_line_wrap(true);
-  technologies->pack_start(*note, Gtk::PACK_SHRINK);
-  technologies->pack_start(assistive_, Gtk::PACK_SHRINK);
+  // TEST-PASS L47: a card like the other tabs, and pointers to the
+  // related settings on other pages instead of a near-empty page.
+  auto* readers = make_vbox(6);
+  readers->pack_start(assistive_, Gtk::PACK_SHRINK);
+  readers->pack_start(*make_note(_("Screen readers and magnifiers start the next time you log in.")),
+                      Gtk::PACK_SHRINK);
+  technologies->pack_start(*make_frame(_("Screen readers and magnifiers"), *readers), Gtk::PACK_SHRINK);
+  auto* related = make_vbox(6);
+  struct Link {
+    const char* label;
+    const char* page;
+    const char* tip;
+  };
+  const Link links[] = {
+      {"Bigger text and high contrast…", "appearance", "Text size and style are on the Appearance page"},
+      {"Zoom the desktop…", "window-tweaks/compositor", "Desktop zoom is on Window Manager Tweaks"},
+      {"Pointer size and speed…", "mouse", "Pointer size and speed are on the Mouse page"},
+      {"Key repeat…", "keyboard", "Key repeat is on the Keyboard page"},
+  };
+  for (const auto& link : links) {
+    auto* button = Gtk::manage(new Gtk::Button(link.label));
+    button->set_halign(Gtk::ALIGN_START);
+    button->set_tooltip_text(link.tip);
+    const std::string page = link.page;
+    button->signal_clicked().connect([this, page] {
+      if (auto* window = dynamic_cast<MainWindow*>(get_toplevel())) {
+        window->show_page(page);
+      }
+    });
+    related->pack_start(*button, Gtk::PACK_SHRINK);
+  }
+  technologies->pack_start(*make_frame(_("Related settings"), *related), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*technologies), "Assistive Technologies");
 
   auto* keyboard = make_vbox(8);
@@ -59,32 +87,32 @@ AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
   sticky_box->pack_start(sticky_, Gtk::PACK_SHRINK);
   sticky_box->pack_start(sticky_lock_, Gtk::PACK_SHRINK);
   sticky_box->pack_start(sticky_two_, Gtk::PACK_SHRINK);
-  keyboard->pack_start(*make_frame("Sticky keys", *sticky_box), Gtk::PACK_SHRINK);
+  keyboard->pack_start(*make_frame(_("Sticky keys"), *sticky_box), Gtk::PACK_SHRINK);
   FormGrid slow_form(180);
   slow_form.add_control(slow_);
-  slow_form.add("Acceptance delay (ms)", slow_delay_);
-  keyboard->pack_start(*make_frame("Slow keys", slow_form.grid()), Gtk::PACK_SHRINK);
+  slow_form.add(_("Acceptance delay (ms)"), slow_delay_);
+  keyboard->pack_start(*make_frame(_("Slow keys"), slow_form.grid()), Gtk::PACK_SHRINK);
   FormGrid bounce_form(180);
   bounce_form.add_control(bounce_);
-  bounce_form.add("Keystroke delay (ms)", bounce_delay_);
-  keyboard->pack_start(*make_frame("Bounce keys", bounce_form.grid()), Gtk::PACK_SHRINK);
+  bounce_form.add(_("Keystroke delay (ms)"), bounce_delay_);
+  keyboard->pack_start(*make_frame(_("Bounce keys"), bounce_form.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*keyboard), "Keyboard");
 
   auto* mouse = make_vbox(8);
   mouse->set_border_width(0);
-  auto* mouse_note = make_label("The pointer can be moved with the numeric keypad.");
+  auto* mouse_note = make_label(_("The pointer can be moved with the numeric keypad."));
   mouse_note->set_line_wrap(true);
   mouse->pack_start(*mouse_note, Gtk::PACK_SHRINK);
   FormGrid mouse_form(200);
   mouse_form.add_control(mouse_keys_);
-  mouse_form.add("Acceleration delay (ms)", mouse_delay_);
-  mouse_form.add("Repeat interval (ms)", mouse_interval_);
-  mouse_form.add("Acceleration time (ms)", mouse_time_);
-  mouse_form.add("Maximum speed (pixels/sec)", mouse_speed_);
-  mouse_form.add("Acceleration profile", mouse_curve_);
-  mouse->pack_start(*make_frame("Mouse emulation", mouse_form.grid()), Gtk::PACK_SHRINK);
+  mouse_form.add(_("Acceleration delay (ms)"), mouse_delay_);
+  mouse_form.add(_("Repeat interval (ms)"), mouse_interval_);
+  mouse_form.add(_("Acceleration time (ms)"), mouse_time_);
+  mouse_form.add(_("Maximum speed (pixels/sec)"), mouse_speed_);
+  mouse_form.add(_("Acceleration profile"), mouse_curve_);
+  mouse->pack_start(*make_frame(_("Mouse emulation"), mouse_form.grid()), Gtk::PACK_SHRINK);
   auto* find_note = make_label(
-      "Shows where the pointer is. This is the Find Cursor option from the accessibility dialog.");
+      _("Shows where the pointer is. This is the Find Cursor option from the accessibility dialog."));
   find_note->set_line_wrap(true);
   mouse->pack_start(*find_note, Gtk::PACK_SHRINK);
   mouse->pack_start(find_cursor_, Gtk::PACK_SHRINK);

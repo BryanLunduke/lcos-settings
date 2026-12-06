@@ -2,6 +2,9 @@
 
 #include "logic/printers.hpp"
 
+#include <glib.h>
+#include <glib/gi18n.h>
+
 #include <algorithm>
 #include <cctype>
 #include <set>
@@ -103,6 +106,58 @@ std::string printer_queue_error(const std::string& name) {
   return {};
 }
 
+std::string printer_unique_queue_name(const std::string& name, const std::vector<std::string>& taken) {
+  const auto used = [&](const std::string& candidate) {
+    for (const auto& item : taken) {
+      if (g_ascii_strcasecmp(item.c_str(), candidate.c_str()) == 0) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (!used(name)) {
+    return name;
+  }
+  for (int index = 2; index < 1000; ++index) {
+    const std::string candidate = name + "_" + std::to_string(index);
+    if (!used(candidate)) {
+      return candidate;
+    }
+  }
+  return name;
+}
+
+std::string printer_found_text(std::size_t count) {
+  gchar* text = g_strdup_printf(ngettext("%lu printer found.", "%lu printers found.", static_cast<unsigned long>(count)),
+                                static_cast<unsigned long>(count));
+  std::string out = text;
+  g_free(text);
+  return out;
+}
+
+std::string printer_name_decode(const std::string& text) {
+  std::string out;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == '%' && i + 2 < text.size() && g_ascii_isxdigit(text[i + 1]) && g_ascii_isxdigit(text[i + 2])) {
+      out.push_back(static_cast<char>(g_ascii_xdigit_value(text[i + 1]) * 16 + g_ascii_xdigit_value(text[i + 2])));
+      i += 2;
+    } else {
+      out.push_back(text[i]);
+    }
+  }
+  return g_utf8_validate(out.c_str(), static_cast<gssize>(out.size()), nullptr) ? out : text;
+}
+
+std::string printer_display_name(const std::string& name, const std::string& info) {
+  static const char* const kStates[] = {"Ready", "Idle", "Paused", "Printing", "Stopped", "Unknown"};
+  for (const char* word : kStates) {
+    if (info == word) {
+      return name;
+    }
+  }
+  return info.empty() ? name : info;
+}
+
 std::string printer_uri_error(const std::string& uri) {
   if (uri.empty()) {
     return "Choose a printer, or enter its address.";
@@ -146,6 +201,11 @@ std::vector<PrinterDevice> sort_printer_devices(const std::vector<PrinterDevice>
   std::set<std::string> seen;
   for (const auto& device : devices) {
     if (device.uri.find(':') == std::string::npos) {
+      continue;
+    }
+    // The Braille embosser driver and bare serial ports are not printers
+    // someone is looking for (TEST-PASS L29).
+    if (device.uri.rfind("cups-brf:", 0) == 0 || device.uri.rfind("serial:", 0) == 0) {
       continue;
     }
     if (!seen.insert(device.uri).second) {

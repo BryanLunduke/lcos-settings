@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/startup_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/system_model.hpp"
 #include "ui_util.hpp"
@@ -128,24 +129,26 @@ bool command_exists(const char* path) { return g_file_test(path, G_FILE_TEST_EXI
 StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& parent)
     : store_(store), session_(session), parent_(parent) {
   begin_mnemonic_page();
-  prompt_.set_label("Prompt on logout");
-  save_.set_label("Automatically save session on logout");
-  chooser_.set_label("Display the session chooser on login");
-  show_suspend_.set_label("Show Suspend");
-  show_hibernate_.set_label("Show Hibernate");
-  show_switch_user_.set_label("Show Switch user");
-  gnome_.set_label("Launch GNOME services on startup");
-  kde_.set_label("Launch KDE services on startup");
-  tcp_.set_label("Manage remote applications");
+  prompt_.set_label(_("Prompt on logout"));
+  save_.set_label(_("Automatically save session on logout"));
+  chooser_.set_label(_("Display the session chooser on login"));
+  show_suspend_.set_label(_("Show Suspend"));
+  show_hibernate_.set_label(_("Show Hibernate"));
+  show_switch_user_.set_label(_("Show Switch user"));
+  gnome_.set_label(_("Launch GNOME services on startup"));
+  kde_.set_label(_("Launch KDE services on startup"));
+  tcp_.set_label(_("Manage remote applications"));
   apps_ = Gtk::ListStore::create(columns_);
   apps_view_.set_model(apps_);
   set_accessible_name(apps_view_, "Startup applications");
   auto* toggle = Gtk::manage(new Gtk::CellRendererToggle());
   toggle->set_activatable(true);
-  apps_view_.append_column("On", *toggle);
+  apps_view_.append_column(_("On"), *toggle);
   apps_view_.get_column(0)->add_attribute(toggle->property_active(), columns_.enabled);
-  apps_view_.append_column("Application", columns_.name);
-  apps_view_.append_column("Command", columns_.command);
+  apps_view_.append_column(_("Application"), columns_.name);
+  // TEST-PASS L45: what the entry does, not its command line (which is in
+  // the tooltip and the Edit dialog).
+  apps_view_.append_column(_("Description"), columns_.detail);
   fit_tree_view(apps_view_);
   apps_view_.set_has_tooltip(true);
   apps_view_.signal_query_tooltip().connect(
@@ -168,7 +171,7 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
           if (!text.empty()) {
             text += "\n";
           }
-          text += "System entry. Remove only hides it (Hidden=true).";
+          text += "Comes with the system. Remove only turns it off for you.";
         }
         if (text.empty()) {
           return false;
@@ -208,7 +211,7 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
   general->pack_start(show_suspend_, Gtk::PACK_SHRINK);
   general->pack_start(show_hibernate_, Gtk::PACK_SHRINK);
   general->pack_start(show_switch_user_, Gtk::PACK_SHRINK);
-  session_page->pack_start(*make_frame("Logout", *general), Gtk::PACK_SHRINK);
+  session_page->pack_start(*make_frame(_("Logout"), *general), Gtk::PACK_SHRINK);
 
   class NameColumns : public Gtk::TreeModel::ColumnRecord {
    public:
@@ -219,7 +222,7 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
   sessions_ = Gtk::ListStore::create(name_columns);
   sessions_view_.set_model(sessions_);
   set_accessible_name(sessions_view_, "Saved sessions");
-  sessions_view_.append_column("Saved session", name_columns.name);
+  sessions_view_.append_column(_("Saved session"), name_columns.name);
   auto* saved = make_vbox(6);
   auto* saved_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*saved_scroll);
@@ -230,7 +233,7 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
   auto* clear = Gtk::manage(new Gtk::Button("Delete session"));
   clear->set_halign(Gtk::ALIGN_START);
   saved->pack_start(*clear, Gtk::PACK_SHRINK);
-  session_page->pack_start(*make_frame("Saved sessions", *saved), Gtk::PACK_SHRINK);
+  session_page->pack_start(*make_frame(_("Saved sessions"), *saved), Gtk::PACK_SHRINK);
 
   auto* advanced = make_vbox(6);
   // GNOME and KDE toggles stay hidden unless those desktops are installed.
@@ -247,11 +250,11 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
   advanced->pack_start(tcp_, Gtk::PACK_SHRINK);
   if (!gnome && !kde) {
     auto* note = make_label(
-        "GNOME and KDE startup services are not installed, so those options are left out.");
+        _("GNOME and KDE startup services are not installed, so those options are left out."));
     note->set_line_wrap(true);
     advanced->pack_start(*note, Gtk::PACK_SHRINK);
   }
-  session_page->pack_start(*make_frame("Advanced", *advanced), Gtk::PACK_SHRINK);
+  session_page->pack_start(*make_frame(_("Advanced"), *advanced), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*session_page), "Session");
   pack_start(notebook_, Gtk::PACK_EXPAND_WIDGET);
 
@@ -329,6 +332,7 @@ void StartupPage::reload_apps() {
     }
     (*iter)[columns_.name] = name;
     (*iter)[columns_.command] = row.command;
+    (*iter)[columns_.detail] = autostart_detail(row.comment, row.command);
     (*iter)[columns_.id] = row.id;
     (*iter)[columns_.removable] = row.removable;
     (*iter)[columns_.show_in_xfce] = row.show_in_xfce;
@@ -380,7 +384,7 @@ void StartupPage::toggle_selected(const std::string& path) {
 }
 
 void StartupPage::add_app() {
-  Gtk::Dialog dialog("Add application", parent_, true);
+  Gtk::Dialog dialog(_("Add application"), parent_, true);
   auto* name = Gtk::manage(new Gtk::Entry());
   auto* command = Gtk::manage(new Gtk::Entry());
   auto* grid = Gtk::manage(new Gtk::Grid());
@@ -390,13 +394,13 @@ void StartupPage::add_app() {
   grid->set_margin_bottom(12);
   grid->set_margin_start(12);
   grid->set_margin_end(12);
-  grid->attach(*make_label("Name"), 0, 0, 1, 1);
+  grid->attach(*make_label(_("Name")), 0, 0, 1, 1);
   grid->attach(*name, 1, 0, 1, 1);
-  grid->attach(*make_label("Command"), 0, 1, 1, 1);
+  grid->attach(*make_label(_("Command")), 0, 1, 1, 1);
   grid->attach(*command, 1, 1, 1, 1);
   dialog.get_content_area()->pack_start(*grid, Gtk::PACK_SHRINK);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Add", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Add"), Gtk::RESPONSE_OK);
   dialog.show_all();
   if (dialog.run() != Gtk::RESPONSE_OK) {
     return;
@@ -428,7 +432,7 @@ void StartupPage::edit_app() {
     return;
   }
   auto iter = apps_view_.get_selection()->get_selected();
-  Gtk::Dialog dialog("Edit application", parent_, true);
+  Gtk::Dialog dialog(_("Edit application"), parent_, true);
   auto* name = Gtk::manage(new Gtk::Entry());
   auto* command = Gtk::manage(new Gtk::Entry());
   name->set_text(static_cast<Glib::ustring>((*iter)[columns_.name]));
@@ -440,13 +444,13 @@ void StartupPage::edit_app() {
   grid->set_margin_bottom(12);
   grid->set_margin_start(12);
   grid->set_margin_end(12);
-  grid->attach(*make_label("Name"), 0, 0, 1, 1);
+  grid->attach(*make_label(_("Name")), 0, 0, 1, 1);
   grid->attach(*name, 1, 0, 1, 1);
-  grid->attach(*make_label("Command"), 0, 1, 1, 1);
+  grid->attach(*make_label(_("Command")), 0, 1, 1, 1);
   grid->attach(*command, 1, 1, 1, 1);
   dialog.get_content_area()->pack_start(*grid, Gtk::PACK_SHRINK);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Save", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Save"), Gtk::RESPONSE_OK);
   dialog.show_all();
   if (dialog.run() != Gtk::RESPONSE_OK) {
     return;
@@ -475,7 +479,7 @@ void StartupPage::remove_app() {
   if (!removable) {
     Gtk::MessageDialog dialog(parent_, "System applications stay in the list.", false, Gtk::MESSAGE_INFO,
                               Gtk::BUTTONS_OK, true);
-    dialog.set_secondary_text("Turn the application off to stop it from starting. Its desktop file stays installed.");
+    dialog.set_secondary_text(_("Turn the application off to stop it from starting. Its desktop file stays installed."));
     dialog.run();
     return;
   }
@@ -496,7 +500,7 @@ void StartupPage::clear_sessions() {
   iter->get_value(0, name);
   Gtk::MessageDialog dialog(parent_, "Delete saved session \"" + name + "\"?", false,
                             Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_YES_NO, true);
-  dialog.set_secondary_text("Other saved sessions stay. Cancel puts this one back.");
+  dialog.set_secondary_text(_("Other saved sessions stay. Cancel puts this one back."));
   if (dialog.run() != Gtk::RESPONSE_YES) {
     return;
   }

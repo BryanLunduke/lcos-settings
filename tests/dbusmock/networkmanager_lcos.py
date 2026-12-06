@@ -11,6 +11,8 @@ Command Center tests:
 Everything else is the stock template.
 """
 # pylint: disable=wildcard-import,unused-wildcard-import,invalid-name
+import time
+
 import dbus
 import dbusmock
 from dbusmock.templates import networkmanager as base
@@ -37,6 +39,10 @@ def SettingsAddConnection(self, connection_settings):
 
 
 def _add_and_activate(self, conn_conf, dev, ap):
+    # Tests can slow this down to model a polkit prompt or a busy daemon.
+    delay = float(getattr(self, "lcos_delay", 0))
+    if delay > 0:
+        time.sleep(delay)
     settings_obj = dbusmock.get_object(base.SETTINGS_OBJ)
     connection = dbus.ObjectPath(settings_obj.SettingsAddConnection(conn_conf))
     active = base.activate_connection(self, connection, dev, ap)
@@ -45,4 +51,7 @@ def _add_and_activate(self, conn_conf, dev, ap):
 
 def load(mock, parameters):
     base.load(mock, parameters)
-    dbusmock.get_object(base.MANAGER_OBJ).add_and_activate_connection = _add_and_activate
+    manager = dbusmock.get_object(base.MANAGER_OBJ)
+    manager.add_and_activate_connection = _add_and_activate
+    manager.AddMethod("org.freedesktop.DBus.Mock", "SetAddAndActivateDelay", "d", "",
+                      "self.lcos_delay = args[0]")

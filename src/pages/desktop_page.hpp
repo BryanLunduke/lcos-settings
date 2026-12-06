@@ -60,6 +60,7 @@ class DesktopPage : public SettingsPage {
   void choose_other_folder();
   void choose_image(const std::string& path);
   std::string property(const std::string& leaf) const;
+  std::string read_property(const std::string& leaf) const;
   int workspace_index() const;
   void write_uint(const char* leaf, unsigned value);
   void write_bool(const char* leaf, bool value);

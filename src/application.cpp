@@ -119,14 +119,29 @@ void install_css() {
       "scrolledwindow.lcos-list, scrolledwindow.lcos-list viewport, scrolledwindow.lcos-list list,"
       " scrolledwindow.lcos-list list row {"
       "  background-color: @theme_base_color; background-image: none; color: @theme_text_color; }"
-      "scrolledwindow.lcos-list list row:insensitive, scrolledwindow.lcos-list list row:disabled {"
+      "scrolledwindow.lcos-list list row:disabled {"
       "  background-color: @theme_base_color; color: alpha(@theme_fg_color, 0.45); }"
       ".lcos-volume label { min-width: 3.2em; margin-left: 8px; }"
       "scale.lcos-scale label { margin-left: 10px; min-width: 3em; }"
+      // TEST-PASS L13/L14: one value width for every sound slider and the
+      // input level, so their troughs are the same length.
+      "scale.lcos-sound-scale value { min-width: 6.5em; margin-left: 8px; }"
+      "label.lcos-sound-value { min-width: 6.5em; margin-left: 8px; }"
+      "scale.lcos-sound-scale trough { margin-right: 0; }"
+      // TEST-PASS L15: the theme's dashed focus ring is inset 2 px, which on
+      // a 3 px trough reads as a hatched bar. Draw it around the trough.
+      "scale trough { outline-offset: 3px; }"
+      // TEST-PASS L43: the theme paints every disabled widget's background
+      // grey; on a slider that is a band across the whole row.
+      "scale:disabled { background-color: transparent; background-image: none; }"
       "entry.lcos-search image { color: @theme_fg_color; }"
       // A gutter between the magnifier and "Search settings".
       "entry.lcos-search { padding-left: 6px; }"
-      "entry.lcos-search image.left { margin-left: 0; margin-right: 8px; }");
+      "entry.lcos-search image.left { margin-left: 0; margin-right: 8px; }"
+      // Form mistakes: the theme's error colour as text, not the theme's
+      // dark .error bar (TEST-PASS L21).
+      "label.lcos-error { color: @error_color; font-weight: 700; background-image: none;"
+      "  background-color: transparent; }");
   Gtk::StyleContext::add_provider_for_screen(screen, extra,
                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
@@ -182,6 +197,7 @@ void Application::rollback_and_quit() {
 int Application::on_command_line(const Glib::RefPtr<Gio::ApplicationCommandLine>& command_line) {
   display_minimal_ = false;
   page_id_.clear();
+  connection_.clear();
   int argc = 0;
   char** argv = command_line->get_arguments(argc);
   std::vector<std::string> args;
@@ -198,7 +214,8 @@ int Application::on_command_line(const Glib::RefPtr<Gio::ApplicationCommandLine>
         "Aliases (wifi, printer, screensaver) and XFCE dialog names (xfce4-mouse-settings) work.\n"
         "An unknown PAGE opens Overview. XFCE dialog options such as -d and --socket-id are ignored.\n"
         "--display-minimal opens the hot-plug layout chooser.\n"
-        "--bt-agent runs the Bluetooth pairing and file agent with no window.\n");
+        "--bt-agent runs the Bluetooth pairing and file agent with no window.\n"
+        "--connection UUID opens Network with that saved connection selected.\n");
     return 0;
   }
   if (line.list_pages) {
@@ -211,6 +228,7 @@ int Application::on_command_line(const Glib::RefPtr<Gio::ApplicationCommandLine>
   }
   display_minimal_ = line.display_minimal;
   page_id_ = line.page;
+  connection_ = line.connection;
   activate();
   return 0;
 }
@@ -229,6 +247,9 @@ void Application::present_requested() {
       window_->show_page("display");
     } else if (!page_id_.empty()) {
       window_->show_page(page_id_);
+    }
+    if (!connection_.empty()) {
+      window_->show_connection(connection_);
     }
     window_->present();
     return;
@@ -271,6 +292,9 @@ void Application::present_requested() {
   });
   if (!page_id_.empty()) {
     window->show_page(page_id_);
+  }
+  if (!connection_.empty()) {
+    window->show_connection(connection_);
   }
   window->present();
   if (const char* dir = g_getenv("LCOS_SETTINGS_DUMP_PAGES")) {

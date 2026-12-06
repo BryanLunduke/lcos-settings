@@ -126,6 +126,11 @@ void test_no_external_settings_programs() {
                           "\"xfce4-color-settings",
                           "\"thunar-volman-settings",
                           "\"xfce4-clipman-settings"};
+  // The Advanced buttons on Network and Printers start the real tools by
+  // full path. Those four paths may appear in one file only,
+  // src/logic/advanced_tools.cpp, which refuses cc-redirect wrappers and is
+  // covered by its own tests. Bare names stay banned everywhere above.
+  const char* real_paths[] = {"\"/usr/bin/nm-connection-editor", "\"/usr/bin/system-config-printer"};
   int scanned = 0;
   for (const auto& entry : fs::recursive_directory_iterator(fs::path(root) / "src")) {
     if (!entry.is_regular_file()) {
@@ -139,6 +144,14 @@ void test_no_external_settings_programs() {
     }
     ++scanned;
     const std::string text = read_file(entry.path());
+    if (entry.path().filename() != "advanced_tools.cpp") {
+      for (const char* name : real_paths) {
+        if (text.find(name) != std::string::npos) {
+          std::cerr << entry.path() << " names " << name << " outside advanced_tools.cpp\n";
+          ++failures;
+        }
+      }
+    }
     for (const char* name : banned) {
       if (text.find(name) != std::string::npos) {
         std::cerr << entry.path() << " still names " << name << "\n";
@@ -431,7 +444,7 @@ void test_bluetooth_helpers() {
   std::ofstream(dir + "/photo.jpg") << "x";
   std::ofstream(dir + "/photo (1).jpg") << "x";
   EXPECT(bluetooth_receive_path(dir, "photo.jpg") == dir + "/photo (2).jpg");
-  EXPECT(bluetooth_receive_path(dir, "../../etc/passwd") == dir + "/_.._etc_passwd");
+  EXPECT(bluetooth_receive_path(dir, "../../etc/passwd") == dir + "/passwd");
   EXPECT(bluetooth_receive_path(dir, "") == dir + "/Bluetooth file");
   EXPECT(bluetooth_receive_path(dir, ".hidden") == dir + "/hidden");
   std::filesystem::remove_all(dir);

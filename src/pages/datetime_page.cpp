@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/datetime_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/system_model.hpp"
 #include "ui_util.hpp"
@@ -75,24 +76,24 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
     spin->set_numeric(true);
     spin->set_wrap(true);
   }
-  ntp_.set_label("Set the time automatically");
+  ntp_.set_label(_("Set the time automatically"));
   zone_store_ = Gtk::ListStore::create(zone_columns_);
   zones_view_.set_model(zone_store_);
-  zones_view_.append_column("Time zone", zone_columns_.name);
+  zones_view_.append_column(_("Time zone"), zone_columns_.name);
   zones_view_.set_headers_visible(false);
   set_accessible_name(zones_view_, "Time zones");
   set_accessible_name(calendar_, "Date");
-  search_.set_placeholder_text("Search regions and cities");
+  search_.set_placeholder_text(_("Search regions and cities"));
   set_accessible_name(search_, "Search time zones");
 
   auto* scroll_page = make_vbox(8);
   scroll_page->set_border_width(0);
   now_ = make_label("");
   now_->set_line_wrap(true);
-  scroll_page->pack_start(*make_frame("Current time", *now_), Gtk::PACK_SHRINK);
+  scroll_page->pack_start(*make_frame(_("Current time"), *now_), Gtk::PACK_SHRINK);
 
   auto* zone_box = make_vbox(6);
-  zone_now_ = make_label("Current time zone:");
+  zone_now_ = make_label(_("Current time zone:"));
   zone_now_->set_line_wrap(true);
   zone_box->pack_start(*zone_now_, Gtk::PACK_SHRINK);
   zone_box->pack_start(search_, Gtk::PACK_SHRINK);
@@ -103,29 +104,31 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   zone_scroll->set_size_request(-1, 240);
   zone_scroll->add(zones_view_);
   zone_box->pack_start(*zone_scroll, Gtk::PACK_SHRINK);
+  // The zone changes as soon as you choose it (double-click or Set); the
+  // page is a live page with Close in the footer (TEST-PASS L44, M1).
   auto* set_zone = Gtk::manage(new Gtk::Button("_Set time zone", true));
   set_zone->set_halign(Gtk::ALIGN_START);
   zone_box->pack_start(*set_zone, Gtk::PACK_SHRINK);
-  scroll_page->pack_start(*make_frame("Time zone", *zone_box), Gtk::PACK_SHRINK);
+  scroll_page->pack_start(*make_frame(_("Time zone"), *zone_box), Gtk::PACK_SHRINK);
 
   auto* set_box = make_vbox(6);
   set_box->pack_start(ntp_, Gtk::PACK_SHRINK);
   set_box->pack_start(calendar_, Gtk::PACK_SHRINK);
   FormGrid clock_form(80);
-  clock_form.add("Hour", hour_);
-  clock_form.add("Minute", minute_);
-  clock_form.add("Second", second_);
+  clock_form.add(_("Hour"), hour_);
+  clock_form.add(_("Minute"), minute_);
+  clock_form.add(_("Second"), second_);
   manual_time_ = &clock_form.grid();
   set_box->pack_start(*manual_time_, Gtk::PACK_SHRINK);
   auto* set_button = Gtk::manage(new Gtk::Button("Set date and time"));
   set_button->set_halign(Gtk::ALIGN_START);
   set_time_ = set_button;
   set_box->pack_start(*set_button, Gtk::PACK_SHRINK);
-  auto* ntp_note = make_label(
-      "Automatic time uses chrony, which LCOS starts from sysvinit. The clock can be set by hand only while that is off.");
-  ntp_note->set_line_wrap(true);
+  // TEST-PASS L44: wraps inside the card and says what it means for you.
+  auto* ntp_note = make_note(
+      _("Automatic time keeps the clock right over the internet. Turn it off to set the date and time by hand."));
   set_box->pack_start(*ntp_note, Gtk::PACK_SHRINK);
-  scroll_page->pack_start(*make_frame("Date and time", *set_box), Gtk::PACK_SHRINK);
+  scroll_page->pack_start(*make_frame(_("Date and time"), *set_box), Gtk::PACK_SHRINK);
 
   auto* format_box = make_vbox(6);
   format_box->pack_start(hour24_, Gtk::PACK_SHRINK);
@@ -133,7 +136,7 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   clock_note_ = make_label("");
   clock_note_->set_line_wrap(true);
   format_box->pack_start(*clock_note_, Gtk::PACK_SHRINK);
-  scroll_page->pack_start(*make_frame("Panel clock", *format_box), Gtk::PACK_SHRINK);
+  scroll_page->pack_start(*make_frame(_("Panel clock"), *format_box), Gtk::PACK_SHRINK);
   pack_start(*make_page_scroll(*scroll_page), Gtk::PACK_EXPAND_WIDGET);
 
   search_.signal_changed().connect([this] { show_zones(); });
@@ -159,7 +162,7 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   });
   set_button->signal_clicked().connect([this] {
     if (ntp_.get_active()) {
-      tell("Turn off automatic time before setting the clock.");
+      tell(_("Turn off automatic time before setting the clock."));
       return;
     }
     guint year = 0;
@@ -269,6 +272,9 @@ bool DateTimePage::discard_pending() {
 void DateTimePage::load_zones() {
   zones_.clear();
   collect_zones("/usr/share/zoneinfo", "", zones_);
+  zones_.erase(std::remove_if(zones_.begin(), zones_.end(),
+                              [](const std::string& zone) { return !timezone_listed(zone); }),
+               zones_.end());
   std::sort(zones_.begin(), zones_.end());
   show_zones();
 }
@@ -293,7 +299,7 @@ void DateTimePage::show_zones() {
     }
     auto row = zone_store_->append();
     (*row)[zone_columns_.name] = zone;
-    if (zone == current) {
+    if (zone == current || (zone == "UTC" && current == "Etc/UTC")) {
       selected = row;
     }
   }
@@ -368,7 +374,7 @@ void DateTimePage::load_clock() {
     const HourClock kind = classify_clock_format(shown);
     if (kind == HourClock::Unknown) {
       clock_note_->set_text(
-          "The panel clock uses a custom format, so the 12/24-hour choice is left out.");
+          _("The panel clock uses a custom format, so the 12/24-hour choice is left out."));
       clock_note_->show();
     } else {
       clock_property_ = clocks[0] + "/digital-time-format";
@@ -385,10 +391,10 @@ void DateTimePage::load_clock() {
       clock_note_->hide();
     }
   } else if (clocks.empty()) {
-    clock_note_->set_text("The panel clock is left out because no XFCE panel clock plugin was found.");
+    clock_note_->set_text(_("The panel clock is left out because no XFCE panel clock plugin was found."));
     clock_note_->show();
   } else {
-    clock_note_->set_text("More than one panel clock was found, so the 12/24-hour choice is left out.");
+    clock_note_->set_text(_("More than one panel clock was found, so the 12/24-hour choice is left out."));
     clock_note_->show();
   }
 }

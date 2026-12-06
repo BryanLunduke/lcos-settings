@@ -18,6 +18,9 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
+
+#include <gio/gio.h>
 
 namespace lcos {
 
@@ -27,25 +30,19 @@ class BluetoothPage : public SettingsPage {
   ~BluetoothPage() override;
   Glib::ustring title() const override { return "Bluetooth"; }
   Glib::ustring summary() const override { return "Turn Bluetooth on, pair devices, and send files."; }
-  bool has_pending() const override { return dirty_; }
-  bool commit_pending() override;
-  void revert_page() override;
-  bool discard_pending() override;
-  std::string pending_detail() const override;
+  // A live page: changes take effect at once, nothing is pending.
   void on_page_shown() override;
+  void refresh_soon();
 
  private:
-  struct AdapterBaseline {
-    bool powered = false;
-    bool discoverable = false;
-    unsigned timeout = 180;
-    std::string name;
-  };
-
   void refresh();
   void rebuild();
   void tell(const std::string& message);
-  void remember_adapter();
+  void apply_name();
+  void watch_bluez();
+  void run_device(const std::string& path, const std::string& note, std::function<void(BluezClient::Done)> start);
+  void set_status(const std::string& text);
+  bool blueman_running() const;
   const BtDevice* find(const std::string& path) const;
   void later(std::function<void()> action);
   void pair_device(const std::string& path);
@@ -63,10 +60,15 @@ class BluetoothPage : public SettingsPage {
 
   BluezClient client_;
   BtSnapshot snapshot_;
-  bool dirty_ = false;
-  bool have_adapter_ = false;
-  AdapterBaseline original_;
-  std::map<std::string, bool> original_trust_;
+  std::map<std::string, std::string> busy_;
+  static constexpr int kTransferStallPolls = 240;  // 2 minutes at 500 ms
+  int transfer_stalled_ = 0;
+  bool transfer_polling_ = false;
+  bool stale_ = false;
+  sigc::connection soon_;
+  unsigned watch_id_ = 0;
+  GDBusConnection* bus_ = nullptr;
+  std::vector<unsigned> signal_ids_;
   int freeze_ = 0;
   int scans_left_ = 0;
   sigc::connection scan_timer_;
@@ -74,7 +76,6 @@ class BluetoothPage : public SettingsPage {
   std::string transfer_;
   std::string transfer_session_;
   std::string transfer_name_;
-  int transfer_polls_ = 0;
   unsigned long long transfer_sent_ = 0;
   unsigned long long transfer_size_ = 0;
   bool pairing_ = false;
@@ -88,6 +89,7 @@ class BluetoothPage : public SettingsPage {
   Gtk::Button scan_;
   Gtk::ComboBoxText timeout_;
   Gtk::Label* agent_note_ = nullptr;
+  Gtk::Label* name_note_ = nullptr;
   Gtk::Label* transfer_note_ = nullptr;
   Gtk::Box* body_ = nullptr;
 };

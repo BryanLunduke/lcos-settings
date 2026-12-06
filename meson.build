@@ -24,6 +24,14 @@ libcrypt_dep = dependency('libcrypt')
 cups_dep = dependency('cups')
 nm_dep = dependency('libnm')
 
+# gettext (CODE-REVIEW #30): catalogues under po/, English only for 1.1.
+add_project_arguments(
+  '-DGETTEXT_PACKAGE="lcos-settings"',
+  '-DLOCALEDIR="' + (get_option('prefix') / get_option('localedir')) + '"',
+  language: 'cpp',
+)
+subdir('po')
+
 lcos_inc = include_directories('src')
 
 logic_lib = static_library(
@@ -45,6 +53,7 @@ logic_lib = static_library(
     'src/logic/locales.cpp',
     'src/logic/atomic_file.cpp',
     'src/logic/helper_status.cpp',
+    'src/logic/advanced_tools.cpp',
     'src/logic/font_spec.cpp',
     'src/logic/rollback_journal.cpp',
     'src/logic/printers.cpp',
@@ -129,6 +138,7 @@ lcos_settings = executable(
 logic_tests = executable(
   'lcos-settings-logic-tests',
   files('tests/logic_tests.cpp', 'tests/logic_tests_11.cpp', 'tests/logic_tests_polish.cpp',
+        'tests/logic_tests_review.cpp',
         'src/backends/nm_build.cpp'),
   link_with: logic_lib,
   include_directories: lcos_inc,

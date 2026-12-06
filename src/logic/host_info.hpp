@@ -16,8 +16,8 @@ struct OsIdentity {
   std::string kicker;
   // Large line. PRETTY_NAME when the file has one, otherwise NAME plus VERSION.
   std::string version_line;
-  // version_line, plus the codename in parentheses when the line does not
-  // already contain it.
+  // Same as version_line. Kept for the callers that read it; the codename is
+  // never added or shown.
   std::string version_detail;
 };
 
@@ -30,6 +30,8 @@ struct ProcessorInfo {
   std::string label;
 };
 
+// version line without the codename (see host_info.cpp).
+std::string strip_codename(const std::string& line, const std::string& codename);
 OsIdentity parse_os_release(const std::string& text);
 ProcessorInfo parse_cpuinfo(const std::string& text);
 // MemTotal in KiB, or 0 when the key is absent.

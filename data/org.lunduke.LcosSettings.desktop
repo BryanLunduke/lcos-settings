@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=LCOS Command Center
 GenericName=Settings
-Comment=Display, appearance, keyboard, mouse, and sound settings for the Lunduke Computer Operating System
+Comment=Settings for the Lunduke Computer Operating System: network, Bluetooth, printers, sound, display, power, users, and more
 Exec=lcos-settings
 Icon=org.lunduke.LcosSettings
 Terminal=false
@@ -9,4 +9,4 @@ Type=Application
 Categories=Settings;DesktopSettings;
 StartupNotify=true
 StartupWMClass=lcos-settings
-Keywords=Settings;Display;Appearance;Keyboard;Mouse;Sound;Theme;
+Keywords=Settings;Display;Appearance;Keyboard;Mouse;Sound;Theme;Network;WiFi;Wi-Fi;VPN;Bluetooth;Printer;Power;Battery;Users;Language;Time;

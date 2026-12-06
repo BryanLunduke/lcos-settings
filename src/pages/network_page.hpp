@@ -13,7 +13,9 @@
 #include <gtkmm/listbox.h>
 #include <gtkmm/spinbutton.h>
 
+#include <functional>
 #include <map>
+#include <memory>
 #include <string>
 
 namespace lcos {
@@ -21,6 +23,7 @@ namespace lcos {
 class NetworkPage : public SettingsPage {
  public:
   NetworkPage();
+  ~NetworkPage() override;
   Glib::ustring title() const override { return "Network"; }
   Glib::ustring summary() const override {
     return "Wi-Fi, wired, and saved connections.";
@@ -31,6 +34,9 @@ class NetworkPage : public SettingsPage {
   bool discard_pending() override;
   std::string pending_detail() const override;
   void on_page_shown() override;
+  // Selects the saved connection with this UUID, or nothing if it is gone.
+  void select_connection(const std::string& uuid);
+  std::string selected_uuid() const { return selected_; }
 
  private:
   struct Baseline {
@@ -59,6 +65,13 @@ class NetworkPage : public SettingsPage {
   // Reads NetworkManager again shortly after a connect or scan.
   void refresh_soon();
   Gtk::Window* window();
+  void run_request(const std::string& note, std::function<void(NmClient::Done)> start,
+                   std::function<void()> on_ok = {});
+  void sync_busy();
+  void watch_manager();
+ public:
+  void manager_changed(const std::weak_ptr<bool>& alive);
+ private:
 
   NmClient client_;
   NetSnapshot snapshot_;
@@ -86,7 +99,16 @@ class NetworkPage : public SettingsPage {
   Gtk::CheckButton show_password_;
   Gtk::Box* manual_ = nullptr;
   Gtk::Box* wifi_box_ = nullptr;
+  std::string password_fetched_;
   Gtk::Box* editor_ = nullptr;
+  Gtk::Widget* editor_form_ = nullptr;
+  Gtk::Box* edit_buttons_ = nullptr;
+  Gtk::Label* form_error_ = nullptr;
+  Gtk::Label* dns_note_ = nullptr;
+  bool wifi_hover_ = false;
+  bool wifi_resort_ = false;
+  std::vector<std::string> wifi_order_;
+  void show_form_error(const std::string& message);
   Gtk::Label* plugin_note_ = nullptr;
 
   std::string wifi_selected_;
@@ -95,6 +117,7 @@ class NetworkPage : public SettingsPage {
   Gtk::Box* wifi_frame_ = nullptr;
   Gtk::Button* rescan_ = nullptr;
   Gtk::Button* hidden_ = nullptr;
+  Gtk::Button* advanced_ = nullptr;
   Gtk::ComboBoxText method6_;
   Gtk::Entry address6_;
   Gtk::SpinButton prefix6_;
@@ -104,6 +127,11 @@ class NetworkPage : public SettingsPage {
   bool soon_tick();
   sigc::connection soon_;
   int soon_left_ = 0;
+  bool busy_ = false;
+  bool keep_none_ = false;
+  std::string notice_;
+  unsigned watch_id_ = 0;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 }  // namespace lcos

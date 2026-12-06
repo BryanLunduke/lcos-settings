@@ -57,6 +57,7 @@ struct NewPrinter {
   std::string info;
   std::string location;
   bool set_default = false;
+  bool shared = false;  // printer-is-shared: off unless the user ticks it
 };
 
 // Defaults CUPS applies to new jobs on one queue.
@@ -77,6 +78,14 @@ struct PrinterOptions {
 std::string printer_queue_name(const std::string& text);
 // Empty when CUPS will accept the name.
 std::string printer_queue_error(const std::string& name);
+// "Office" -> "Office_2" when Office is taken.
+std::string printer_unique_queue_name(const std::string& name, const std::vector<std::string>& taken);
+// "1 printer found." / "3 printers found."
+std::string printer_found_text(std::size_t count);
+// "B%C3%BCro_Laser" -> "Büro_Laser" (job-printer-uri paths are encoded).
+std::string printer_name_decode(const std::string& text);
+// The row title: the description people typed, or the queue name.
+std::string printer_display_name(const std::string& name, const std::string& info);
 // Empty when the device URI looks usable (scheme://rest or scheme:/rest).
 std::string printer_uri_error(const std::string& uri);
 // IPP Everywhere needs an IPP connection: ipp, ipps, http, https, or a

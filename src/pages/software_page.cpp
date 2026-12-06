@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/software_page.hpp"
+#include "i18n.hpp"
 
 #include "ui_util.hpp"
 
@@ -187,13 +188,13 @@ SoftwarePage::SoftwarePage() {
   auto* utilities = make_vbox(8);
   utilities->set_border_width(0);
   FormGrid form(180);
-  form.add("Web browser", browser_);
-  form.add("Mail reader", mail_);
-  form.add("File manager", files_);
-  form.add("Terminal emulator", terminal_);
-  utilities->pack_start(*make_frame("Utilities", form.grid()), Gtk::PACK_SHRINK);
+  form.add(_("Web browser"), browser_);
+  form.add(_("Mail reader"), mail_);
+  form.add(_("File manager"), files_);
+  form.add(_("Terminal emulator"), terminal_);
+  utilities->pack_start(*make_frame(_("Utilities"), form.grid()), Gtk::PACK_SHRINK);
   auto* note = make_label(
-      "These are the exo helpers. Choosing one updates xfce4/helpers.rc and the matching xfce4 helper desktop entry in mimeapps.list.");
+      _("These programs open web links, email addresses, folders, and terminal windows for every application."));
   note->set_line_wrap(true);
   note->set_max_width_chars(72);
   utilities->pack_start(*note, Gtk::PACK_SHRINK);
@@ -201,7 +202,7 @@ SoftwarePage::SoftwarePage() {
 
   auto* others = make_vbox(8);
   others->set_border_width(0);
-  filter_.set_placeholder_text("Filter file types or applications");
+  filter_.set_placeholder_text(_("Filter file types or applications"));
   set_accessible_name(filter_, "Search file types");
   others->pack_start(filter_, Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*others), "Others");
@@ -238,8 +239,8 @@ SoftwarePage::SoftwarePage() {
   icon_column->set_sizing(Gtk::TREE_VIEW_COLUMN_FIXED);
   icon_column->set_fixed_width(28);
   mime_view_.append_column(*icon_column);
-  mime_view_.append_column("File type", columns.description);
-  mime_view_.append_column("Default application", columns.application);
+  mime_view_.append_column(_("File type"), columns.description);
+  mime_view_.append_column(_("Default application"), columns.application);
   mime_view_.set_tooltip_column(4);
   fit_tree_view(mime_view_);
   mime_view_.set_headers_visible(true);
@@ -326,7 +327,7 @@ void SoftwarePage::load_helpers() {
   auto fill = [this](Gtk::ComboBoxText& combo, const char* category, const char* key) {
     Freeze freeze(freeze_);
     combo.remove_all();
-    combo.append("", "Not set");
+    combo.append("", _("Not set"));
     for (const auto& helper : helpers_) {
       if (helper.category == category) {
         combo.append(helper.id, helper.name);
@@ -574,13 +575,13 @@ void SoftwarePage::choose_mime_default() {
       break;
     }
   }
-  Gtk::Dialog dialog("Default application", true);
+  Gtk::Dialog dialog(_("Default application"), true);
   if (auto* top = dynamic_cast<Gtk::Window*>(get_toplevel())) {
     dialog.set_transient_for(*top);
   }
   dialog.set_default_size(420, 140);
   auto* combo = Gtk::manage(new Gtk::ComboBoxText());
-  combo->append("", "None");
+  combo->append("", _("None"));
   for (const auto& app : applications_) {
     if (app.no_display && app.id != current) {
       continue;
@@ -608,8 +609,8 @@ void SoftwarePage::choose_mime_default() {
   row->pack_start(*label, Gtk::PACK_SHRINK);
   row->pack_start(*combo, Gtk::PACK_SHRINK);
   dialog.get_content_area()->pack_start(*row, Gtk::PACK_EXPAND_WIDGET);
-  dialog.add_button("Cancel", Gtk::RESPONSE_CANCEL);
-  dialog.add_button("Set", Gtk::RESPONSE_OK);
+  dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog.add_button(_("Set"), Gtk::RESPONSE_OK);
   dialog.show_all();
   if (dialog.run() != Gtk::RESPONSE_OK) {
     return;

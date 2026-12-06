@@ -38,6 +38,7 @@ class Application : public Gtk::Application {
   bool display_minimal_ = false;
   bool rolling_back_ = false;
   std::string page_id_;
+  std::string connection_;
 };
 
 }  // namespace lcos

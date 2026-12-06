@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/network_dialogs.hpp"
+#include "i18n.hpp"
 
 #include "ui_util.hpp"
+
+#include <algorithm>
 
 namespace lcos {
 namespace {
@@ -79,17 +82,17 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
                   true),
       mode_(mode),
       initial_(initial),
-      show_secret_("Show pass_word", true),
-      ca_("Choose a CA certificate", Gtk::FILE_CHOOSER_ACTION_OPEN),
-      no_ca_("No CA certificate is _required", true),
-      client_cert_("Choose a user certificate", Gtk::FILE_CHOOSER_ACTION_OPEN),
-      private_key_("Choose a private key", Gtk::FILE_CHOOSER_ACTION_OPEN),
+      show_secret_(_("Show pass_word"), true),
+      ca_(_("Choose a CA certificate"), Gtk::FILE_CHOOSER_ACTION_OPEN),
+      no_ca_(_("No CA certificate is _required"), true),
+      client_cert_(_("Choose a user certificate"), Gtk::FILE_CHOOSER_ACTION_OPEN),
+      private_key_(_("Choose a private key"), Gtk::FILE_CHOOSER_ACTION_OPEN),
       prefix4_(Gtk::Adjustment::create(24, 0, 32, 1, 4)),
       prefix6_(Gtk::Adjustment::create(64, 1, 128, 1, 8)),
-      autoconnect_("Connect _automatically", true),
-      ip_expander_("_IP settings", true),
-      show_eap_password_("Show pass_word", true),
-      eap_more_("_More options", true) {
+      autoconnect_(_("Connect _automatically"), true),
+      ip_expander_(_("_IP settings"), true),
+      show_eap_password_(_("Show pass_word"), true),
+      eap_more_(_("_More options"), true) {
   if (parent != nullptr) {
     set_transient_for(*parent);
   }
@@ -108,48 +111,59 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
     title->set_line_wrap(true);
     title->set_max_width_chars(48);
     content->pack_start(*title, Gtk::PACK_SHRINK);
+  } else if (mode_ == ConnectionDialogMode::Hidden) {
+    auto* title = make_label(_("Join a Wi-Fi network that does not show its name."));
+    title->get_style_context()->add_class("lcos-strong");
+    title->set_line_wrap(true);
+    title->set_max_width_chars(48);
+    content->pack_start(*title, Gtk::PACK_SHRINK);
   }
 
   FormGrid top;
-  kind_.append("wifi", "Wi-Fi");
-  kind_.append("ethernet", "Wired (Ethernet)");
+  kind_.append("wifi", _("Wi-Fi"));
+  kind_.append("ethernet", _("Wired (Ethernet)"));
   kind_.set_active_id(initial_.kind == "ethernet" ? "ethernet" : "wifi");
   if (mode_ == ConnectionDialogMode::Add) {
-    top.add("Type", kind_);
-  }
-  if (mode_ != ConnectionDialogMode::Join) {
-    name_.set_placeholder_text("Same as the network name");
-    name_.set_text(initial_.name);
-    top.add("Connection name", name_);
+    top.add(_("Type"), kind_);
   }
   content->pack_start(top.grid(), Gtk::PACK_SHRINK);
 
   wifi_box_ = make_vbox(8);
   FormGrid wifi;
   ssid_.set_text(initial_.ssid);
-  ssid_.set_max_length(32);
-  security_.append("open", "None (open)");
-  security_.append("owe", "Enhanced Open (OWE)");
+  // No max length: GTK counts characters, Wi-Fi counts bytes, and a silent
+  // cut hides the problem. validate() explains it instead (TEST-PASS L23).
+  security_.append("open", _("None (open)"));
+  security_.append("owe", _("Open, encrypted (OWE)"));
   security_.append("wep", "WEP");
-  security_.append("psk", "WPA/WPA2 Personal");
-  security_.append("sae", "WPA3 Personal");
-  security_.append("eap", "WPA/WPA2/WPA3 Enterprise");
+  security_.append("psk", _("WPA/WPA2 Personal"));
+  security_.append("sae", _("WPA3 Personal"));
+  security_.append("eap", _("WPA/WPA2/WPA3 Enterprise"));
   security_.set_active_id(security_id(initial_.security));
   if (mode_ == ConnectionDialogMode::Join) {
     // The heading already says what is needed; the suite name is detail.
     security_value_ = make_label(wifi_security_label(initial_.security));
   } else {
-    wifi.add("Network name (SSID)", ssid_);
-    wifi.add("Security", security_);
+    wifi.add(_("Network name (SSID)"), ssid_);
+    wifi.add(_("Security"), security_);
   }
   wifi_box_->pack_start(wifi.grid(), Gtk::PACK_SHRINK);
+  // The connection name is optional, so it comes after the network name.
+  name_box_ = make_vbox(8);
+  if (mode_ != ConnectionDialogMode::Join) {
+    FormGrid naming;
+    name_.set_placeholder_text(_("Same as the network name"));
+    name_.set_text(initial_.name);
+    naming.add(_("Connection name"), name_);
+    name_box_->pack_start(naming.grid(), Gtk::PACK_SHRINK);
+  }
 
   secret_box_ = make_vbox(8);
   FormGrid secret;
   secret_.set_visibility(false);
   secret_.set_activates_default(true);
   secret_.set_text(initial_.secret);
-  secret.add("Password", secret_);
+  secret.add(_("Password"), secret_);
   secret.add_control(show_secret_);
   secret_box_->pack_start(secret.grid(), Gtk::PACK_SHRINK);
   wifi_box_->pack_start(*secret_box_, Gtk::PACK_SHRINK);
@@ -159,55 +173,59 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   eap_box_ = make_vbox(8);
   FormGrid eap_main;
   identity_.set_text(initial_.eap.identity);
-  eap_main.add("Username", identity_);
+  eap_main.add(_("Username"), identity_);
   eap_password_box_ = make_vbox(8);
   FormGrid eap_secret;
   eap_password_.set_visibility(false);
   eap_password_.set_activates_default(true);
   eap_password_.set_text(initial_.eap.password);
-  eap_secret.add("Password", eap_password_);
+  eap_secret.add(_("Password"), eap_password_);
   eap_secret.add_control(show_eap_password_);
   eap_password_box_->pack_start(eap_secret.grid(), Gtk::PACK_SHRINK);
   eap_box_->pack_start(eap_main.grid(), Gtk::PACK_SHRINK);
   eap_box_->pack_start(*eap_password_box_, Gtk::PACK_SHRINK);
-
-  auto* more = make_vbox(8);
-  more->set_margin_top(8);
-  FormGrid eap;
-  if (security_value_ != nullptr) {
-    eap.add("Security", *security_value_);
-  }
-  eap_.append("peap", "Protected EAP (PEAP)");
-  eap_.append("ttls", "Tunneled TLS (TTLS)");
-  eap_.append("tls", "TLS (certificate)");
-  eap_.set_active_id(initial_.eap.method.empty() ? "peap" : initial_.eap.method);
-  eap.add("Authentication", eap_);
-  anonymous_.set_text(initial_.eap.anonymous_identity);
-  anonymous_.set_placeholder_text("Optional");
-  eap.add("Anonymous identity", anonymous_);
+  // The CA choice is needed to connect at all, so it sits with Username
+  // and Password, not behind More options (TEST-PASS H2).
+  FormGrid eap_ca;
   ca_.set_width_chars(22);
   add_pem_filters(ca_, false);
   if (!initial_.eap.ca_cert.empty()) {
     ca_.set_filename(initial_.eap.ca_cert);
   }
-  eap.add("CA certificate", ca_);
+  eap_ca.add(_("CA certificate"), ca_);
   no_ca_.set_active(initial_.eap.no_ca);
-  eap.add_control(no_ca_);
+  eap_ca.add_control(no_ca_);
+  eap_box_->pack_start(eap_ca.grid(), Gtk::PACK_SHRINK);
+
+  auto* more = make_vbox(8);
+  more->set_margin_top(8);
+  FormGrid eap;
+  if (security_value_ != nullptr) {
+    eap.add(_("Security"), *security_value_);
+  }
+  eap_.append("peap", _("Protected EAP (PEAP)"));
+  eap_.append("ttls", _("Tunneled TLS (TTLS)"));
+  eap_.append("tls", _("TLS (certificate)"));
+  eap_.set_active_id(initial_.eap.method.empty() ? "peap" : initial_.eap.method);
+  eap.add(_("Authentication"), eap_);
+  anonymous_.set_text(initial_.eap.anonymous_identity);
+  anonymous_.set_placeholder_text(_("Optional"));
+  eap.add(_("Anonymous identity"), anonymous_);
   domain_.set_text(initial_.eap.domain);
-  domain_.set_placeholder_text("Optional, such as example.org");
-  eap.add("Server domain", domain_);
+  domain_.set_placeholder_text(_("Optional, such as example.org"));
+  eap.add(_("Server domain"), domain_);
   more->pack_start(eap.grid(), Gtk::PACK_SHRINK);
 
   password_box_ = make_vbox(8);
   FormGrid inner;
-  phase2_.append("mschapv2", "MSCHAPv2");
+  phase2_.append("mschapv2", _("MSCHAPv2"));
   phase2_.append("gtc", "GTC");
   phase2_.append("pap", "PAP");
   phase2_.append("chap", "CHAP");
   phase2_.append("mschap", "MSCHAP");
   phase2_.append("md5", "MD5");
   phase2_.set_active_id(initial_.eap.phase2.empty() ? "mschapv2" : initial_.eap.phase2);
-  inner.add("Inner authentication", phase2_);
+  inner.add(_("Inner authentication"), phase2_);
   password_box_->pack_start(inner.grid(), Gtk::PACK_SHRINK);
   more->pack_start(*password_box_, Gtk::PACK_SHRINK);
 
@@ -215,13 +233,13 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   FormGrid tls;
   client_cert_.set_width_chars(22);
   add_pem_filters(client_cert_, false);
-  tls.add("User certificate", client_cert_);
+  tls.add(_("User certificate"), client_cert_);
   private_key_.set_width_chars(22);
   add_pem_filters(private_key_, true);
-  tls.add("Private key", private_key_);
+  tls.add(_("Private key"), private_key_);
   key_password_.set_visibility(false);
-  key_password_.set_placeholder_text("If the key is encrypted");
-  tls.add("Key password", key_password_);
+  key_password_.set_placeholder_text(_("If the key is encrypted"));
+  tls.add(_("Key password"), key_password_);
   tls_box_->pack_start(tls.grid(), Gtk::PACK_SHRINK);
   more->pack_start(*tls_box_, Gtk::PACK_SHRINK);
   eap_more_.add(*more);
@@ -233,7 +251,7 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
 
   wired_box_ = make_vbox(8);
   FormGrid wired;
-  iface_.append("", "Any wired adapter");
+  iface_.append("", _("Any wired adapter"));
   for (const auto& name : wired_ifaces) {
     iface_.append(name, name);
   }
@@ -241,12 +259,13 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   if (iface_.get_active_row_number() < 0) {
     iface_.set_active(0);
   }
-  wired.add("Adapter", iface_);
+  wired.add(_("Adapter"), iface_);
   wired_box_->pack_start(wired.grid(), Gtk::PACK_SHRINK);
   content->pack_start(*wired_box_, Gtk::PACK_SHRINK);
 
   // The fields you always need, Connect automatically, then the
   // disclosures.
+  content->pack_start(*name_box_, Gtk::PACK_SHRINK);
   FormGrid bottom;
   autoconnect_.set_active(initial_.autoconnect);
   bottom.add_control(autoconnect_);
@@ -256,39 +275,41 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   if (mode_ != ConnectionDialogMode::Join) {
     auto* ip = make_vbox(8);
     FormGrid ip_form;
-    ipv4_.append("auto", "Automatic (DHCP)");
-    ipv4_.append("manual", "Manual");
-    ipv4_.append("link-local", "Link-local only");
-    ipv4_.append("disabled", "Disabled");
+    ipv4_.append("auto", _("Automatic (DHCP)"));
+    ipv4_.append("manual", _("Manual"));
+    ipv4_.append("link-local", _("Link-local only"));
+    ipv4_.append("disabled", _("Disabled"));
     ipv4_.set_active_id(initial_.ipv4.method.empty() ? "auto" : initial_.ipv4.method);
-    ip_form.add("IPv4", ipv4_);
+    ip_form.add(_("IPv4"), ipv4_);
     manual4_ = make_vbox(8);
     FormGrid four;
     address4_.set_placeholder_text("192.168.1.20");
-    four.add("IPv4 address", address4_);
+    four.add(_("IPv4 address"), address4_);
     prefix4_.set_numeric(true);
-    four.add("IPv4 prefix", prefix4_);
-    four.add("IPv4 gateway", gateway4_);
-    dns4_.set_placeholder_text("Comma-separated");
-    four.add("IPv4 DNS", dns4_);
+    prefix4_.set_tooltip_text(_("The network size. 24 is the same as the mask 255.255.255.0."));
+    four.add(_("IPv4 subnet size"), prefix4_);
+    four.add(_("IPv4 gateway"), gateway4_);
+    dns4_.set_placeholder_text(_("Comma-separated"));
+    four.add(_("IPv4 DNS"), dns4_);
     manual4_->pack_start(four.grid(), Gtk::PACK_SHRINK);
     ip_form.add_full(*manual4_);
-    ipv6_.append("auto", "Automatic");
-    ipv6_.append("dhcp", "Automatic, DHCPv6 only");
-    ipv6_.append("manual", "Manual");
-    ipv6_.append("link-local", "Link-local only");
-    ipv6_.append("disabled", "Disabled");
+    ipv6_.append("auto", _("Automatic"));
+    ipv6_.append("dhcp", _("Automatic, DHCPv6 only"));
+    ipv6_.append("manual", _("Manual"));
+    ipv6_.append("link-local", _("Link-local only"));
+    ipv6_.append("disabled", _("Disabled"));
     ipv6_.set_active_id(initial_.ipv6.method.empty() ? "auto" : initial_.ipv6.method);
-    ip_form.add("IPv6", ipv6_);
+    ip_form.add(_("IPv6"), ipv6_);
     manual6_ = make_vbox(8);
     FormGrid six;
     address6_.set_placeholder_text("2001:db8::20");
-    six.add("IPv6 address", address6_);
+    six.add(_("IPv6 address"), address6_);
     prefix6_.set_numeric(true);
-    six.add("IPv6 prefix", prefix6_);
-    six.add("IPv6 gateway", gateway6_);
-    dns6_.set_placeholder_text("Comma-separated");
-    six.add("IPv6 DNS", dns6_);
+    prefix6_.set_tooltip_text(_("The network size. Most networks use 64."));
+    six.add(_("IPv6 subnet size"), prefix6_);
+    six.add(_("IPv6 gateway"), gateway6_);
+    dns6_.set_placeholder_text(_("Comma-separated"));
+    six.add(_("IPv6 DNS"), dns6_);
     manual6_->pack_start(six.grid(), Gtk::PACK_SHRINK);
     ip_form.add_full(*manual6_);
     ip->pack_start(ip_form.grid(), Gtk::PACK_SHRINK);
@@ -300,10 +321,10 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   error_.set_xalign(0);
   error_.set_line_wrap(true);
   error_.set_max_width_chars(52);
-  error_.get_style_context()->add_class("error");
+  error_.get_style_context()->add_class("lcos-error");
   content->pack_start(error_, Gtk::PACK_SHRINK);
 
-  add_button("_Cancel", Gtk::RESPONSE_CANCEL);
+  add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
   add_button(mode_ == ConnectionDialogMode::Add ? "_Save" : "Co_nnect", Gtk::RESPONSE_OK);
   set_default_response(Gtk::RESPONSE_OK);
 
@@ -321,6 +342,20 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   error_.hide();
   sync();
   uniquify_mnemonics(*this);
+  // Reserve the width of More options up front so the dialog doesn't widen
+  // when it opens (TEST-PASS L24).
+  if (eap_more_.get_visible() || mode_ != ConnectionDialogMode::Join) {
+    const bool was = eap_more_.get_expanded();
+    const bool shown = eap_more_.get_visible();
+    eap_more_.set_visible(true);
+    eap_more_.set_expanded(true);
+    int minimum = 0;
+    int natural = 0;
+    content->get_preferred_width(minimum, natural);
+    eap_more_.set_expanded(was);
+    eap_more_.set_visible(shown);
+    content->set_size_request(std::max(minimum, natural), -1);
+  }
 }
 
 bool ConnectionDialog::enterprise_visible() const { return eap_box_->get_visible() && wifi_box_->get_visible(); }
@@ -331,6 +366,7 @@ void ConnectionDialog::sync() {
   const bool wifi = mode_ != ConnectionDialogMode::Add || kind_.get_active_id() == "wifi";
   wifi_box_->set_visible(wifi);
   wired_box_->set_visible(!wifi);
+  name_box_->set_visible(mode_ != ConnectionDialogMode::Join);
   const WifiSecurity security =
       mode_ == ConnectionDialogMode::Join ? initial_.security : security_from_id(security_.get_active_id());
   secret_box_->set_visible(wifi_needs_secret(security));
@@ -360,6 +396,7 @@ ConnectionDraft ConnectionDialog::draft() const {
   if (mode_ != ConnectionDialogMode::Join) {
     draft.name = name_.get_text();
     draft.ssid = ssid_.get_text();
+    draft.ssid_bytes.clear();
     draft.security = security_from_id(security_.get_active_id());
   }
   draft.hidden = mode_ == ConnectionDialogMode::Hidden || initial_.hidden;
@@ -408,6 +445,13 @@ bool ConnectionDialog::ask(ConnectionDraft& out) {
     }
     error_.set_text(error);
     error_.show();
+    // A problem with a field behind More options opens it, as Add Printer
+    // does.
+    if (eap_more_.get_visible() && !eap_more_.get_expanded() &&
+        (error.find("certificate") != std::string::npos || error.find("key") != std::string::npos ||
+         error.find("domain") != std::string::npos || error.find("identity") != std::string::npos)) {
+      eap_more_.set_expanded(true);
+    }
   }
 }
 

@@ -6,6 +6,7 @@
 
 #include <gio/gio.h>
 
+#include <memory>
 #include <utility>
 
 namespace lcos {
@@ -52,10 +53,69 @@ std::string call(const std::string& path, const char* interface, const char* met
                                                 &gerror);
   g_object_unref(bus);
   if (reply == nullptr) {
-    return take_error(gerror, "Bluetooth refused that request.");
+    return bluetooth_plain_error(take_error(gerror, "Bluetooth refused that request."));
   }
   g_variant_unref(reply);
   return {};
+}
+
+// One BlueZ or obexd call that never blocks the window. done gets the reply
+// (owned by the callee; may be null) and "" or a plain sentence.
+struct AsyncCall {
+  std::function<void(GVariant*, const std::string&)> done;
+  std::string fallback;
+};
+
+void async_finished(GObject* source, GAsyncResult* result, gpointer user) {
+  std::unique_ptr<AsyncCall> call(static_cast<AsyncCall*>(user));
+  GError* gerror = nullptr;
+  GVariant* reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &gerror);
+  std::string error;
+  if (reply == nullptr) {
+    error = bluetooth_plain_error(take_error(gerror, call->fallback.c_str()));
+  }
+  if (call->done) {
+    call->done(reply, error);
+  }
+  if (reply != nullptr) {
+    g_variant_unref(reply);
+  }
+}
+
+void call_async(GBusType type, const char* service, const std::string& path, const char* interface,
+                const char* method, GVariant* params, const GVariantType* reply_type, int timeout_ms,
+                const char* fallback, std::function<void(GVariant*, const std::string&)> done) {
+  GError* gerror = nullptr;
+  GDBusConnection* bus = g_bus_get_sync(type, nullptr, &gerror);
+  if (bus == nullptr) {
+    if (params != nullptr) {
+      g_variant_unref(g_variant_ref_sink(params));
+    }
+    const std::string error = bluetooth_plain_error(take_error(gerror, "The system bus is not available."));
+    if (done) {
+      done(nullptr, error);
+    }
+    return;
+  }
+  auto* call = new AsyncCall{std::move(done), fallback != nullptr ? fallback : "Bluetooth refused that request."};
+  g_dbus_connection_call(bus, service, path.c_str(), interface, method, params, reply_type, G_DBUS_CALL_FLAGS_NONE,
+                         timeout_ms, nullptr, async_finished, call);
+  g_object_unref(bus);
+}
+
+// Runs done("") on the next main-loop turn (sample mode).
+void Glib_idle(std::function<void(const std::string&)> done) {
+  if (!done) {
+    return;
+  }
+  auto* box = new std::function<void(const std::string&)>(std::move(done));
+  g_idle_add_full(
+      G_PRIORITY_DEFAULT_IDLE,
+      [](gpointer user) -> gboolean {
+        (*static_cast<std::function<void(const std::string&)>*>(user))({});
+        return G_SOURCE_REMOVE;
+      },
+      box, [](gpointer user) { delete static_cast<std::function<void(const std::string&)>*>(user); });
 }
 
 std::string set_property(const std::string& path, const char* interface, const char* name,
@@ -132,12 +192,13 @@ BtSnapshot BluezClient::snapshot(bool sample) const {
   g_object_unref(bus);
   if (reply == nullptr) {
     const std::string message = take_error(gerror, "Bluetooth is not available.");
-    const bool missing = message.find("refused") != std::string::npos ||
+    const bool missing = message.find("refused") != std::string::npos || message.find("Spawn") != std::string::npos ||
+                         message.find("NoReply") != std::string::npos ||
                          message.find("not provided") != std::string::npos ||
                          message.find("not found") != std::string::npos ||
                          message.find("No such") != std::string::npos ||
                          message.find("ServiceUnknown") != std::string::npos;
-    snapshot.error = missing ? "Bluetooth is not available." : message;
+    snapshot.error = missing ? "Bluetooth is off or not available." : bluetooth_plain_error(message);
     return snapshot;
   }
   snapshot.service = true;
@@ -299,6 +360,7 @@ void pair_finished(GObject* source, GAsyncResult* result, gpointer user) {
   std::string error;
   if (reply == nullptr) {
     error = take_error(gerror, "Pairing failed.");
+    const std::string raw = error;
     if (error.find("AuthenticationCanceled") != std::string::npos ||
         error.find("AuthenticationRejected") != std::string::npos) {
       error = "Pairing was canceled.";
@@ -309,6 +371,8 @@ void pair_finished(GObject* source, GAsyncResult* result, gpointer user) {
       error = "The device did not answer in time.";
     } else if (error.find("AlreadyExists") != std::string::npos) {
       error.clear();
+    } else {
+      error = bluetooth_plain_error(raw);
     }
   } else {
     g_variant_unref(reply);
@@ -452,6 +516,125 @@ void BluezClient::end_session(const std::string& session) {
     g_variant_unref(reply);
   }
   g_object_unref(bus);
+}
+
+void BluezClient::connect_device_async(const std::string& device, Done done) {
+  if (settings_sample()) {
+    Glib_idle(std::move(done));
+    return;
+  }
+  // Headsets often take 5 to 15 s to bring up their audio profile.
+  call_async(G_BUS_TYPE_SYSTEM, kService, device, kDevice, "Connect", nullptr, nullptr, 25000,
+             "The device did not connect.",
+             [done = std::move(done)](GVariant*, const std::string& error) { if (done) done(error); });
+}
+
+void BluezClient::disconnect_device_async(const std::string& device, Done done) {
+  if (settings_sample()) {
+    Glib_idle(std::move(done));
+    return;
+  }
+  call_async(G_BUS_TYPE_SYSTEM, kService, device, kDevice, "Disconnect", nullptr, nullptr, 10000,
+             "The device did not disconnect.",
+             [done = std::move(done)](GVariant*, const std::string& error) { if (done) done(error); });
+}
+
+void BluezClient::remove_device_async(const std::string& adapter, const std::string& device, Done done) {
+  if (adapter.empty()) {
+    if (done) {
+      done("No Bluetooth adapter is available.");
+    }
+    return;
+  }
+  if (settings_sample()) {
+    Glib_idle(std::move(done));
+    return;
+  }
+  call_async(G_BUS_TYPE_SYSTEM, kService, adapter, kAdapter, "RemoveDevice", g_variant_new("(o)", device.c_str()),
+             nullptr, 10000, "The device was not removed.",
+             [done = std::move(done)](GVariant*, const std::string& error) { if (done) done(error); });
+}
+
+void BluezClient::send_file_async(const std::string& address, const std::string& file, SendDone done) {
+  if (settings_sample()) {
+    if (done) {
+      done({}, "sample", {});
+    }
+    return;
+  }
+  GVariantBuilder args;
+  g_variant_builder_init(&args, G_VARIANT_TYPE("a{sv}"));
+  g_variant_builder_add(&args, "{sv}", "Target", g_variant_new_string("opp"));
+  // CreateSession opens a real link: an asleep or distant device takes the
+  // whole timeout, which now only keeps the row busy.
+  call_async(G_BUS_TYPE_SESSION, kObex, "/org/bluez/obex", "org.bluez.obex.Client1", "CreateSession",
+             g_variant_new("(sa{sv})", address.c_str(), &args), G_VARIANT_TYPE("(o)"), 30000,
+             "Could not reach the device.",
+             [file, done = std::move(done)](GVariant* reply, const std::string& error) mutable {
+               if (reply == nullptr) {
+                 std::string text = error;
+                 if (text.find("off or not available") != std::string::npos) {
+                   text = "Sending files needs the Bluetooth file service (bluez-obexd).";
+                 }
+                 if (done) {
+                   done(text, {}, {});
+                 }
+                 return;
+               }
+               const char* path = nullptr;
+               g_variant_get(reply, "(&o)", &path);
+               const std::string session = path != nullptr ? path : "";
+               call_async(G_BUS_TYPE_SESSION, kObex, session, "org.bluez.obex.ObjectPush1", "SendFile",
+                          g_variant_new("(s)", file.c_str()), G_VARIANT_TYPE("(oa{sv})"), 30000,
+                          "The device did not accept the file.",
+                          [session, done = std::move(done)](GVariant* sent, const std::string& failed) {
+                            std::string transfer;
+                            if (sent != nullptr) {
+                              const char* transfer_path = nullptr;
+                              g_variant_get(sent, "(&o@a{sv})", &transfer_path, nullptr);
+                              transfer = transfer_path != nullptr ? transfer_path : "";
+                            } else {
+                              BluezClient().end_session(session);
+                            }
+                            if (done) {
+                              done(failed, transfer, sent != nullptr ? session : std::string());
+                            }
+                          });
+             });
+}
+
+void BluezClient::transfer_status_async(const std::string& transfer, StatusDone done) {
+  if (settings_sample()) {
+    if (done) {
+      done("complete", 0, 0);
+    }
+    return;
+  }
+  call_async(G_BUS_TYPE_SESSION, kObex, transfer, "org.freedesktop.DBus.Properties", "GetAll",
+             g_variant_new("(s)", "org.bluez.obex.Transfer1"), G_VARIANT_TYPE("(a{sv})"), 5000, "",
+             [done = std::move(done)](GVariant* reply, const std::string&) {
+               if (!done) {
+                 return;
+               }
+               if (reply == nullptr) {
+                 done("gone", 0, 0);  // obexd drops a transfer once it ends
+                 return;
+               }
+               GVariant* props = g_variant_get_child_value(reply, 0);
+               const std::string status = variant_string(props, "Status");
+               unsigned long long sent = 0;
+               unsigned long long size = 0;
+               if (GVariant* value = g_variant_lookup_value(props, "Transferred", G_VARIANT_TYPE_UINT64)) {
+                 sent = g_variant_get_uint64(value);
+                 g_variant_unref(value);
+               }
+               if (GVariant* value = g_variant_lookup_value(props, "Size", G_VARIANT_TYPE_UINT64)) {
+                 size = g_variant_get_uint64(value);
+                 g_variant_unref(value);
+               }
+               g_variant_unref(props);
+               done(status.empty() ? "queued" : status, sent, size);
+             });
 }
 
 bool bluetooth_agent_running() {

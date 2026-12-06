@@ -76,7 +76,7 @@ void test_link_copy() {
   // No interface name or detail in the pill.
   EXPECT(!mentions(lcos::link_pill(wired).text, "enp0s3"));
   wired.state = 30;
-  EXPECT(lcos::link_title(wired) == "Wired");
+  EXPECT(lcos::link_title(wired).empty());
   EXPECT(lcos::link_pill(wired).text == "Disconnected");
   EXPECT(lcos::link_pill(wired).tone == lcos::PillTone::Neutral);
   wired.state = 50;
@@ -157,7 +157,12 @@ void test_bluetooth_copy() {
   EXPECT(pills.size() == 1 && pills[0].text == "Paired");
   phone.paired = false;
   EXPECT(lcos::bluetooth_pills(phone).empty());
-  EXPECT(lcos::bluetooth_row_summary(phone) == "Not paired");
+  EXPECT(lcos::bluetooth_row_summary(phone) == "Not paired · Device");
+  phone.icon = "phone";
+  EXPECT(lcos::bluetooth_row_summary(phone) == "Not paired · Phone");
+  phone.paired = true;
+  EXPECT(lcos::bluetooth_row_summary(phone) == "Phone");
+  phone.paired = false;
   EXPECT(lcos::bluetooth_code_display("004821") == "004 821");
   EXPECT(lcos::bluetooth_code_display("0000") == "0000");
   EXPECT(lcos::bluetooth_code_display("12a456") == "12a456");
@@ -188,10 +193,12 @@ void test_minutes_words() {
 
 void test_footer() {
   // Close only, with nothing pending, on Overview and the live pages.
-  for (const char* page : {"overview", "network", "printers", "bluetooth", "sound"}) {
+  for (const char* page : {"network", "printers", "bluetooth", "sound"}) {
     EXPECT(lcos::footer_close_only(0, page));
-    EXPECT(!lcos::footer_close_only(1, page));
+    EXPECT(lcos::footer_close_only(1, page));  // M1: live pages keep Close
   }
+  EXPECT(lcos::footer_close_only(0, "overview"));
+  EXPECT(!lcos::footer_close_only(1, "overview"));
   EXPECT(lcos::footer_close_only(-1, "network"));
   // Pages whose edits wait for OK or Apply keep Cancel, Apply, and OK.
   for (const char* page : {"appearance", "display", "power", "keyboard", "users", ""}) {
@@ -203,7 +210,7 @@ void test_footer() {
   EXPECT(lcos::visit_status_text(0, false, true) == "Changes on this page take effect right away.");
   EXPECT(lcos::visit_status_text(0, true, false) == "Quick settings apply right away.");
   EXPECT(lcos::visit_status_text(0, false, false) == "No unsaved changes.");
-  EXPECT(lcos::visit_status_text(1, false, true) == lcos::visit_status_text(1, false));
+  EXPECT(lcos::visit_status_text(1, false, true) == "●  1 unsaved change. Close asks whether to keep it.");
 }
 
 }  // namespace

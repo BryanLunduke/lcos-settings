@@ -10,11 +10,20 @@
 namespace lcos {
 
 bool valid_username(const std::string& name);
+// CODE-REVIEW #12: groups a new Command Center account joins, as the
+// installer gives its first user: sound, video, removable drives, networks
+// and Bluetooth for everyone; sudo and printer administration (lpadmin) for
+// administrators. The helper skips groups this system does not have.
+std::vector<std::string> new_account_groups(const std::string& kind);
 bool valid_real_name(const std::string& name);
 // A password may contain spaces and colons. It may not be empty, longer than
 // 128 bytes, or contain a newline or NUL.
 bool valid_password(const std::string& password);
 bool valid_timezone_name(const std::string& name);
+// TEST-PASS L44: the zone list shows regions and cities. "Etc/GMT-9"
+// (whose sign is inverted) and old aliases such as "Zulu" or "Etc/UCT" are
+// left out; UTC stays.
+bool timezone_listed(const std::string& name);
 // RFC 1123 hostname: labels of letters, digits, and hyphens, not starting or
 // ending with a hyphen, separated by dots. The whole name is at most 64
 // characters so sethostname can apply it (Linux HOST_NAME_MAX).
@@ -127,6 +136,11 @@ struct AutostartToggle {
 };
 
 AutostartToggle autostart_toggle_keys(bool show_in_xfce, bool enabled_now);
+
+// TEST-PASS L45: the Startup list shows the entry's Comment; without one,
+// the program's name (the first word of the command, without its path or
+// an "sh -c" wrapper), never the raw command line.
+std::string autostart_detail(const std::string& comment, const std::string& command);
 
 std::string autostart_desktop_text(const std::string& name, const std::string& comment,
                                    const std::string& command, bool hidden, int run_hook);

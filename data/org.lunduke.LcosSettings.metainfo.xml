@@ -8,8 +8,9 @@
   <description>
     <p>
       LCOS Command Center is a single settings window for LCOS. It covers
-      display, desktop, appearance, window manager, accessibility,
-      notifications, removable media, power, keyboard, mouse, sound, and
+      network and Wi-Fi, Bluetooth, printers, display, desktop, appearance,
+      window manager, accessibility, notifications, removable media, power,
+      keyboard, mouse, sound, date and time, language, users, startup, and
       default software, and writes the same xfconf channels the XFCE 4.20
       settings tools use.
     </p>
@@ -27,7 +28,7 @@
   <releases>
     <release version="1.1.0" date="2026-11-12">
       <description>
-        <p>First release of LCOS Command Center for LCOS 1.1.0. Debian package 1.1.0-5.</p>
+        <p>First release of LCOS Command Center for LCOS 1.1.0. Debian package 1.1.0-6.</p>
       </description>
     </release>
     <release version="1.1~dev" date="2026-11-09">

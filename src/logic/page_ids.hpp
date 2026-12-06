@@ -25,9 +25,16 @@ struct CommandLine {
   bool help = false;
   bool list_pages = false;
   bool bt_agent = false;
+  // --connection=UUID (or --connection UUID): a saved NetworkManager
+  // connection to select. It implies --page=network when no page is given.
+  std::string connection;
 };
 
 CommandLine parse_command_line(const std::vector<std::string>& args);
+
+// Sidebar search: true when every space-separated word of `query` is in
+// `haystack` (both already lowercase). An empty query matches.
+bool search_query_matches(const std::string& haystack, const std::string& query);
 
 }  // namespace lcos
 

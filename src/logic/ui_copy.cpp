@@ -74,7 +74,9 @@ std::string link_title(const NetLink& link) {
   if (link.state == 100 && !link.detail.empty()) {
     return link.detail;
   }
-  return link_kind_label(link);
+  // The row already says "Wired" or "Wi-Fi"; the pill says the rest
+  // (TEST-PASS L16).
+  return {};
 }
 
 Pill link_pill(const NetLink& link) {
@@ -177,11 +179,14 @@ std::vector<Pill> bluetooth_pills(const BtDevice& device) {
   return pills;
 }
 
+// Every row has a second line, so paired and unpaired rows are the same
+// height: the kind of device, after "Not paired" when it is not.
 std::string bluetooth_row_summary(const BtDevice& device) {
+  const std::string kind = bluetooth_device_kind(device.icon);
   if (!device.paired && !device.connected) {
-    return "Not paired";
+    return "Not paired · " + kind;
   }
-  return {};
+  return kind;
 }
 
 std::string bluetooth_row_tooltip(const BtDevice& device) {
@@ -243,11 +248,38 @@ bool parse_minutes_text(const std::string& text, const char* zero_word, int* min
 }
 
 bool page_is_live(const std::string& page_id) {
-  return page_id == "network" || page_id == "printers" || page_id == "bluetooth" || page_id == "sound";
+  // Date and Time and Language apply through their own Set buttons at
+  // once, so they are live pages too (TEST-PASS L44).
+  return page_id == "network" || page_id == "printers" || page_id == "bluetooth" || page_id == "sound" ||
+         page_id == "date-time" || page_id == "language";
 }
 
+// Live pages always show Close (TEST-PASS M1): their own pending edits use
+// the bar's Revert and Apply, and Close asks about anything still unsaved.
+// Overview shows Close until something is pending elsewhere.
 bool footer_close_only(int pending_changes, const std::string& page_id) {
-  return pending_changes <= 0 && (page_id == "overview" || page_is_live(page_id));
+  if (page_is_live(page_id)) {
+    return true;
+  }
+  return pending_changes <= 0 && page_id == "overview";
+}
+
+namespace {
+std::string fold_section(const std::string& text) {
+  std::string out;
+  for (unsigned char c : text) {
+    if (std::isalnum(c) != 0) {
+      out.push_back(static_cast<char>(std::tolower(c)));
+    }
+  }
+  return out;
+}
+}  // namespace
+
+bool section_title_matches(const std::string& title, const std::string& section) {
+  const std::string want = fold_section(section);
+  const std::string have = fold_section(title);
+  return !want.empty() && have.compare(0, want.size(), want) == 0;
 }
 
 }  // namespace lcos

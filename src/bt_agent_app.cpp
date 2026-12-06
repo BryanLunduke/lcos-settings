@@ -2,6 +2,8 @@
 
 #include "bt_agent_app.hpp"
 
+#include "i18n.hpp"
+
 #include "logic/bluetooth_model.hpp"
 #include "logic/ui_copy.hpp"
 #include "ui_util.hpp"
@@ -20,12 +22,38 @@ namespace lcos {
 namespace {
 
 constexpr int kDisplayId = 0;
+constexpr int kAcceptDelayMs = 1000;
 
+// Prompts sit above other windows but do not take the keyboard: what
+// someone is typing elsewhere never lands in them (CODE-REVIEW #4). They
+// are small fixed dialogs (no maximize) with the Bluetooth icon.
 void place(Gtk::Dialog& dialog) {
   dialog.set_keep_above(true);
   dialog.set_position(Gtk::WIN_POS_CENTER);
   dialog.set_urgency_hint(true);
+  dialog.set_focus_on_map(false);
+  dialog.set_type_hint(Gdk::WINDOW_TYPE_HINT_DIALOG);
+  dialog.set_resizable(false);
   dialog.set_icon_name("bluetooth");
+}
+
+// Reject/Cancel is the default and has the focus; the accepting button is
+// off for a second after the prompt appears, so an Enter or click meant
+// for something else cannot accept it.
+void guard_accept(Gtk::Dialog& dialog, int refuse) {
+  dialog.set_default_response(refuse);
+  Gtk::Widget* accept = dialog.get_widget_for_response(Gtk::RESPONSE_OK);
+  if (Gtk::Widget* no = dialog.get_widget_for_response(refuse)) {
+    no->set_can_default(true);
+    no->grab_default();
+    no->grab_focus();
+  }
+  if (accept == nullptr) {
+    return;
+  }
+  accept->set_sensitive(false);
+  Glib::signal_timeout().connect_once(sigc::track_obj([accept] { accept->set_sensitive(true); }, *accept),
+                                      kAcceptDelayMs);
 }
 
 // The Bluetooth icon, a short heading, and the question, shared by every
@@ -45,11 +73,14 @@ Gtk::Box* prompt_head(const std::string& heading, const std::string& text, Gtk::
   auto* title = make_label(heading);
   title->get_style_context()->add_class("lcos-dialog-title");
   title->set_line_wrap(true);
+  // Long device names without spaces wrap too (TEST-PASS M20).
+  title->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
   title->set_max_width_chars(36);
   column->pack_start(*title, Gtk::PACK_SHRINK);
   auto* label = make_label(text);
   label->set_name("lcos-prompt-text");
   label->set_line_wrap(true);
+  label->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
   // A floor on the width keeps the dialog from sizing itself for a
   // one-word-per-line wrap.
   label->set_width_chars(34);
@@ -80,13 +111,19 @@ Gtk::Dialog* entry_dialog(const std::string& heading, const std::string& text, G
   Gtk::Box* column = nullptr;
   dialog->get_content_area()->pack_start(*prompt_head(heading, text, &column), Gtk::PACK_SHRINK);
   auto* entry = Gtk::manage(new Gtk::Entry());
-  entry->set_activates_default(true);
   set_accessible_name(*entry, heading);
   column->pack_start(*entry, Gtk::PACK_SHRINK);
-  dialog->add_button("_Cancel", Gtk::RESPONSE_CANCEL);
-  dialog->add_button("_Pair", Gtk::RESPONSE_OK);
-  dialog->set_default_response(Gtk::RESPONSE_OK);
+  dialog->add_button(_("_Cancel"), Gtk::RESPONSE_CANCEL);
+  dialog->add_button(_("_Pair"), Gtk::RESPONSE_OK);
   dialog->show_all();
+  guard_accept(*dialog, Gtk::RESPONSE_CANCEL);
+  // Enter in the field pairs only once something was typed into it.
+  entry->signal_activate().connect([dialog, entry] {
+    Gtk::Widget* pair = dialog->get_widget_for_response(Gtk::RESPONSE_OK);
+    if (!entry->get_text().empty() && pair != nullptr && pair->get_sensitive()) {
+      dialog->response(Gtk::RESPONSE_OK);
+    }
+  });
   *entry_out = entry;
   return dialog;
 }
@@ -124,7 +161,10 @@ void install_prompt_css() {
 
 }  // namespace
 
-GtkBtPrompter::~GtkBtPrompter() { dialogs_.clear(); }
+GtkBtPrompter::~GtkBtPrompter() {
+  display_timer_.disconnect();
+  dialogs_.clear();
+}
 
 Gtk::Dialog* GtkBtPrompter::dialog(int id) {
   auto found = dialogs_.find(id);
@@ -132,6 +172,9 @@ Gtk::Dialog* GtkBtPrompter::dialog(int id) {
 }
 
 void GtkBtPrompter::finish(int id) {
+  if (id == kDisplayId) {
+    display_timer_.disconnect();
+  }
   // Never delete a dialog inside its own signal handler.
   auto found = dialogs_.find(id);
   if (found == dialogs_.end()) {
@@ -173,19 +216,25 @@ void GtkBtPrompter::ask_passkey(int id, const std::string& device, std::function
 
 void GtkBtPrompter::ask_yes_no(int id, const std::string& title, const std::string& question,
                                std::function<void(bool)> done) {
-  auto* dialog = new Gtk::MessageDialog(title, false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_NONE, false);
+  ask_choice(id, BtAskKind::Service, title, question, std::move(done));
+}
+
+void GtkBtPrompter::ask_choice(int id, BtAskKind kind, const std::string& title, const std::string& question,
+                               std::function<void(bool)> done) {
+  auto* dialog = new Gtk::Dialog("Bluetooth", false);
   place(*dialog);
-  dialog->set_title("Bluetooth");
-  dialog->set_secondary_text(question);
-  const bool file = title.find("file") != std::string::npos;
-  dialog->add_button(file ? "_Decline" : "_Reject", Gtk::RESPONSE_CANCEL);
-  dialog->add_button(file ? "_Accept" : (title.rfind("Pair", 0) == 0 ? "_Pair" : "_Allow"), Gtk::RESPONSE_OK);
-  dialog->set_default_response(Gtk::RESPONSE_OK);
+  prepare_dialog(*dialog);
+  dialog->get_content_area()->pack_start(*prompt_head(title, question, nullptr), Gtk::PACK_SHRINK);
+  const char* no = kind == BtAskKind::Push ? _("_Decline") : _("_Reject");
+  const char* yes = kind == BtAskKind::Push ? _("_Accept") : kind == BtAskKind::Pair ? _("_Pair") : _("_Allow");
+  dialog->add_button(no, Gtk::RESPONSE_CANCEL);
+  dialog->add_button(yes, Gtk::RESPONSE_OK);
   dialog->signal_response().connect([this, id, done](int response) {
     finish(id);
     done(response == Gtk::RESPONSE_OK);
   });
   dialog->show_all();
+  guard_accept(*dialog, Gtk::RESPONSE_CANCEL);
   dialogs_[id].reset(dialog);
 }
 
@@ -199,14 +248,14 @@ void GtkBtPrompter::ask_confirm_code(int id, const std::string& device, const st
       *prompt_head("Pair with " + device + "?", "Confirm that this code is on " + device + ".", &column),
       Gtk::PACK_SHRINK);
   column->pack_start(*code_label(code), Gtk::PACK_SHRINK);
-  dialog->add_button("_Reject", Gtk::RESPONSE_CANCEL);
-  dialog->add_button("_Pair", Gtk::RESPONSE_OK);
-  dialog->set_default_response(Gtk::RESPONSE_OK);
+  dialog->add_button(_("_Reject"), Gtk::RESPONSE_CANCEL);
+  dialog->add_button(_("_Pair"), Gtk::RESPONSE_OK);
   dialog->signal_response().connect([this, id, done](int response) {
     finish(id);
     done(response == Gtk::RESPONSE_OK);
   });
   dialog->show_all();
+  guard_accept(*dialog, Gtk::RESPONSE_CANCEL);
   dialogs_[id].reset(dialog);
 }
 
@@ -231,7 +280,13 @@ void GtkBtPrompter::show_code(int, const std::string& device, const std::string&
   dialog->signal_response().connect([this](int) { finish(kDisplayId); });
   dialog->show_all();
   dialogs_[kDisplayId].reset(dialog);
-  Glib::signal_timeout().connect_seconds_once([this] { finish(kDisplayId); }, 90);
+  // One timer per code window; a newer window replaces the old timer, so
+  // an earlier pairing never closes it early (CODE-REVIEW #17).
+  display_timer_.disconnect();
+  display_timer_ = Glib::signal_timeout().connect_seconds([this] {
+    finish(kDisplayId);
+    return false;
+  }, 90);
 }
 
 void GtkBtPrompter::close(int id) {
@@ -244,6 +299,10 @@ int run_bluetooth_agent(int argc, char** argv) {
   int app_argc = 1;
   char* app_argv[] = {argv[0], nullptr};
   char** app_args = app_argv;
+  // The prompts read "Bluetooth" in the taskbar, not "Lcos-settings".
+  g_set_prgname("lcos-bluetooth");
+  g_set_application_name(_("Bluetooth"));
+  Gtk::Window::set_default_icon_name("bluetooth");
   auto app = Gtk::Application::create(app_argc, app_args, "org.lunduke.LcosSettings.BluetoothAgent",
                                       Gio::APPLICATION_FLAGS_NONE);
   std::unique_ptr<BluetoothAgent> agent;

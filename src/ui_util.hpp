@@ -12,6 +12,7 @@
 #include <gtkmm/container.h>
 #include <gtkmm/dialog.h>
 #include <gtkmm/messagedialog.h>
+#include <glibmm/main.h>
 #include <glibmm/spawn.h>
 #include <gtkmm/entry.h>
 #include <gtkmm/frame.h>
@@ -35,6 +36,8 @@
 #include <gtkmm/window.h>
 
 #include <algorithm>
+#include <unistd.h>
+
 #include <functional>
 #include <set>
 #include <string>
@@ -46,6 +49,9 @@
 #include <gtk/gtk.h>
 
 #include "logic/scroll_guard.hpp"
+#include "i18n.hpp"
+#include "logic/advanced_tools.hpp"
+#include "logic/ui_copy.hpp"
 #include "logic/ui_copy.hpp"
 
 namespace lcos {
@@ -448,18 +454,20 @@ inline void cap_combo_width(Gtk::ComboBox& combo) {
     if (auto* text = dynamic_cast<Gtk::CellRendererText*>(cell)) {
       text->property_ellipsize() = Pango::ELLIPSIZE_END;
       // Wide enough for a normal label ("Automatic (DHCP)", "Built-in Audio").
-      // Longer names ellipsize at 24 characters.
+      // Fixed choices up to 34 characters ("Monitor with the mouse pointer",
+      // "Same as the system language") show in full when there is room
+      // (TEST-PASS L42, L44); the minimum width is unchanged.
       text->property_width_chars() = 22;
-      text->property_max_width_chars() = 24;
+      text->property_max_width_chars() = 34;
     }
   }
-  // The button shows at most 24 characters. The tooltip is the full item.
+  // The button shows at most 34 characters. The tooltip is the full item.
   combo.signal_changed().connect([&combo] {
     Glib::ustring full;
     if (auto* labeled = dynamic_cast<Gtk::ComboBoxText*>(&combo)) {
       full = labeled->get_active_text();
     }
-    if (full.length() > 24) {
+    if (full.length() > 34) {
       combo.set_tooltip_text(full);
     }
   });
@@ -590,7 +598,7 @@ class SectionNotebook : public Gtk::Box {
 
 // Opens the named section on the first segmented control under widget.
 // `--page=window-manager/advanced` uses this.
-inline bool select_section(Gtk::Widget& widget, const std::string& name) {
+inline bool select_notebook_section(Gtk::Widget& widget, const std::string& name) {
   if (name.empty()) {
     return false;
   }
@@ -601,12 +609,77 @@ inline bool select_section(Gtk::Widget& widget, const std::string& name) {
     bool found = false;
     container->foreach ([&](Gtk::Widget& child) {
       if (!found) {
-        found = select_section(child, name);
+        found = select_notebook_section(child, name);
       }
     });
     return found;
   }
   return false;
+}
+
+// The first card title under widget that section_title_matches name.
+inline Gtk::Label* find_group_title(Gtk::Widget& widget, const std::string& name) {
+  if (auto* label = dynamic_cast<Gtk::Label*>(&widget)) {
+    if (label->get_style_context()->has_class("lcos-group-title") &&
+        section_title_matches(label->get_text().raw(), name)) {
+      return label;
+    }
+    return nullptr;
+  }
+  Gtk::Label* found = nullptr;
+  if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+    container->foreach ([&](Gtk::Widget& child) {
+      if (found == nullptr) {
+        found = find_group_title(child, name);
+      }
+    });
+  }
+  return found;
+}
+
+// Scrolls the page so the card holding title starts at the top.
+inline bool scroll_to_group(Gtk::Label& title) {
+  Gtk::Widget* card = title.get_parent() != nullptr ? title.get_parent()->get_parent() : nullptr;
+  if (card == nullptr) {
+    return false;
+  }
+  Gtk::ScrolledWindow* scroll = nullptr;
+  for (auto* parent = card->get_parent(); parent != nullptr; parent = parent->get_parent()) {
+    if ((scroll = dynamic_cast<Gtk::ScrolledWindow*>(parent)) != nullptr) {
+      break;
+    }
+  }
+  if (scroll == nullptr || scroll->get_child() == nullptr) {
+    return false;
+  }
+  int x = 0;
+  int y = 0;
+  if (!card->translate_coordinates(*scroll->get_child(), 0, 0, x, y)) {
+    return false;
+  }
+  auto adjustment = scroll->get_vadjustment();
+  const double top = std::max(0.0, static_cast<double>(y) - 4.0);
+  adjustment->set_value(std::min(top, adjustment->get_upper() - adjustment->get_page_size()));
+  return true;
+}
+
+// A segmented control first; otherwise the card whose title matches
+// (TEST-PASS L8: --page=network/wifi scrolls to Wi-Fi).
+inline bool select_section(Gtk::Widget& widget, const std::string& name) {
+  if (select_notebook_section(widget, name)) {
+    return true;
+  }
+  if (name.empty()) {
+    return false;
+  }
+  auto* title = find_group_title(widget, name);
+  if (title == nullptr) {
+    return false;
+  }
+  scroll_to_group(*title);
+  // The page may not have its final size yet on the first show.
+  Glib::signal_timeout().connect_once([title] { scroll_to_group(*title); }, 200);
+  return true;
 }
 
 inline Gtk::ScrolledWindow* make_page_scroll(Gtk::Widget& child) {
@@ -769,7 +842,8 @@ inline Gtk::MenuButton* make_row_menu(const Glib::ustring& accessible, const std
   button->get_style_context()->add_class("lcos-row-action");
   button->get_style_context()->add_class("lcos-row-more");
   button->set_focus_on_click(false);
-  button->set_tooltip_text(accessible);
+  // Short, so it is not cut off at the window's right edge (TEST-PASS L33).
+  button->set_tooltip_text("More actions");
   set_accessible_name(*button, accessible);
   auto* menu = Gtk::manage(new Gtk::Menu());
   for (const auto& item : items) {
@@ -986,7 +1060,8 @@ class FormGrid {
         label->set_line_wrap(true);
         label->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
         label->set_width_chars(20);
-        label->set_max_width_chars(40);
+        // TEST-PASS L43: use the room there is before wrapping.
+        label->set_max_width_chars(72);
         label->set_xalign(0);
         label->set_halign(Gtk::ALIGN_START);
       }
@@ -1029,6 +1104,48 @@ inline void launch_program(Gtk::Widget& owner, const std::string& command) {
   } catch (const Glib::Error& error) {
     report_error(owner, "Could not open that settings program", error.what());
   }
+}
+
+// Starts the real program behind an Advanced button: the exact path from
+// resolve_advanced_tool(), no PATH search, detached (own session, output to
+// /dev/null, reaped by GLib). Returns an empty string on success, otherwise
+// plain text for the page's error dialog.
+inline std::string start_advanced_tool(AdvancedTool tool) {
+  const AdvancedLaunch launch = advanced_launch_for(tool);
+  if (!launch.available()) {
+    return advanced_tool_tooltip(tool, false);
+  }
+  try {
+    Glib::spawn_async(std::string(), std::vector<std::string>{launch.path},
+                      Glib::SPAWN_STDOUT_TO_DEV_NULL | Glib::SPAWN_STDERR_TO_DEV_NULL,
+                      Glib::SlotSpawnChildSetup([] { ::setsid(); }));
+  } catch (const Glib::Error& error) {
+    return std::string(_("The program could not be started: ")) + error.what();
+  }
+  return std::string();
+}
+
+// A button that opens one of the real tools. It is insensitive, with a plain
+// tooltip, when the tool is not installed (or only its Command Center
+// wrapper is); that is checked again whenever the page is shown and on click.
+inline Gtk::Button* make_advanced_button(const Glib::ustring& label, AdvancedTool tool,
+                                         std::function<void(const std::string&)> fail) {
+  auto* button = Gtk::manage(new Gtk::Button(label));
+  auto refresh = [button, tool] {
+    const bool available = advanced_launch_for(tool).available();
+    button->set_sensitive(available);
+    button->set_tooltip_text(advanced_tool_tooltip(tool, available));
+  };
+  refresh();
+  button->signal_map().connect(refresh);
+  button->signal_clicked().connect([tool, fail, refresh] {
+    const std::string error = start_advanced_tool(tool);
+    refresh();
+    if (!error.empty()) {
+      fail(error);
+    }
+  });
+  return button;
 }
 
 inline bool confirm_action(Gtk::Widget& owner, const Glib::ustring& title, const Glib::ustring& message,

@@ -6,6 +6,7 @@ Homepage: https://lunduke.com
 Standards-Version: 4.6.2
 Build-Depends: debhelper-compat (= 13),
  meson,
+ gettext,
  ninja-build,
  g++,
  pkg-config,

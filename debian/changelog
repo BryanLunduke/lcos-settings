@@ -1,3 +1,54 @@
+lcos-settings (1.1.0-6) unstable; urgency=medium
+
+  * Fixes from the 2026-12-06 code review and test pass of 1.1.0-5.
+    LCOS 1.1 Beta only.
+  * Network: NetworkManager requests are heap-owned and asynchronous, so a
+    late reply after a timeout can no longer touch freed memory, and the
+    page ignores clicks while a request runs. The page follows
+    NetworkManager starting and stopping. The enterprise CA choice is up
+    front. Wi-Fi rows are kept apart by name and kind of security, and
+    look-alike networks are flagged. Saved passwords are fetched only for
+    Show password and are written where that kind of network keeps them.
+    --connection=UUID opens Network with that saved connection selected.
+  * Bluetooth: BlueZ calls are asynchronous and the page is fully live,
+    with plain-English states when bluetoothd is not running. Pairing
+    marks the device trusted. Pairing and file prompts default to
+    Reject/Decline, do not take focus, and enable their accept button
+    after a second. Received files cannot be redirected through a symlink,
+    and long or spoofing names are cleaned. A busy OBEX agent slot is
+    reported instead of being treated as ours.
+  * Printers: options are written into the queue's PPD with no duplicate
+    IPP defaults. New printers are not shared unless asked. Add Printer
+    stays on screen, searches on a detached worker, hides CUPS queue-name
+    rules, and lists printers sorted without the Braille and serial
+    pseudo-devices. Rows show the printer's name.
+  * Sound: the microphone is opened for the level meter only while the
+    Sound page is shown.
+  * Window: fits an 800x600 screen, the unsaved-changes bar no longer
+    moves the page, Escape clears a search first, search matches every
+    word, and one click counts as one change. Power: one lock card,
+    plainer copy, and no login1 waits at startup when elogind is down.
+  * Panel position reads and writes xfce4-panel's real snap positions.
+  * gettext is wired up with po/lcos-settings.pot (English only).
+  * Second pass on the same review: SSIDs are kept as bytes and shown as
+    UTF-8 with \xNN escapes; one shared NetworkManager client; pages that
+    apply at once (Network, Printers, Date and Time, Language) use a Close
+    footer; a compact search button on small screens; one Tab stop per
+    overview tile and Alt letters; deep links scroll to their section.
+    Plainer wording and layout on the Sound, Printers, Mouse, Panel,
+    Window Manager Tweaks, Startup, Keyboard, Removable Media,
+    Accessibility, Desktop and Users pages; slider troughs no longer show
+    a hatched focus mark. New accounts join the existing desktop groups.
+    Page text is marked for translation (732 messages in the POT).
+  * Network gets an "Advanced…" button and Printers an "Advanced Print
+    Settings…" button that open the real connection editor and printer
+    program (the .lcos binary on LCOS, never a Command Center wrapper). The
+    button is greyed out with a plain tooltip when the tool is not
+    installed. The version shown in Overview no longer includes the
+    release codename.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Sun, 06 Dec 2026 11:00:00 -0600
+
 lcos-settings (1.1.0-5) unstable; urgency=medium
 
   * UI polish for LCOS 1.1 Beta. No new features.

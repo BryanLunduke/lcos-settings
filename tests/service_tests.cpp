@@ -4,6 +4,10 @@
 // Everywhere printer, then runs this. Nothing here talks to real services.
 
 #include "backends/cups_client.hpp"
+
+#include <cups/cups.h>
+#include <cups/ppd.h>
+#include <unistd.h>
 #include "backends/nm_client.hpp"
 #include "logic/network_model.hpp"
 #include "logic/printers.hpp"
@@ -241,6 +245,169 @@ void test_network_manager() {
   EXPECT(find_connection(snapshot, "Bench wired") == nullptr);
 }
 
+// CODE-REVIEW #1/#34: a reply that arrives after we stopped waiting must not
+// touch freed state. NetworkManager answers AddAndActivate after 3 s; we wait
+// 1 s. done must run exactly once (timed out), the late reply must be
+// dropped, and no GLib critical may be logged.
+void test_network_manager_late_reply() {
+  lcos::NmClient client;
+  lcos::NetSnapshot snapshot = client.snapshot(false);
+  const lcos::WifiNetwork* cafe = find_wifi(snapshot, "Cafe Open");
+  EXPECT(cafe != nullptr);
+  if (cafe == nullptr) {
+    return;
+  }
+  GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
+  GVariant* set = g_dbus_connection_call_sync(bus, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
+                                              "org.freedesktop.DBus.Mock", "SetAddAndActivateDelay",
+                                              g_variant_new("(d)", 3.0), nullptr, G_DBUS_CALL_FLAGS_NONE, 5000,
+                                              nullptr, nullptr);
+  EXPECT(set != nullptr);
+  if (set != nullptr) {
+    g_variant_unref(set);
+  }
+  static int criticals = 0;
+  const GLogLevelFlags levels = static_cast<GLogLevelFlags>(G_LOG_LEVEL_CRITICAL | G_LOG_LEVEL_WARNING);
+  const guint handler = g_log_set_handler(
+      "GLib", levels, [](const gchar*, GLogLevelFlags, const gchar* message, gpointer) {
+        std::cerr << "GLib: " << message << "\n";
+        ++criticals;
+      },
+      nullptr);
+  lcos::NmClient::set_reply_timeout_ms(1000);
+  lcos::ConnectionDraft draft;
+  draft.ssid = cafe->ssid;
+  draft.security = cafe->security;
+  int calls = 0;
+  bool timed_out = false;
+  {
+    // The async form, with the caller's state gone before the reply lands.
+    auto* scratch = new lcos::WifiNetwork(*cafe);
+    client.connect_wifi_async(*scratch, draft, [&calls, &timed_out](const lcos::NmResult& result) {
+      ++calls;
+      timed_out = result.timed_out;
+    });
+    delete scratch;
+  }
+  // The blocking form: returns after the timeout with a plain sentence.
+  const std::string blocking = client.connect_wifi(*cafe, draft);
+  EXPECT(blocking.find("still working") != std::string::npos);
+  GMainLoop* loop = g_main_loop_new(nullptr, FALSE);
+  g_timeout_add_seconds(6, [](gpointer user) -> gboolean {
+    g_main_loop_quit(static_cast<GMainLoop*>(user));
+    return G_SOURCE_REMOVE;
+  }, loop);
+  g_main_loop_run(loop);
+  g_main_loop_unref(loop);
+  EXPECT(calls == 1);
+  EXPECT(timed_out);
+  EXPECT(criticals == 0);
+  g_log_remove_handler("GLib", handler);
+  lcos::NmClient::set_reply_timeout_ms(0);
+  set = g_dbus_connection_call_sync(bus, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager",
+                                    "org.freedesktop.DBus.Mock", "SetAddAndActivateDelay", g_variant_new("(d)", 0.0),
+                                    nullptr, G_DBUS_CALL_FLAGS_NONE, 5000, nullptr, nullptr);
+  if (set != nullptr) {
+    g_variant_unref(set);
+  }
+  g_object_unref(bus);
+  // NetworkManager still finished the join after we stopped waiting.
+  snapshot = client.snapshot(false);
+  EXPECT(find_connection(snapshot, "Cafe Open") != nullptr);
+}
+
+// CODE-REVIEW #5: one shared NMClient, made without blocking.
+void test_network_manager_shared() {
+  lcos::NmClient client;
+  const lcos::NetSnapshot before = client.snapshot(false);
+  bool ready = false;
+  lcos::NmClient::prepare_shared([&ready] { ready = true; });
+  GMainLoop* loop = g_main_loop_new(nullptr, FALSE);
+  for (int i = 0; i < 50 && !ready; ++i) {
+    g_timeout_add(100, [](gpointer user) -> gboolean {
+      g_main_loop_quit(static_cast<GMainLoop*>(user));
+      return G_SOURCE_REMOVE;
+    }, loop);
+    g_main_loop_run(loop);
+  }
+  EXPECT(ready);
+  EXPECT(lcos::NmClient::shared_is_ready());
+  const lcos::NetSnapshot after = client.snapshot(false);
+  EXPECT(after.available);
+  EXPECT(after.connections.size() == before.connections.size());
+  EXPECT(after.wifi.size() == before.wifi.size());
+  EXPECT(find_connection(after, "Cafe Open") != nullptr);
+  // A request on the shared client still answers exactly once.
+  int calls = 0;
+  std::string error = "unset";
+  const lcos::NetConnection* cafe = find_connection(after, "Cafe Open");
+  if (cafe != nullptr) {
+    client.disconnect_async(cafe->uuid, [&calls, &error](const lcos::NmResult& result) {
+      ++calls;
+      error = result.error;
+    });
+    for (int i = 0; i < 50 && calls == 0; ++i) {
+      g_timeout_add(100, [](gpointer user) -> gboolean {
+        g_main_loop_quit(static_cast<GMainLoop*>(user));
+        return G_SOURCE_REMOVE;
+      }, loop);
+      g_main_loop_run(loop);
+    }
+    EXPECT(calls == 1);
+  }
+  g_main_loop_unref(loop);
+}
+
+// How many values CUPS reports for one printer attribute, and the first.
+int ipp_value_count(const std::string& queue, const char* name, std::string* first, bool* boolean = nullptr) {
+  http_t* http = httpConnect2(cupsServer(), ippPort(), nullptr, AF_UNSPEC, HTTP_ENCRYPTION_IF_REQUESTED, 1, 2000,
+                              nullptr);
+  if (http == nullptr) {
+    return -1;
+  }
+  char uri[HTTP_MAX_URI];
+  httpAssembleURIf(HTTP_URI_CODING_ALL, uri, sizeof(uri), "ipp", nullptr, cupsServer(), ippPort(), "/printers/%s",
+                   queue.c_str());
+  ipp_t* request = ippNewRequest(IPP_OP_GET_PRINTER_ATTRIBUTES);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_URI, "printer-uri", nullptr, uri);
+  ippAddString(request, IPP_TAG_OPERATION, IPP_TAG_KEYWORD, "requested-attributes", nullptr, name);
+  ipp_t* response = cupsDoRequest(http, request, "/");
+  int count = 0;
+  if (response != nullptr) {
+    for (ipp_attribute_t* attr = ippFirstAttribute(response); attr != nullptr; attr = ippNextAttribute(response)) {
+      if (ippGetName(attr) != nullptr && std::string(ippGetName(attr)) == name) {
+        count += ippGetCount(attr);
+        if (first != nullptr && first->empty() && ippGetString(attr, 0, nullptr) != nullptr) {
+          *first = ippGetString(attr, 0, nullptr);
+        }
+        if (boolean != nullptr && ippGetValueTag(attr) == IPP_TAG_BOOLEAN) {
+          *boolean = ippGetBoolean(attr, 0) != 0;
+        }
+      }
+    }
+    ippDelete(response);
+  }
+  httpClose(http);
+  return count;
+}
+
+// The queue's PPD default for one keyword ("" when there is no PPD).
+std::string ppd_default(const std::string& queue, const char* keyword) {
+  const char* path = cupsGetPPD(queue.c_str());
+  if (path == nullptr) {
+    return {};
+  }
+  std::string value;
+  if (ppd_file_t* ppd = ppdOpenFile(path)) {
+    if (ppd_option_t* option = ppdFindOption(ppd, keyword)) {
+      value = option->defchoice;
+    }
+    ppdClose(ppd);
+  }
+  unlink(path);
+  return value;
+}
+
 const lcos::PrinterRecord* find_printer(const lcos::PrinterSnapshot& snapshot, const std::string& name) {
   for (const auto& printer : snapshot.printers) {
     if (printer.name == name) {
@@ -313,6 +480,25 @@ void test_cups() {
             << " color=" << after.color_mode << " quality=" << after.quality << "\n";
   EXPECT(after.media == "iso_a4_210x297mm");
   EXPECT(after.sides == "two-sided-long-edge");
+  // TEST-PASS H1: one default per option, and the PPD (what the GTK print
+  // dialog and LibreOffice read) carries it.
+  std::string media_default;
+  std::string sides_default;
+  EXPECT(ipp_value_count(add.name, "media-default", &media_default) == 1);
+  EXPECT(media_default == "iso_a4_210x297mm");
+  EXPECT(ipp_value_count(add.name, "sides-default", &sides_default) == 1);
+  std::string quality_default;
+  EXPECT(ipp_value_count(add.name, "print-quality-default", &quality_default) == 1);
+  EXPECT(sides_default == "two-sided-long-edge");
+  const std::string ppd_size = ppd_default(add.name, "PageSize");
+  const std::string ppd_duplex = ppd_default(add.name, "Duplex");
+  std::cout << "cups ppd defaults: PageSize=" << ppd_size << " Duplex=" << ppd_duplex << "\n";
+  EXPECT(ppd_size == "A4");
+  EXPECT(ppd_duplex == "DuplexNoTumble");
+  // TEST-PASS M7: a printer added without ticking Share is not shared.
+  bool shared = true;
+  EXPECT(ipp_value_count(add.name, "printer-is-shared", nullptr, &shared) == 1);
+  EXPECT(!shared);
   EXPECT(after.color_mode == "monochrome");
   EXPECT(after.quality == 5);
 
@@ -345,6 +531,8 @@ int main() {
   int ran = 0;
   if (std::getenv("LCOS_TEST_NM_MOCK") != nullptr) {
     test_network_manager();
+    test_network_manager_late_reply();
+    test_network_manager_shared();
     std::cout << "networkmanager (dbusmock): " << (failures == 0 ? "ok" : "FAILED") << "\n";
     ++ran;
   }

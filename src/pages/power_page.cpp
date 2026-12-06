@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "pages/power_page.hpp"
+#include "i18n.hpp"
 
 #include "logic/power.hpp"
 #include "logic/themes.hpp"
@@ -91,8 +92,32 @@ std::string login1_can(const char* method) {
 
 bool login1_yes(const std::string& answer) { return answer == "yes" || answer == "challenge"; }
 
+// True when elogind (login1) is running now. When it is not, asking it
+// would wait for D-Bus activation three times over at startup (TEST-PASS
+// M17); the choices then fall back to "unknown".
+bool login1_running() {
+  GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
+  if (bus == nullptr) {
+    return false;
+  }
+  GVariant* result = g_dbus_connection_call_sync(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                                 "org.freedesktop.DBus", "NameHasOwner",
+                                                 g_variant_new("(s)", "org.freedesktop.login1"),
+                                                 G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 500, nullptr, nullptr);
+  g_object_unref(bus);
+  gboolean owned = FALSE;
+  if (result != nullptr) {
+    g_variant_get(result, "(b)", &owned);
+    g_variant_unref(result);
+  }
+  return owned != FALSE;
+}
+
 SleepCaps query_sleep_caps() {
   SleepCaps caps;
+  if (!login1_running()) {
+    return caps;
+  }
   const std::string suspend = login1_can("CanSuspend");
   const std::string hibernate = login1_can("CanHibernate");
   const std::string hybrid = login1_can("CanHybridSleep");
@@ -111,14 +136,14 @@ void fill_power_choices(Gtk::ComboBoxText& combo, PowerChoiceKind kind, const Sl
   }
   if (kind == PowerChoiceKind::Inactivity && combo.get_model()->children().empty()) {
     combo.set_sensitive(false);
-    combo.set_tooltip_text("Suspend and hibernate are not available on this machine.");
+    combo.set_tooltip_text(_("Suspend and hibernate are not available on this machine."));
   }
 }
 
 void fill_profiles(Gtk::ComboBoxText& combo) {
-  combo.append("power-saver", "Power saver");
-  combo.append("balanced", "Balanced");
-  combo.append("performance", "Performance");
+  combo.append("power-saver", _("Power saver"));
+  combo.append("balanced", _("Balanced"));
+  combo.append("performance", _("Performance"));
 }
 
 // Shows "Never" (or "At once") for 0 and "15 minutes" otherwise, and reads
@@ -176,16 +201,16 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   fill_power_choices(*power, PowerChoiceKind::Button, caps);
   fill_power_choices(*sleep, PowerChoiceKind::Button, caps);
   fill_power_choices(*hibernate, PowerChoiceKind::Button, caps);
-  button_form.add("Power button", *power);
-  button_form.add("Sleep button", *sleep);
-  button_form.add("Hibernate button", *hibernate);
+  button_form.add(_("Power button"), *power);
+  button_form.add(_("Sleep button"), *sleep);
+  button_form.add(_("Hibernate button"), *hibernate);
   if (battery) {
     battery_button = Gtk::manage(new Gtk::ComboBoxText());
     fill_power_choices(*battery_button, PowerChoiceKind::Button, caps);
-    button_form.add("Battery button", *battery_button);
+    button_form.add(_("Battery button"), *battery_button);
   }
   buttons->pack_start(button_form.grid(), Gtk::PACK_SHRINK);
-  general->pack_start(*make_frame("Buttons", *buttons), Gtk::PACK_SHRINK);
+  general->pack_start(*make_frame(_("Buttons"), *buttons), Gtk::PACK_SHRINK);
   Gtk::CheckButton* handle_keys = nullptr;
   Gtk::CheckButton* exponential = nullptr;
   Gtk::SpinButton* steps = nullptr;
@@ -199,10 +224,10 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     steps->set_increments(1, 5);
     steps->set_digits(0);
     bright_keys.add_control(*handle_keys);
-    bright_keys.add("Brightness step count", *steps);
+    bright_keys.add(_("Brightness step count"), *steps);
     bright_keys.add_control(*exponential);
     bright->pack_start(bright_keys.grid(), Gtk::PACK_SHRINK);
-    general->pack_start(*make_frame("Brightness", *bright), Gtk::PACK_SHRINK);
+    general->pack_start(*make_frame(_("Brightness"), *bright), Gtk::PACK_SHRINK);
   }
 
   auto* appearance = make_vbox(8);
@@ -212,9 +237,9 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   look_form.add_control(*notifications);
   look_form.add_control(*tray);
   appearance->pack_start(look_form.grid(), Gtk::PACK_SHRINK);
-  general->pack_start(*make_frame("Appearance", *appearance), Gtk::PACK_SHRINK);
+  general->pack_start(*make_frame(_("Appearance"), *appearance), Gtk::PACK_SHRINK);
   auto* general_note = make_note(
-      "Battery controls stay hidden on a machine with no battery. Existing defaults are left alone until you edit a control.");
+      _("Battery controls stay hidden on a machine with no battery. Existing defaults are left alone until you edit a control."));
   general->pack_start(*general_note, Gtk::PACK_SHRINK);
   notebook_.append_page(*scrolled(*general), "General");
 
@@ -226,15 +251,15 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     fill_power_choices(*mode, PowerChoiceKind::Inactivity, caps);
     auto* profile = Gtk::manage(new Gtk::ComboBoxText());
     fill_profiles(*profile);
-    form.add("_When inactive for", *inactive);
-    form.add("System sleep mode", *mode);
+    form.add(_("_When inactive for"), *inactive);
+    form.add(_("System sleep mode"), *mode);
     Gtk::ComboBoxText* lid_action = nullptr;
     if (lid) {
       lid_action = Gtk::manage(new Gtk::ComboBoxText());
       fill_power_choices(*lid_action, PowerChoiceKind::Lid, caps);
-      form.add("When laptop lid is closed", *lid_action);
+      form.add(_("When laptop lid is closed"), *lid_action);
     }
-    form.add("Power profile", *profile);
+    form.add(_("Power profile"), *profile);
     page->pack_start(form.grid(), Gtk::PACK_SHRINK);
     const char* inactive_key = on_battery ? "inactivity-on-battery" : "inactivity-on-ac";
     const char* mode_key =
@@ -257,9 +282,9 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
       auto* action = Gtk::manage(new Gtk::ComboBoxText());
       fill_power_choices(*action, PowerChoiceKind::Button, caps);
       critical_form.add("Critical battery level (%)", *level);
-      critical_form.add("On critical battery", *action);
+      critical_form.add(_("On critical battery"), *action);
       critical->pack_start(critical_form.grid(), Gtk::PACK_SHRINK);
-      page->pack_start(*make_frame("Critical power", *critical), Gtk::PACK_SHRINK);
+      page->pack_start(*make_frame(_("Critical power"), *critical), Gtk::PACK_SHRINK);
       bind_minutes(*level, "critical-power-level", 10);
       bind_uint(*action, "critical-power-action", 0);
     }
@@ -282,13 +307,12 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     hide_without_show_all(*system_switcher);
     hide_without_show_all(*battery_system);
   }
-  auto* lock_box = make_vbox(8);
+  // One card for locking: on sleep, and with the screen saver (TEST-PASS
+  // M12).
   auto* lock = Gtk::manage(new Gtk::CheckButton("Lock the screen when the computer sleeps"));
-  lock->set_tooltip_text(
-      "xfce4-power-manager asks light-locker, or whichever locker is installed, to lock on suspend and hibernate.");
-  lock_box->pack_start(*lock, Gtk::PACK_SHRINK);
-  system->pack_start(*make_frame("Lock", *lock_box), Gtk::PACK_SHRINK);
+  lock->set_tooltip_text(_("The screen is locked when the computer goes to sleep or hibernates."));
   auto* saver_box = make_vbox(8);
+  saver_box->pack_start(*lock, Gtk::PACK_SHRINK);
   auto* saver_on = Gtk::manage(new Gtk::CheckButton("Turn the screen saver on"));
   auto* saver_delay = Gtk::manage(new Gtk::SpinButton());
   saver_delay->set_range(1, 240);
@@ -304,7 +328,7 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   auto* saver_details = make_vbox(8);
   saver_details->set_name("lcos-saver-details");
   FormGrid details_form(220);
-  details_form.add("Start after", *saver_delay);
+  details_form.add(_("Start after"), *saver_delay);
   details_form.add_control(*saver_lock);
   saver_details->pack_start(details_form.grid(), Gtk::PACK_SHRINK);
   auto* saver_style = Gtk::manage(new Gtk::ComboBoxText());
@@ -331,14 +355,14 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   set_accessible_name(*saver_cycle, "Change theme every, minutes");
   set_accessible_name(*lock_delay, "Lock after the saver starts, minutes");
   FormGrid style_form(220);
-  style_form.add("Style", *saver_style);
-  Gtk::Label* theme_caption = style_form.add("Theme", *saver_theme);
-  Gtk::Label* cycle_caption = style_form.add("Change theme every", *saver_cycle);
-  Gtk::Label* lock_delay_caption = style_form.add("Lock after the saver starts", *lock_delay);
+  style_form.add(_("Style"), *saver_style);
+  Gtk::Label* theme_caption = style_form.add(_("Theme"), *saver_theme);
+  Gtk::Label* cycle_caption = style_form.add(_("Change theme every"), *saver_cycle);
+  Gtk::Label* lock_delay_caption = style_form.add(_("Lock after the saver starts"), *lock_delay);
   saver_details->pack_start(style_form.grid(), Gtk::PACK_SHRINK);
   if (saver_themes.empty()) {
     saver_details->pack_start(
-        *make_note("No screen saver themes are installed, so the saver blanks the screen."), Gtk::PACK_SHRINK);
+        *make_note(_("No screen saver themes are installed, so the saver blanks the screen.")), Gtk::PACK_SHRINK);
   }
   saver_details->foreach([](Gtk::Widget& child) { child.show_all(); });
   saver_details->set_no_show_all(true);
@@ -349,11 +373,7 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     }
   }
   saver_box->pack_start(*saver_details, Gtk::PACK_SHRINK);
-  saver_box->pack_start(
-      *make_note("The screen saver and the lock stay off until you turn them on. Opening Command "
-                 "Center does not turn them on."),
-      Gtk::PACK_SHRINK);
-  system->pack_start(*make_frame("Screen saver and lock", *saver_box), Gtk::PACK_SHRINK);
+  system->pack_start(*make_frame(_("Screen saver and lock"), *saver_box), Gtk::PACK_SHRINK);
   constexpr const char* kSaver = "xfce4-screensaver";
   auto sync_saver = [saver_on, saver_style, saver_theme, saver_cycle, saver_lock, lock_delay, saver_details,
                      theme_caption, cycle_caption, lock_delay_caption, have_themes = !saver_themes.empty()] {
@@ -459,21 +479,22 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     store_.set_int(kSaver, "/lock/saver-activation/delay", std::max(0, lock_delay->get_value_as_int()));
   });
   auto* logind = make_vbox(6);
-  auto* handle_power = Gtk::manage(new Gtk::CheckButton("Let elogind handle the _power key", true));
-  auto* handle_suspend = Gtk::manage(new Gtk::CheckButton("Let elogind handle the _suspend key", true));
+  auto* handle_power = Gtk::manage(new Gtk::CheckButton("Let the system handle the _power key", true));
+  auto* handle_suspend = Gtk::manage(new Gtk::CheckButton("Let the system handle the _sleep key", true));
   auto* handle_hibernate =
-      Gtk::manage(new Gtk::CheckButton("Let elogind handle the _hibernate key", true));
-  auto* handle_lid = Gtk::manage(new Gtk::CheckButton("Let elogind handle the _lid switch", true));
+      Gtk::manage(new Gtk::CheckButton("Let the system handle the _hibernate key", true));
+  auto* handle_lid = Gtk::manage(new Gtk::CheckButton("Let the system handle closing the _lid", true));
   logind->pack_start(*handle_power, Gtk::PACK_SHRINK);
   logind->pack_start(*handle_suspend, Gtk::PACK_SHRINK);
   logind->pack_start(*handle_hibernate, Gtk::PACK_SHRINK);
   logind->pack_start(*handle_lid, Gtk::PACK_SHRINK);
   auto* logind_note = make_label(
-      "Leave these off for xfce4-power-manager to handle the keys. Turn one on when elogind should inhibit that key instead.");
+      "Leave these off so the settings on this page decide what the keys and the lid do. Turn one on only if "
+      "the login system (elogind) should handle it instead.");
   logind_note->set_line_wrap(true);
   logind_note->set_max_width_chars(70);
   logind->pack_start(*logind_note, Gtk::PACK_SHRINK);
-  system->pack_start(*make_frame("Login manager", *logind), Gtk::PACK_SHRINK);
+  system->pack_start(*make_frame(_("Power keys and lid"), *logind), Gtk::PACK_SHRINK);
   notebook_.append_page(*scrolled(*system), "System");
 
   auto make_display = [&](bool on_battery, Gtk::SpinButton*& blank_out, Gtk::SpinButton*& off_out) {
@@ -482,10 +503,10 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     FormGrid form(220);
     auto* blank = minutes_spin();
     auto* off = minutes_spin();
-    form.add("_Put the display to sleep after\n(minutes, 0 = never)", *blank);
-    form.add("_Switch off after\n(minutes, 0 = never)", *off);
+    form.add(_("_Put the display to sleep after\n(minutes, 0 = never)"), *blank);
+    form.add(_("_Switch off after\n(minutes, 0 = never)"), *off);
     dpms->pack_start(form.grid(), Gtk::PACK_SHRINK);
-    page->pack_start(*make_frame("Display power management", *dpms), Gtk::PACK_SHRINK);
+    page->pack_start(*make_frame(_("Display power management"), *dpms), Gtk::PACK_SHRINK);
     if (backlight) {
       auto* bright = make_vbox(8);
       FormGrid bright_form(220);
@@ -498,9 +519,9 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
       delay->set_increments(1, 6);
       delay->set_digits(0);
       bright_form.add("On _inactivity reduce to (%)", *level);
-      bright_form.add("_Reduce after\n(0 = never, steps of 10 seconds)", *delay);
+      bright_form.add(_("_Reduce after\n(0 = never, steps of 10 seconds)"), *delay);
       bright->pack_start(bright_form.grid(), Gtk::PACK_SHRINK);
-      page->pack_start(*make_frame("Brightness reduction", *bright), Gtk::PACK_SHRINK);
+      page->pack_start(*make_frame(_("Brightness reduction"), *bright), Gtk::PACK_SHRINK);
       const char* level_key = on_battery ? "brightness-level-on-battery" : "brightness-level-on-ac";
       const char* delay_key = on_battery ? "brightness-on-battery" : "brightness-on-ac";
       bind_minutes(*level, level_key, on_battery ? 20 : 80);
@@ -518,7 +539,7 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   auto* display = make_vbox(8);
   display->set_border_width(0);
   auto* presentation = Gtk::manage(new Gtk::CheckButton("_Presentation mode", true));
-  presentation->set_tooltip_text("Keeps the display awake and stops inactivity actions while you present.");
+  presentation->set_tooltip_text(_("Keeps the display awake and stops inactivity actions while you present."));
   display->pack_start(*presentation, Gtk::PACK_SHRINK);
   auto* dpms_enabled = Gtk::manage(new Gtk::CheckButton("Enable display _power management", true));
   display->pack_start(*dpms_enabled, Gtk::PACK_SHRINK);
@@ -526,7 +547,7 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   FormGrid mode_form(220);
   auto* sleep_mode = Gtk::manage(new Gtk::ComboBoxText());
   fill_power_choices(*sleep_mode, PowerChoiceKind::Dpms, caps);
-  mode_form.add("_Blanking mode", *sleep_mode);
+  mode_form.add(_("_Blanking mode"), *sleep_mode);
   mode_row->pack_start(mode_form.grid(), Gtk::PACK_SHRINK);
   display->pack_start(*mode_row, Gtk::PACK_SHRINK);
   auto* display_stack = Gtk::manage(new Gtk::Stack());
@@ -795,7 +816,7 @@ void PowerPage::refresh_devices() {
   }
   if (upower_.devices().empty()) {
     device_empty_.set_text(
-        "No power devices are connected.\n\nWhen UPower reports a battery or a power supply, it is listed here with its charge, state, and capacity.");
+        _("No power devices are connected.\n\nWhen UPower reports a battery or a power supply, it is listed here with its charge, state, and capacity."));
     device_face_.set_visible_child("empty");
     return;
   }
@@ -880,38 +901,38 @@ void PowerPage::show_device(const std::string& path) {
       path.rfind("/org/freedesktop/UPower/devices/", 0) == 0
           ? path.substr(std::strlen("/org/freedesktop/UPower/devices/"))
           : path;
-  add("Device", short_path);
-  add("Type", upower_kind_name(device->kind));
-  add("Model", device->model);
-  add("Vendor", device->vendor);
-  add("Serial", device->serial);
-  add("Technology", device->kind == 1 ? std::string() : upower_technology_name(device->technology));
+  add(_("Device"), short_path);
+  add(_("Type"), upower_kind_name(device->kind));
+  add(_("Model"), device->model);
+  add(_("Vendor"), device->vendor);
+  add(_("Serial"), device->serial);
+  add(_("Technology"), device->kind == 1 ? std::string() : upower_technology_name(device->technology));
   if (device->kind == 1) {
-    add("State", device->online ? "Plugged in" : "Unplugged");
+    add(_("State"), device->online ? "Plugged in" : "Unplugged");
   } else {
-    add("State", upower_state_name(device->state));
+    add(_("State"), upower_state_name(device->state));
     if (device->percentage >= 0) {
-      add("Current charge", std::to_string(static_cast<int>(device->percentage + 0.5)) + "%");
+      add(_("Current charge"), std::to_string(static_cast<int>(device->percentage + 0.5)) + "%");
     }
   }
-  add("Energy", format_upower_measure(device->energy, "Wh"));
+  add(_("Energy"), format_upower_measure(device->energy, "Wh"));
   if (device->energy_full > 0 && device->energy_full_design > 0) {
     const int ratio =
         static_cast<int>(device->energy_full / device->energy_full_design * 100.0 + 0.5);
-    add("Fully charged", format_upower_measure(device->energy_full, "Wh") + " (" +
+    add(_("Fully charged"), format_upower_measure(device->energy_full, "Wh") + " (" +
                              std::to_string(ratio) + "%)");
   } else {
-    add("Fully charged", format_upower_measure(device->energy_full, "Wh"));
+    add(_("Fully charged"), format_upower_measure(device->energy_full, "Wh"));
   }
-  add("Fully charged (design)", format_upower_measure(device->energy_full_design, "Wh"));
-  add("Energy empty", format_upower_measure(device->energy_empty, "Wh"));
-  add("Energy rate", format_upower_measure(device->energy_rate, "W"));
-  add("Voltage", format_upower_measure(device->voltage, "V"));
+  add(_("Fully charged (design)"), format_upower_measure(device->energy_full_design, "Wh"));
+  add(_("Energy empty"), format_upower_measure(device->energy_empty, "Wh"));
+  add(_("Energy rate"), format_upower_measure(device->energy_rate, "W"));
+  add(_("Voltage"), format_upower_measure(device->voltage, "V"));
   if (device->capacity > 0) {
-    add("Capacity", std::to_string(static_cast<int>(device->capacity + 0.5)) + "%");
+    add(_("Capacity"), std::to_string(static_cast<int>(device->capacity + 0.5)) + "%");
   }
-  add("Time to empty", format_upower_duration(device->time_to_empty));
-  add("Time to full", format_upower_duration(device->time_to_full));
+  add(_("Time to empty"), format_upower_duration(device->time_to_empty));
+  add(_("Time to full"), format_upower_duration(device->time_to_full));
   detail_grid_.show_all();
 }
 

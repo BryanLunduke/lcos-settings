@@ -268,6 +268,75 @@ std::string hosts_with_hostname(const std::string& hosts, const std::string& hos
   return out;
 }
 
+std::string autostart_detail(const std::string& comment, const std::string& command) {
+  if (!comment.empty()) {
+    return comment;
+  }
+  std::vector<std::string> words;
+  std::string word;
+  bool quoted = false;
+  for (char c : command) {
+    if (c == '"' || c == '\'') {
+      quoted = !quoted;
+      continue;
+    }
+    if (!quoted && (c == ' ' || c == '\t')) {
+      if (!word.empty()) {
+        words.push_back(word);
+        word.clear();
+      }
+      continue;
+    }
+    word.push_back(c);
+  }
+  if (!word.empty()) {
+    words.push_back(word);
+  }
+  std::size_t first = 0;
+  auto base = [](const std::string& text) {
+    const auto slash = text.rfind('/');
+    return slash == std::string::npos ? text : text.substr(slash + 1);
+  };
+  if (first < words.size() && base(words[first]) == "env") {
+    ++first;
+    while (first < words.size() && words[first].find('=') != std::string::npos) {
+      ++first;
+    }
+  }
+  if (first < words.size() && (base(words[first]) == "sh" || base(words[first]) == "bash") &&
+      first + 1 < words.size() && words[first + 1] == "-c") {
+    // The quoted script: name its first program.
+    const std::string inner = first + 2 < words.size() ? autostart_detail("", words[first + 2]) : "";
+    return inner.size() > 5 ? inner : "Runs a shell command";
+  }
+  if (first >= words.size()) {
+    return "";
+  }
+  return "Runs " + base(words[first]);
+}
+
+std::vector<std::string> new_account_groups(const std::string& kind) {
+  std::vector<std::string> groups = {"audio", "video", "cdrom", "floppy", "dip", "plugdev",
+                                     "netdev", "dialout", "bluetooth", "scanner"};
+  if (kind == "administrator") {
+    groups.push_back("sudo");
+    groups.push_back("lpadmin");
+  }
+  return groups;
+}
+
+bool timezone_listed(const std::string& name) {
+  if (name == "UTC" || name == "Etc/UTC") {
+    return name == "UTC";
+  }
+  if (name.compare(0, 4, "Etc/") == 0) {
+    return false;
+  }
+  // Top-level names ("Zulu", "GMT0", "Cuba", "EST5EDT") are aliases.
+  return name.find('/') != std::string::npos && name.compare(0, 8, "SystemV/") != 0 &&
+         name.compare(0, 3, "US/") != 0;
+}
+
 bool valid_timezone_name(const std::string& name) {
   if (name.empty() || name.size() > 80 || name.front() == '/' || name.back() == '/') {
     return false;

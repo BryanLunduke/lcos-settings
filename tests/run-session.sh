@@ -18,6 +18,7 @@ fi
 if [ -z "${LCOS_SESSION_DISPLAY:-}" ]; then
   export LCOS_SESSION_DISPLAY=1
   screen="${LCOS_XVFB_SCREEN:-1280x800x24}"
-  exec xvfb-run -a -s "-screen 0 ${screen}" "$0" "$@"
+  # LCOS_XVFB_SERVERNUM picks where -a starts looking (default 99).
+  exec xvfb-run -a -n "${LCOS_XVFB_SERVERNUM:-99}" -s "-screen 0 ${screen}" "$0" "$@"
 fi
 exec "$@"
