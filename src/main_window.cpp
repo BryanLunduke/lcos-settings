@@ -59,8 +59,8 @@
 namespace lcos {
 namespace {
 
-// Wide enough for "Window Manager Tweaks" on one line. Longer names,
-// such as "Removable Drives and Media", ellipsize instead of wrapping.
+// Wide enough for "Window Manager Tweaks" on one line. The sidebar uses
+// the short name "Removable Media" (TEST-PASS L1); the page keeps the long one.
 constexpr int kSidebarWidth = 252;
 constexpr int kSidebarMinWidth = 64;
 constexpr int kWindowMinWidth = 760;
@@ -275,7 +275,7 @@ MainWindow::MainWindow(XfconfStore& store)
       {"power", _("Power"), "battery", "battery sleep suspend hibernate lid blank brightness lock screensaver screen saver buttons display blanking", "Hardware", PrivKind::Off, power},
       {"keyboard", _("Keyboard"), "preferences-desktop-keyboard", "layout repeat shortcut model compose", "Hardware", PrivKind::Off, keyboard},
       {"mouse", _("Mouse"), "input-mouse", "pointer touchpad scrolling cursor speed double click double-click acceleration", "Hardware", PrivKind::Off, mouse},
-      {"removable-media", _("Removable Drives and Media"), "drive-removable-media", "usb camera mount cd dvd printer tablet automount autorun multimedia input devices", "Hardware", PrivKind::Off, media},
+      {"removable-media", _("Removable Media"), "drive-removable-media", "usb camera mount cd dvd printer tablet automount autorun multimedia input devices", "Hardware", PrivKind::Off, media},
       {"network", _("Network"), "network-wired", "wired wifi wi-fi wireless hidden network ssid enterprise vpn ipv4 ipv6 dhcp dns connection password networkmanager saved import", "Network", PrivKind::Off, network},
       {"bluetooth", _("Bluetooth"), "bluetooth", "adapter pair trust trusted discover bluez device names send files", "Network", PrivKind::Off, bluetooth},
       {"date-time", _("Date and Time"), "appointment-soon", "clock timezone ntp calendar", "System", PrivKind::System, datetime},
@@ -308,6 +308,7 @@ MainWindow::MainWindow(XfconfStore& store)
   auto* side_box = Gtk::manage(new SideChrome());
   side_box->get_style_context()->add_class("lcos-sidebar");
   side_box->pack_start(search_, Gtk::PACK_SHRINK);
+  build_compact_search(*side_box);
   build_sidebar();
   side->pack_start(sidebar_, Gtk::PACK_EXPAND_WIDGET);
   if (search_empty_ != nullptr) {
@@ -939,6 +940,15 @@ void MainWindow::show_page(const std::string& id) {
   }
   if (auto* row = rows_[static_cast<std::size_t>(index)]) {
     sidebar_.select_row(*row);
+    // TEST-PASS L7: the focus moves with the selection, so the old focus
+    // row does not stay drawn as a second highlighted row.
+    bool sidebar_focus = false;
+    if (auto* focus = get_focus()) {
+      for (auto* candidate : rows_) {
+        sidebar_focus = sidebar_focus || candidate == focus;
+      }
+    }
+    adopt_nav_focus(row, sidebar_focus);
   }
   select_nav(index);
   if (!section.empty()) {
@@ -1052,11 +1062,7 @@ void MainWindow::apply_filter() {
                         : section_rows_[section_slot++];
       section_visible = false;
     }
-    Glib::ustring hay = Glib::ustring(nav_[i].title + " " + nav_[i].page->title() + " " +
-                                      nav_[i].page->summary() + " " + nav_[i].keywords)
-                            .lowercase();
-    // Every word of the query must appear, in any order (TEST-PASS M9).
-    const bool match = search_query_matches(hay.raw(), query.raw());
+    const bool match = nav_matches(i, query);
     rows_[i]->set_visible(match);
     if (match) {
       section_visible = true;
@@ -1078,6 +1084,105 @@ void MainWindow::apply_filter() {
   }
 }
 
+bool MainWindow::nav_matches(std::size_t i, const Glib::ustring& query) const {
+  if (i >= nav_.size()) {
+    return false;
+  }
+  Glib::ustring hay = Glib::ustring(nav_[i].title + " " + nav_[i].page->title() + " " +
+                                    nav_[i].page->summary() + " " + nav_[i].keywords)
+                          .lowercase();
+  // Every word of the query must appear, in any order (TEST-PASS M9).
+  return search_query_matches(hay.raw(), query.raw());
+}
+
+void MainWindow::build_compact_search(Gtk::Box& side_box) {
+  compact_search_ = Gtk::manage(new Gtk::MenuButton());
+  auto* icon = Gtk::manage(new Gtk::Image());
+  icon->set_from_icon_name("edit-find", Gtk::ICON_SIZE_BUTTON);
+  compact_search_->set_image(*icon);
+  compact_search_->set_halign(Gtk::ALIGN_CENTER);
+  compact_search_->set_margin_top(4);
+  compact_search_->set_margin_bottom(4);
+  compact_search_->set_tooltip_text(_("Search settings"));
+  set_accessible_name(*compact_search_, "Search settings");
+  compact_search_->set_no_show_all(true);
+  compact_search_->hide();
+  auto* popover = Gtk::manage(new Gtk::Popover(*compact_search_));
+  popover->set_position(Gtk::POS_RIGHT);
+  auto* box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 6));
+  box->set_border_width(8);
+  compact_entry_ = Gtk::manage(new Gtk::SearchEntry());
+  compact_entry_->set_placeholder_text(_("Search settings"));
+  compact_entry_->set_width_chars(22);
+  set_accessible_name(*compact_entry_, "Search settings");
+  compact_results_ = Gtk::manage(new Gtk::ListBox());
+  compact_results_->set_selection_mode(Gtk::SELECTION_SINGLE);
+  compact_results_->set_activate_on_single_click(true);
+  box->pack_start(*compact_entry_, Gtk::PACK_SHRINK);
+  box->pack_start(*compact_results_, Gtk::PACK_SHRINK);
+  box->show_all();
+  popover->add(*box);
+  compact_search_->set_popover(*popover);
+  compact_entry_->signal_search_changed().connect(sigc::mem_fun(*this, &MainWindow::fill_compact_results));
+  auto open_row = [this, popover](Gtk::ListBoxRow* row) {
+    if (row == nullptr) {
+      return;
+    }
+    const int slot = row->get_index();
+    if (slot < 0 || slot >= static_cast<int>(compact_index_.size())) {
+      return;
+    }
+    const std::string id = nav_[static_cast<std::size_t>(compact_index_[static_cast<std::size_t>(slot)])].id;
+    popover->popdown();
+    show_page(id);
+  };
+  compact_results_->signal_row_activated().connect(open_row);
+  compact_entry_->signal_activate().connect([this, open_row] {
+    open_row(compact_results_->get_row_at_index(0));
+  });
+  popover->signal_show().connect([this] {
+    compact_entry_->set_text("");
+    fill_compact_results();
+    compact_entry_->grab_focus();
+  });
+  side_box.pack_start(*compact_search_, Gtk::PACK_SHRINK);
+}
+
+void MainWindow::fill_compact_results() {
+  if (compact_results_ == nullptr || compact_entry_ == nullptr) {
+    return;
+  }
+  for (auto* child : compact_results_->get_children()) {
+    compact_results_->remove(*child);
+    delete child;
+  }
+  compact_index_.clear();
+  const Glib::ustring query = compact_entry_->get_text().lowercase();
+  for (std::size_t i = 0; i < nav_.size(); ++i) {
+    if (query.empty() || !nav_matches(i, query)) {
+      continue;
+    }
+    auto* label = Gtk::manage(new Gtk::Label(nav_[i].title));
+    label->set_xalign(0);
+    label->set_margin_start(6);
+    label->set_margin_end(6);
+    label->set_margin_top(3);
+    label->set_margin_bottom(3);
+    compact_results_->append(*label);
+    compact_index_.push_back(static_cast<int>(i));
+  }
+  if (!query.empty() && compact_index_.empty()) {
+    auto* none = Gtk::manage(new Gtk::Label(_("No matching settings")));
+    none->get_style_context()->add_class("lcos-faint");
+    compact_results_->append(*none);
+    if (auto* row = compact_results_->get_row_at_index(0)) {
+      row->set_activatable(false);
+      row->set_selectable(false);
+    }
+  }
+  compact_results_->show_all();
+}
+
 void MainWindow::set_compact(bool compact) {
   compact_ = compact;
   side_scroll_.set_size_request(-1, -1);
@@ -1097,6 +1202,9 @@ void MainWindow::set_compact(bool compact) {
     row->set_visible(!compact);
   }
   search_.set_visible(!compact);
+  if (compact_search_ != nullptr) {
+    compact_search_->set_visible(compact);
+  }
   if (!compact) {
     apply_filter();
   }
@@ -1303,11 +1411,11 @@ void MainWindow::update_apply() {
   if (footer_close_only(changes, page_id)) {
     ok_.hide();
     apply_.hide();
-    cancel_.set_label("Close");
+    cancel_.set_label(_("_Close"));
   } else {
     ok_.show();
     apply_.show();
-    cancel_.set_label("Cancel");
+    cancel_.set_label(_("_Cancel"));
   }
   bool pending = privileged_.dirty() || store_.session_dirty() || count > 0;
   for (const auto& item : nav_) {

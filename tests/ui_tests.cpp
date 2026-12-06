@@ -1435,6 +1435,61 @@ void test_polish_saver(lcos::MainWindow& window) {
 
 // M15: a wallpaper stored under monitor0 shows up even when the output is
 // named something else (the Xvfb output is "screen").
+// Pass 2: Overview Tab stops (L5), sidebar name (L1), footer letters (L6),
+// and --page=network/wifi scrolling to the Wi-Fi card (L8).
+void test_pass2_shell(lcos::MainWindow& window) {
+  window.show_page("overview");
+  flush_ui();
+  int tiles = 0;
+  int focusable_tiles = 0;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    if (button != nullptr && button->get_style_context()->has_class("lcos-tile")) {
+      ++tiles;
+      if (button->get_can_focus()) {
+        ++focusable_tiles;
+      }
+    }
+  });
+  expect(tiles > 0, "L5: Overview has tiles");
+  expect(focusable_tiles == 0, "L5: an Overview tile is one Tab stop (its FlowBox child), not two");
+  Gtk::Widget* short_name = find_if(window, [](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    return label != nullptr && label->get_text() == "Removable Media";
+  });
+  expect(short_name != nullptr, "L1: the sidebar uses the short name Removable Media");
+  window.show_page("network");
+  flush_ui();
+  Gtk::Button* close = footer_button(window, "Close");
+  expect(close != nullptr && close->get_label().find('_') != Glib::ustring::npos,
+         "L6: the Close footer button has an Alt letter");
+  window.show_page("overview");
+  flush_ui();
+  window.show_page("network/wifi");
+  for (int i = 0; i < 6; ++i) {
+    flush_ui();
+    g_usleep(60 * 1000);
+  }
+  flush_ui();
+  auto* title = dynamic_cast<Gtk::Label*>(find_if(window, [](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    return label != nullptr && label->get_text() == "Wi-Fi networks";
+  }));
+  expect(title != nullptr, "L8: the Network page has a Wi-Fi card");
+  Gtk::ScrolledWindow* scroll = nullptr;
+  for (Gtk::Widget* node = title; node != nullptr && scroll == nullptr; node = node->get_parent()) {
+    scroll = dynamic_cast<Gtk::ScrolledWindow*>(node);
+  }
+  if (scroll != nullptr) {
+    auto adjustment = scroll->get_vadjustment();
+    const bool can_scroll = adjustment->get_upper() > adjustment->get_page_size() + 1;
+    expect(!can_scroll || adjustment->get_value() > 0, "L8: --page=network/wifi scrolls to the Wi-Fi card");
+  }
+  expect(lcos::section_title_matches("Wi-Fi networks", "wifi"), "L8: wifi matches Wi-Fi networks");
+  window.show_page("overview");
+  flush_ui();
+}
+
 void test_wallpaper_numbered_key(lcos::MainWindow& window) {
   window.show_page("desktop");
   flush_ui();
@@ -1486,6 +1541,7 @@ int run_checks(int scale) {
   test_polish_dialogs(*window);
   test_polish_saver(*window);
   test_wallpaper_numbered_key(*window);
+  test_pass2_shell(*window);
   window.reset();
   store.reset_untracked("xfce4-desktop", m15_key, false);
   if (failures != 0) {

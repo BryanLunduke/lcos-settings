@@ -57,7 +57,7 @@ const TileSpec kTiles[] = {
     {"power", "Power", "battery", "Hardware"},
     {"keyboard", "Keyboard", "preferences-desktop-keyboard", "Hardware"},
     {"mouse", "Mouse", "input-mouse", "Hardware"},
-    {"removable-media", "Removable Drives and Media", "drive-removable-media", "Hardware"},
+    {"removable-media", "Removable Media", "drive-removable-media", "Hardware"},
     {"network", "Network", "network-wired", "Network"},
     {"bluetooth", "Bluetooth", "bluetooth", "Network"},
     {"date-time", "Date and Time", "appointment-soon", "System"},
@@ -304,7 +304,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   hostname_->set_ellipsize(Pango::ELLIPSIZE_END);
   hostname_->set_hexpand(false);
   hostname_->get_style_context()->add_class("lcos-host");
-  auto* rename = Gtk::manage(new Gtk::Button("Rename…"));
+  auto* rename = Gtk::manage(new Gtk::Button("Re_name…", true));
   rename->set_relief(Gtk::RELIEF_NONE);
   rename->set_valign(Gtk::ALIGN_CENTER);
   rename->get_style_context()->add_class("lcos-link-button");
@@ -327,16 +327,23 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   for (int i = 0; i < 9; ++i) {
     auto* cap = Gtk::manage(new Gtk::Label(captions[i]));
     cap->set_halign(Gtk::ALIGN_START);
+    // TEST-PASS L2: a caption lines up with the first line of its value.
+    cap->set_valign(Gtk::ALIGN_START);
+    cap->set_yalign(0);
     cap->get_style_context()->add_class("lcos-faint");
     cap->get_style_context()->add_class("lcos-fact");
     *values[i] = Gtk::manage(new Gtk::Label());
     (*values[i])->set_halign(Gtk::ALIGN_FILL);
     (*values[i])->set_hexpand(true);
+    // Values still wrap rather than hide text; the shorter processor name
+    // (no "(R)") fits one line at the default size, and a wrapped value
+    // keeps its caption on its first line (TEST-PASS L2).
     (*values[i])->set_line_wrap(true);
     (*values[i])->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
     (*values[i])->set_ellipsize(Pango::ELLIPSIZE_NONE);
+    (*values[i])->set_valign(Gtk::ALIGN_START);
     (*values[i])->set_width_chars(10);
-    (*values[i])->set_max_width_chars(28);
+    (*values[i])->set_max_width_chars(34);
     tip_when_ellipsized(**values[i]);
     (*values[i])->set_xalign(0);
     (*values[i])->get_style_context()->add_class("lcos-fact");
@@ -345,7 +352,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   }
   info->set_size_request(120, -1);
   info->pack_start(*facts, Gtk::PACK_SHRINK);
-  copy_info_ = Gtk::manage(new Gtk::Button("Copy system info"));
+  copy_info_ = Gtk::manage(new Gtk::Button("Copy system _info", true));
   copy_info_->set_halign(Gtk::ALIGN_START);
   copy_info_->set_margin_top(8);
   copy_info_->set_tooltip_text("Copy these details for a bug report");
@@ -369,7 +376,10 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
   qh->set_margin_bottom(2);
   qh->get_style_context()->add_class("lcos-kicker");
   quick->attach(*qh, 0, 0, 2, 1);
-  auto* dark_label = make_label("Dark style");
+  auto* dark_label = make_label("");
+  // TEST-PASS L6: Alt shows letters for the Overview controls too.
+  dark_label->set_text_with_mnemonic("_Dark style");
+  dark_label->set_mnemonic_widget(dark_);
   dark_label->set_halign(Gtk::ALIGN_START);
   dark_label->set_hexpand(true);
   dark_label->set_ellipsize(Pango::ELLIPSIZE_END);
@@ -383,7 +393,9 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     dark_label->hide();
     dark_.hide();
   }
-  auto* login_label = make_label("Automatic login");
+  auto* login_label = make_label("");
+  login_label->set_text_with_mnemonic("Automatic _login");
+  login_label->set_mnemonic_widget(autologin_);
   login_label->set_halign(Gtk::ALIGN_START);
   login_label->set_hexpand(true);
   login_label->set_ellipsize(Pango::ELLIPSIZE_END);
@@ -484,10 +496,18 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
       button->add(*box);
       const std::string id = tile.id;
       button->signal_clicked().connect([this, id] { open(id); });
+      // TEST-PASS L5: the FlowBox child is the one Tab stop for a tile.
+      button->set_can_focus(false);
+      set_accessible_name(*button, tile.title);
       tiles->insert(*button, -1);
       ++column;
     }
     (void)column;
+    tiles->signal_child_activated().connect([](Gtk::FlowBoxChild* child) {
+      if (auto* button = child == nullptr ? nullptr : dynamic_cast<Gtk::Button*>(child->get_child())) {
+        button->clicked();
+      }
+    });
     auto* frame = make_frame(section, *tiles);
     page->pack_start(*frame, Gtk::PACK_SHRINK);
   }
@@ -529,9 +549,16 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     button->add(*box);
     const std::string command = tool.command;
     button->signal_clicked().connect([this, command] { launch_tool(*this, command); });
+    button->set_can_focus(false);
+    set_accessible_name(*button, tool.title);
     tools->insert(*button, -1);
     ++tool_count;
   }
+  tools->signal_child_activated().connect([](Gtk::FlowBoxChild* child) {
+    if (auto* button = child == nullptr ? nullptr : dynamic_cast<Gtk::Button*>(child->get_child())) {
+      button->clicked();
+    }
+  });
   if (tool_count > 0) {
     auto* frame = make_frame("Other settings", *tools);
     page->pack_start(*frame, Gtk::PACK_SHRINK);
@@ -700,7 +727,7 @@ void OverviewPage::copy_system_info() {
     Glib::signal_timeout().connect_seconds(
         [this] {
           if (copy_info_ != nullptr) {
-            copy_info_->set_label("Copy system info");
+            copy_info_->set_label("Copy system _info");
           }
           return false;
         },

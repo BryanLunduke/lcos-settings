@@ -14,6 +14,8 @@
 #include <gtkmm/button.h>
 #include <gtkmm/label.h>
 #include <gtkmm/listbox.h>
+#include <gtkmm/menubutton.h>
+#include <gtkmm/popover.h>
 #include <gtkmm/revealer.h>
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/searchentry.h>
@@ -110,6 +112,14 @@ class MainWindow : public Gtk::ApplicationWindow {
   std::vector<Gtk::ListBoxRow*> section_rows_;
   std::set<std::string> dirty_ids_;
   Gtk::SearchEntry search_;
+  // TEST-PASS H4: the icon-only sidebar keeps a search, in a popover.
+  Gtk::MenuButton* compact_search_ = nullptr;
+  Gtk::SearchEntry* compact_entry_ = nullptr;
+  Gtk::ListBox* compact_results_ = nullptr;
+  std::vector<int> compact_index_;
+  void build_compact_search(Gtk::Box& side_box);
+  void fill_compact_results();
+  bool nav_matches(std::size_t index, const Glib::ustring& query) const;
   Gtk::ListBox sidebar_;
   Gtk::Stack stack_;
   Gtk::Image heading_icon_;

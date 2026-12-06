@@ -261,4 +261,22 @@ bool footer_close_only(int pending_changes, const std::string& page_id) {
   return pending_changes <= 0 && page_id == "overview";
 }
 
+namespace {
+std::string fold_section(const std::string& text) {
+  std::string out;
+  for (unsigned char c : text) {
+    if (std::isalnum(c) != 0) {
+      out.push_back(static_cast<char>(std::tolower(c)));
+    }
+  }
+  return out;
+}
+}  // namespace
+
+bool section_title_matches(const std::string& title, const std::string& section) {
+  const std::string want = fold_section(section);
+  const std::string have = fold_section(title);
+  return !want.empty() && have.compare(0, want.size(), want) == 0;
+}
+
 }  // namespace lcos

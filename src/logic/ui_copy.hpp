@@ -68,6 +68,10 @@ bool parse_minutes_text(const std::string& text, const char* zero_word, int* min
 bool page_is_live(const std::string& page_id);
 bool footer_close_only(int pending_changes, const std::string& page_id);
 
+// --page=PAGE/SECTION: a card title matches when its letters and digits
+// start with the section's, ignoring case ("wifi" opens "Wi-Fi").
+bool section_title_matches(const std::string& title, const std::string& section);
+
 }  // namespace lcos
 
 #endif

@@ -142,6 +142,17 @@ ProcessorInfo parse_cpuinfo(const std::string& text) {
       info.model = value;
     }
   }
+  // TEST-PASS L2: "(R)" and "(TM)" marks add width without telling anyone
+  // anything, so the name fits on one line.
+  for (const char* mark : {"(R)", "(r)", "(TM)", "(tm)"}) {
+    for (auto at = info.model.find(mark); at != std::string::npos; at = info.model.find(mark)) {
+      info.model.erase(at, std::char_traits<char>::length(mark));
+    }
+  }
+  for (auto at = info.model.find("  "); at != std::string::npos; at = info.model.find("  ")) {
+    info.model.erase(at, 1);
+  }
+  info.model = trim_copy(info.model);
   if (info.model.empty()) {
     info.label = info.threads > 0 ? "Unknown processor" : "";
   } else if (info.threads > 1) {

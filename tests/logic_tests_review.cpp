@@ -2,6 +2,8 @@
 // Fixes from the 2026-12-06 review of Command Center 1.1.0-5.
 
 #include "logic/bluetooth_model.hpp"
+#include "logic/host_info.hpp"
+#include "logic/ui_copy.hpp"
 #include "logic/network_model.hpp"
 #include "logic/page_ids.hpp"
 #include "logic/printers.hpp"
@@ -224,10 +226,21 @@ void test_wifi_keep_order() {
   EXPECT(usual[0].ssid == "B" && usual[1].ssid == "C" && usual[2].ssid == "A");
 }
 
+// Pass 2: card titles for --page sections, and tidier processor names.
+void test_pass2_shell_logic() {
+  EXPECT(lcos::section_title_matches("Wi-Fi networks", "wifi"));
+  EXPECT(lcos::section_title_matches("Saved connections", "Saved"));
+  EXPECT(!lcos::section_title_matches("Status", "wifi"));
+  EXPECT(!lcos::section_title_matches("Wi-Fi networks", ""));
+  const auto cpu = lcos::parse_cpuinfo("processor\t: 0\nmodel name\t: Intel(R) Xeon(R) Processor\nprocessor\t: 1\n");
+  EXPECT(cpu.label == "Intel Xeon Processor × 2");
+}
+
 }  // namespace
 
 int run_review_logic_tests() {
   failures = 0;
+  test_pass2_shell_logic();
   test_connection_argument();
   test_receive_confinement();
   test_bluetooth_plain_errors();

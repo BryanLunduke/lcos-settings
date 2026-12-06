@@ -12,6 +12,7 @@
 #include <gtkmm/container.h>
 #include <gtkmm/dialog.h>
 #include <gtkmm/messagedialog.h>
+#include <glibmm/main.h>
 #include <glibmm/spawn.h>
 #include <gtkmm/entry.h>
 #include <gtkmm/frame.h>
@@ -46,6 +47,7 @@
 #include <gtk/gtk.h>
 
 #include "logic/scroll_guard.hpp"
+#include "logic/ui_copy.hpp"
 #include "logic/ui_copy.hpp"
 
 namespace lcos {
@@ -590,7 +592,7 @@ class SectionNotebook : public Gtk::Box {
 
 // Opens the named section on the first segmented control under widget.
 // `--page=window-manager/advanced` uses this.
-inline bool select_section(Gtk::Widget& widget, const std::string& name) {
+inline bool select_notebook_section(Gtk::Widget& widget, const std::string& name) {
   if (name.empty()) {
     return false;
   }
@@ -601,12 +603,77 @@ inline bool select_section(Gtk::Widget& widget, const std::string& name) {
     bool found = false;
     container->foreach ([&](Gtk::Widget& child) {
       if (!found) {
-        found = select_section(child, name);
+        found = select_notebook_section(child, name);
       }
     });
     return found;
   }
   return false;
+}
+
+// The first card title under widget that section_title_matches name.
+inline Gtk::Label* find_group_title(Gtk::Widget& widget, const std::string& name) {
+  if (auto* label = dynamic_cast<Gtk::Label*>(&widget)) {
+    if (label->get_style_context()->has_class("lcos-group-title") &&
+        section_title_matches(label->get_text().raw(), name)) {
+      return label;
+    }
+    return nullptr;
+  }
+  Gtk::Label* found = nullptr;
+  if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+    container->foreach ([&](Gtk::Widget& child) {
+      if (found == nullptr) {
+        found = find_group_title(child, name);
+      }
+    });
+  }
+  return found;
+}
+
+// Scrolls the page so the card holding title starts at the top.
+inline bool scroll_to_group(Gtk::Label& title) {
+  Gtk::Widget* card = title.get_parent() != nullptr ? title.get_parent()->get_parent() : nullptr;
+  if (card == nullptr) {
+    return false;
+  }
+  Gtk::ScrolledWindow* scroll = nullptr;
+  for (auto* parent = card->get_parent(); parent != nullptr; parent = parent->get_parent()) {
+    if ((scroll = dynamic_cast<Gtk::ScrolledWindow*>(parent)) != nullptr) {
+      break;
+    }
+  }
+  if (scroll == nullptr || scroll->get_child() == nullptr) {
+    return false;
+  }
+  int x = 0;
+  int y = 0;
+  if (!card->translate_coordinates(*scroll->get_child(), 0, 0, x, y)) {
+    return false;
+  }
+  auto adjustment = scroll->get_vadjustment();
+  const double top = std::max(0.0, static_cast<double>(y) - 4.0);
+  adjustment->set_value(std::min(top, adjustment->get_upper() - adjustment->get_page_size()));
+  return true;
+}
+
+// A segmented control first; otherwise the card whose title matches
+// (TEST-PASS L8: --page=network/wifi scrolls to Wi-Fi).
+inline bool select_section(Gtk::Widget& widget, const std::string& name) {
+  if (select_notebook_section(widget, name)) {
+    return true;
+  }
+  if (name.empty()) {
+    return false;
+  }
+  auto* title = find_group_title(widget, name);
+  if (title == nullptr) {
+    return false;
+  }
+  scroll_to_group(*title);
+  // The page may not have its final size yet on the first show.
+  Glib::signal_timeout().connect_once([title] { scroll_to_group(*title); }, 200);
+  return true;
 }
 
 inline Gtk::ScrolledWindow* make_page_scroll(Gtk::Widget& child) {
