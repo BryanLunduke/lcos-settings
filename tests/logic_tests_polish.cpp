@@ -193,10 +193,12 @@ void test_minutes_words() {
 
 void test_footer() {
   // Close only, with nothing pending, on Overview and the live pages.
-  for (const char* page : {"overview", "network", "printers", "bluetooth", "sound"}) {
+  for (const char* page : {"network", "printers", "bluetooth", "sound"}) {
     EXPECT(lcos::footer_close_only(0, page));
-    EXPECT(!lcos::footer_close_only(1, page));
+    EXPECT(lcos::footer_close_only(1, page));  // M1: live pages keep Close
   }
+  EXPECT(lcos::footer_close_only(0, "overview"));
+  EXPECT(!lcos::footer_close_only(1, "overview"));
   EXPECT(lcos::footer_close_only(-1, "network"));
   // Pages whose edits wait for OK or Apply keep Cancel, Apply, and OK.
   for (const char* page : {"appearance", "display", "power", "keyboard", "users", ""}) {
@@ -208,7 +210,7 @@ void test_footer() {
   EXPECT(lcos::visit_status_text(0, false, true) == "Changes on this page take effect right away.");
   EXPECT(lcos::visit_status_text(0, true, false) == "Quick settings apply right away.");
   EXPECT(lcos::visit_status_text(0, false, false) == "No unsaved changes.");
-  EXPECT(lcos::visit_status_text(1, false, true) == lcos::visit_status_text(1, false));
+  EXPECT(lcos::visit_status_text(1, false, true) == "●  1 unsaved change. Close asks whether to keep it.");
 }
 
 }  // namespace

@@ -62,7 +62,9 @@ const char* connection_icon(const NetConnection& connection) {
 Gtk::ScrolledWindow* row_scroll(Gtk::ListBox& list) {
   auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
   scroll->get_style_context()->add_class("lcos-list");
-  scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  // The list is as tall as its rows and only the page scrolls, so the
+  // mouse wheel is never caught by a small inner box (TEST-PASS L17).
+  scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_NEVER);
   scroll->set_shadow_type(Gtk::SHADOW_IN);
 
   scroll->add(list);
@@ -126,6 +128,25 @@ NetworkPage::NetworkPage()
     refresh_soon();
   });
   hidden_->signal_clicked().connect([this] { join_hidden(); });
+  wifi_list_.add_events(Gdk::ENTER_NOTIFY_MASK | Gdk::LEAVE_NOTIFY_MASK);
+  wifi_list_.signal_enter_notify_event().connect([this](GdkEventCrossing*) {
+    wifi_hover_ = true;
+    return false;
+  });
+  wifi_list_.signal_leave_notify_event().connect([this](GdkEventCrossing* event) {
+    if (event->detail == GDK_NOTIFY_INFERIOR) {
+      return false;
+    }
+    wifi_hover_ = false;
+    if (wifi_resort_) {
+      wifi_resort_ = false;
+      later([this] {
+        snapshot_.wifi = sorted_wifi(snapshot_.wifi);
+        fill_wifi();
+      });
+    }
+    return false;
+  });
 
   list_.set_selection_mode(Gtk::SELECTION_SINGLE);
   list_.get_style_context()->add_class("lcos-select");
@@ -191,23 +212,33 @@ NetworkPage::NetworkPage()
   editor_->pack_start(form.grid(), Gtk::PACK_SHRINK);
   auto* buttons = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
   buttons->get_style_context()->add_class("lcos-actions");
-  auto* save = Gtk::manage(new Gtk::Button("_Save", true));
   auto* forget = Gtk::manage(new Gtk::Button("_Forget", true));
-  auto* add = Gtk::manage(new Gtk::Button("Add connection…", true));
+  auto* add = Gtk::manage(new Gtk::Button("_Add connection…", true));
   auto* import_vpn = Gtk::manage(new Gtk::Button("Import _VPN…", true));
-  buttons->pack_start(*save, Gtk::PACK_SHRINK);
   buttons->pack_start(*forget, Gtk::PACK_SHRINK);
-  buttons->pack_start(*add, Gtk::PACK_SHRINK);
-  buttons->pack_start(*import_vpn, Gtk::PACK_SHRINK);
+  editor_form_ = &form.grid();
+  edit_buttons_ = buttons;
+  // Mistakes in the form are shown here, next to it, not in a message box
+  // (TEST-PASS L21).
+  form_error_ = make_label("");
+  form_error_->get_style_context()->add_class("lcos-error");
+  form_error_->set_line_wrap(true);
+  form_error_->set_no_show_all(true);
+  editor_->pack_start(*form_error_, Gtk::PACK_SHRINK);
   editor_->pack_start(*buttons, Gtk::PACK_SHRINK);
+  auto* list_buttons = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
+  list_buttons->get_style_context()->add_class("lcos-actions");
+  list_buttons->pack_start(*add, Gtk::PACK_SHRINK);
+  list_buttons->pack_start(*import_vpn, Gtk::PACK_SHRINK);
   plugin_note_ = make_note("OpenVPN and WireGuard import need those NetworkManager plugins.");
   plugin_note_->set_no_show_all(true);
   editor_->pack_start(*plugin_note_, Gtk::PACK_SHRINK);
-  editor_->pack_start(*make_note("DNS servers entered here are used only with this connection."),
-                      Gtk::PACK_SHRINK);
+  dns_note_ = make_note("DNS servers entered here are used only with this connection.");
+  editor_->pack_start(*dns_note_, Gtk::PACK_SHRINK);
 
   auto* saved = make_vbox(8);
   saved->pack_start(*list_scroll, Gtk::PACK_SHRINK);
+  saved->pack_start(*list_buttons, Gtk::PACK_SHRINK);
   saved->pack_start(*editor_, Gtk::PACK_SHRINK);
   page->pack_start(*make_frame("Saved connections", *saved), Gtk::PACK_SHRINK);
 
@@ -260,7 +291,6 @@ NetworkPage::NetworkPage()
       }
     }
   });
-  save->signal_clicked().connect([this] { save_form(); });
   forget->signal_clicked().connect([this] {
     const NetConnection* connection = selected();
     if (connection == nullptr) {
@@ -413,7 +443,8 @@ Gtk::ListBoxRow* NetworkPage::wifi_row(const WifiNetwork& network) {
   RowParts parts = make_action_row(small_icon(icon.c_str(), "network-wireless"), network.ssid, wifi_pills(network),
                                    wifi_row_summary(network));
   parts.row->set_name(network.ssid);
-  parts.row->set_tooltip_text(wifi_row_tooltip(network));
+  // No row tooltip (TEST-PASS L25): it lingered over dialogs, and the row
+  // already shows the security and band.
   const bool ready = snapshot_.available && snapshot_.wifi_device;
   const std::string ssid = network.ssid;
   if (network.active) {
@@ -473,6 +504,17 @@ Gtk::ListBoxRow* NetworkPage::saved_row(const NetConnection& connection) {
 
 void NetworkPage::fill_wifi() {
   Freeze freeze(freeze_);
+  // While the pointer is over the list, rows keep their places so a click
+  // lands on the row it was aimed at (TEST-PASS L18). The usual order comes
+  // back when the pointer leaves.
+  if (wifi_hover_ && !wifi_order_.empty()) {
+    keep_wifi_order(snapshot_.wifi, wifi_order_);
+    wifi_resort_ = true;
+  }
+  wifi_order_.clear();
+  for (const auto& network : snapshot_.wifi) {
+    wifi_order_.push_back(wifi_order_key(network));
+  }
   for (auto* child : wifi_list_.get_children()) {
     wifi_list_.remove(*child);
   }
@@ -480,7 +522,7 @@ void NetworkPage::fill_wifi() {
     wifi_list_.append(*wifi_row(network));
   }
   wifi_list_.show_all();
-  fit_list_height(wifi_list_, 230);
+  fit_list_height(wifi_list_, 100000);
   if (!snapshot_.available) {
     wifi_note_->set_text("Wi-Fi needs NetworkManager.");
   } else if (!snapshot_.wifi_device) {
@@ -653,6 +695,14 @@ void NetworkPage::sync_busy() {
 
 void NetworkPage::tell(const std::string& message) { report_error(*this, "Network", message); }
 
+void NetworkPage::show_form_error(const std::string& message) {
+  form_error_->set_text(message);
+  form_error_->show();
+  if (!get_mapped()) {
+    tell(message);  // kept from another page or on Close: say it there
+  }
+}
+
 const NetConnection* NetworkPage::selected() const {
   for (const auto& connection : snapshot_.connections) {
     if (connection.uuid == selected_) {
@@ -666,6 +716,7 @@ void NetworkPage::mark_form() {
   if (freeze_ > 0 || form_uuid_.empty()) {
     return;
   }
+  form_error_->hide();
   if (!form_dirty_) {
     form_dirty_ = true;
     pending_changed.emit();
@@ -730,7 +781,7 @@ bool NetworkPage::save_form() {
   }
   const NetConnection edited = edited_connection();
   if (edited.name.empty()) {
-    tell("The connection needs a name.");
+    show_form_error("The connection needs a name.");
     return false;
   }
   Ipv4Edit check;
@@ -754,7 +805,7 @@ bool NetworkPage::save_form() {
     invalid = ipv6_edit_error(six);
   }
   if (!invalid.empty()) {
-    tell(invalid);
+    show_form_error(invalid);
     return false;
   }
   // Empty means unchanged, and so does the shown saved password itself.
@@ -776,9 +827,10 @@ bool NetworkPage::save_form() {
   }
   const std::string error = client_.save(edited, password_.get_text(), set_password);
   if (!error.empty()) {
-    tell(error);
+    show_form_error(error);
     return false;
   }
+  form_error_->hide();
   form_dirty_ = false;
   pending_changed.emit();
   refresh(false);
@@ -789,6 +841,10 @@ void NetworkPage::fill_form(const NetConnection* connection) {
   Freeze freeze(freeze_);
   const bool have = connection != nullptr;
   editor_->set_sensitive(have && snapshot_.available);
+  form_error_->hide();
+  editor_form_->set_visible(have);
+  edit_buttons_->set_visible(have);
+  dns_note_->set_visible(have);
   if (!have) {
     form_uuid_.clear();
     name_.set_text("");
@@ -796,9 +852,14 @@ void NetworkPage::fill_form(const NetConnection* connection) {
     manual_->hide();
     manual6_->hide();
     wifi_box_->hide();
-    editor_title_->set_text("Choose a saved connection to edit it.");
+    editor_title_->set_text("Choose a saved connection above to change it.");
+    editor_title_->get_style_context()->remove_class("lcos-strong");
+    editor_title_->get_style_context()->add_class("lcos-dim");
+    editor_->set_sensitive(true);
     return;
   }
+  editor_title_->get_style_context()->remove_class("lcos-dim");
+  editor_title_->get_style_context()->add_class("lcos-strong");
   editor_title_->set_text("Edit " + connection->name);
   const std::string method6 = connection->ipv6_method.empty() ? "auto" : connection->ipv6_method;
   method6_.set_active_id(method6);
@@ -907,7 +968,7 @@ void NetworkPage::refresh(bool keep_form) {
     list_.append(*saved_row(connection));
   }
   list_.show_all();
-  fit_list_height(list_, 180);
+  fit_list_height(list_, 100000);
   bool found = false;
   for (auto* child : list_.get_children()) {
     if (child->get_name() == selected_) {

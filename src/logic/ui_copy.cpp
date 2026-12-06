@@ -251,8 +251,14 @@ bool page_is_live(const std::string& page_id) {
   return page_id == "network" || page_id == "printers" || page_id == "bluetooth" || page_id == "sound";
 }
 
+// Live pages always show Close (TEST-PASS M1): their own pending edits use
+// the bar's Revert and Apply, and Close asks about anything still unsaved.
+// Overview shows Close until something is pending elsewhere.
 bool footer_close_only(int pending_changes, const std::string& page_id) {
-  return pending_changes <= 0 && (page_id == "overview" || page_is_live(page_id));
+  if (page_is_live(page_id)) {
+    return true;
+  }
+  return pending_changes <= 0 && page_id == "overview";
 }
 
 }  // namespace lcos

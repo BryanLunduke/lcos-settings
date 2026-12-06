@@ -84,8 +84,12 @@ inline std::string visit_status_text(int changes, bool overview) {
 }
 
 inline std::string visit_status_text(int changes, bool overview, bool live) {
-  if (changes <= 0 && live && !overview) {
-    return "Changes on this page take effect right away.";
+  if (live && !overview) {
+    if (changes <= 0) {
+      return "Changes on this page take effect right away.";
+    }
+    return changes == 1 ? "●  1 unsaved change. Close asks whether to keep it."
+                        : "●  " + std::to_string(changes) + " unsaved changes. Close asks whether to keep them.";
   }
   return visit_status_text(changes, overview);
 }

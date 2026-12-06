@@ -208,6 +208,12 @@ std::string wifi_row_detail(const WifiNetwork& network);
 // One row per SSID (the strongest access point, or the active one), hidden
 // SSIDs dropped, active first, then by strength, then by name.
 std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& access_points);
+// The usual order: connected first, then by signal, then by name.
+std::vector<WifiNetwork> sorted_wifi(std::vector<WifiNetwork> rows);
+// A key for one row (name plus kind of security, so look-alikes differ).
+std::string wifi_order_key(const WifiNetwork& network);
+// Puts rows in the given earlier order; new rows go after, in usual order.
+void keep_wifi_order(std::vector<WifiNetwork>& rows, const std::vector<std::string>& order);
 // The saved Wi-Fi connection for an SSID, preferring the active one.
 std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid);
 // Empty when the draft can be added. Checks SSID, passwords, 802.1X, and IP fields.

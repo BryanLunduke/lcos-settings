@@ -207,6 +207,23 @@ void test_ssid_display() {
   EXPECT(lcos::connection_draft_error(draft).find("too long") != std::string::npos);
 }
 
+// TEST-PASS L18: rows keep their places while the pointer is over the list.
+void test_wifi_keep_order() {
+  std::vector<lcos::WifiNetwork> rows(3);
+  rows[0].ssid = "A";
+  rows[0].strength = 40;
+  rows[1].ssid = "B";
+  rows[1].strength = 90;
+  rows[2].ssid = "C";
+  rows[2].strength = 70;
+  const std::vector<std::string> before = {lcos::wifi_order_key(rows[0]), lcos::wifi_order_key(rows[1])};
+  auto kept = rows;
+  lcos::keep_wifi_order(kept, before);
+  EXPECT(kept[0].ssid == "A" && kept[1].ssid == "B" && kept[2].ssid == "C");
+  const auto usual = lcos::sorted_wifi(rows);
+  EXPECT(usual[0].ssid == "B" && usual[1].ssid == "C" && usual[2].ssid == "A");
+}
+
 }  // namespace
 
 int run_review_logic_tests() {
@@ -218,5 +235,6 @@ int run_review_logic_tests() {
   test_wifi_twins();
   test_search_words();
   test_ssid_display();
+  test_wifi_keep_order();
   return failures;
 }

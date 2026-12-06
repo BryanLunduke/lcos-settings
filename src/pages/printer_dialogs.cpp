@@ -46,7 +46,7 @@ void prepare_error(Gtk::Label& label) {
   label.set_xalign(0);
   label.set_line_wrap(true);
   label.set_max_width_chars(56);
-  label.get_style_context()->add_class("error");
+  label.get_style_context()->add_class("lcos-error");
 }
 
 }  // namespace

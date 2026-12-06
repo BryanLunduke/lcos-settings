@@ -101,6 +101,14 @@ class NetworkPage : public SettingsPage {
   Gtk::Box* wifi_box_ = nullptr;
   std::string password_fetched_;
   Gtk::Box* editor_ = nullptr;
+  Gtk::Widget* editor_form_ = nullptr;
+  Gtk::Box* edit_buttons_ = nullptr;
+  Gtk::Label* form_error_ = nullptr;
+  Gtk::Label* dns_note_ = nullptr;
+  bool wifi_hover_ = false;
+  bool wifi_resort_ = false;
+  std::vector<std::string> wifi_order_;
+  void show_form_error(const std::string& message);
   Gtk::Label* plugin_note_ = nullptr;
 
   std::string wifi_selected_;

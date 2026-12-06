@@ -750,7 +750,11 @@ std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& acc
       }
     }
   }
-  std::stable_sort(merged.begin(), merged.end(), [](const WifiNetwork& a, const WifiNetwork& b) {
+  return sorted_wifi(std::move(merged));
+}
+
+std::vector<WifiNetwork> sorted_wifi(std::vector<WifiNetwork> rows) {
+  std::stable_sort(rows.begin(), rows.end(), [](const WifiNetwork& a, const WifiNetwork& b) {
     if (a.active != b.active) {
       return a.active;
     }
@@ -759,7 +763,25 @@ std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& acc
     }
     return a.ssid < b.ssid;
   });
-  return merged;
+  return rows;
+}
+
+std::string wifi_order_key(const WifiNetwork& network) {
+  return network.ssid + '\x01' + std::to_string(static_cast<int>(wifi_class(network.security)));
+}
+
+void keep_wifi_order(std::vector<WifiNetwork>& rows, const std::vector<std::string>& order) {
+  auto place = [&order](const WifiNetwork& network) {
+    const std::string key = wifi_order_key(network);
+    for (std::size_t at = 0; at < order.size(); ++at) {
+      if (order[at] == key) {
+        return at;
+      }
+    }
+    return order.size();
+  };
+  std::stable_sort(rows.begin(), rows.end(),
+                   [&place](const WifiNetwork& a, const WifiNetwork& b) { return place(a) < place(b); });
 }
 
 std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid) {

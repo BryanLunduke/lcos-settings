@@ -320,7 +320,7 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   error_.set_xalign(0);
   error_.set_line_wrap(true);
   error_.set_max_width_chars(52);
-  error_.get_style_context()->add_class("error");
+  error_.get_style_context()->add_class("lcos-error");
   content->pack_start(error_, Gtk::PACK_SHRINK);
 
   add_button("_Cancel", Gtk::RESPONSE_CANCEL);

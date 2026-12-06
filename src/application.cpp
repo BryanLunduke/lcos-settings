@@ -126,7 +126,11 @@ void install_css() {
       "entry.lcos-search image { color: @theme_fg_color; }"
       // A gutter between the magnifier and "Search settings".
       "entry.lcos-search { padding-left: 6px; }"
-      "entry.lcos-search image.left { margin-left: 0; margin-right: 8px; }");
+      "entry.lcos-search image.left { margin-left: 0; margin-right: 8px; }"
+      // Form mistakes: the theme's error colour as text, not the theme's
+      // dark .error bar (TEST-PASS L21).
+      "label.lcos-error { color: @error_color; font-weight: 700; background-image: none;"
+      "  background-color: transparent; }");
   Gtk::StyleContext::add_provider_for_screen(screen, extra,
                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
