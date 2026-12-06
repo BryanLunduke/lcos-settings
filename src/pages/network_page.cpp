@@ -214,6 +214,7 @@ NetworkPage::NetworkPage()
       return;
     }
     selected_ = row != nullptr ? std::string(row->get_name()) : std::string();
+    keep_none_ = false;
     form_dirty_ = false;
     fill_form(selected());
   });
@@ -348,6 +349,23 @@ void NetworkPage::manager_changed(const std::weak_ptr<bool>& alive) {
 }
 
 void NetworkPage::on_page_shown() { refresh(form_dirty_); }
+
+void NetworkPage::select_connection(const std::string& uuid) {
+  if (form_dirty_) {
+    return;  // never drop an edit in progress
+  }
+  snapshot_ = client_.snapshot(settings_sample());
+  selected_.clear();
+  for (const auto& connection : snapshot_.connections) {
+    if (connection.uuid == uuid) {
+      selected_ = uuid;
+    }
+  }
+  // A UUID that is not saved (any more) leaves nothing selected rather
+  // than quietly opening some other connection.
+  keep_none_ = selected_.empty();
+  refresh(false);
+}
 
 Gtk::Window* NetworkPage::window() { return dynamic_cast<Gtk::Window*>(get_toplevel()); }
 
@@ -880,7 +898,10 @@ void NetworkPage::refresh(bool keep_form) {
       found = true;
     }
   }
-  if (!found) {
+  if (!found && keep_none_) {
+    selected_.clear();
+    list_.unselect_all();
+  } else if (!found) {
     if (!snapshot_.connections.empty()) {
       selected_ = snapshot_.connections.front().uuid;
       if (auto* row = list_.get_row_at_index(0)) {

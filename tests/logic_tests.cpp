@@ -1270,6 +1270,7 @@ void test_window_fit_and_footer() {
 
 int run_settings_11_logic_tests();
 int run_polish_logic_tests();
+int run_review_logic_tests();
 
 int main() {
   test_backdrop_power_mime();
@@ -1288,6 +1289,7 @@ int main() {
   test_window_fit_and_footer();
   failures += run_settings_11_logic_tests();
   failures += run_polish_logic_tests();
+  failures += run_review_logic_tests();
   if (failures != 0) {
     std::cerr << failures << " logic check(s) failed\n";
     return 1;

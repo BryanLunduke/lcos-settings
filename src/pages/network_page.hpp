@@ -34,6 +34,9 @@ class NetworkPage : public SettingsPage {
   bool discard_pending() override;
   std::string pending_detail() const override;
   void on_page_shown() override;
+  // Selects the saved connection with this UUID, or nothing if it is gone.
+  void select_connection(const std::string& uuid);
+  std::string selected_uuid() const { return selected_; }
 
  private:
   struct Baseline {
@@ -115,6 +118,7 @@ class NetworkPage : public SettingsPage {
   sigc::connection soon_;
   int soon_left_ = 0;
   bool busy_ = false;
+  bool keep_none_ = false;
   std::string notice_;
   unsigned watch_id_ = 0;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);

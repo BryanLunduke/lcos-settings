@@ -31,6 +31,9 @@ class MainWindow : public Gtk::ApplicationWindow {
   ~MainWindow() override;
   void dump_pages(const std::string& directory);
   void show_page(const std::string& id);
+  // Selects a saved network connection on the Network page (no selection
+  // when that UUID is not saved).
+  void show_connection(const std::string& uuid);
   void mark_page(const std::string& id);
   // Puts live, not-yet-kept settings back. Used for SIGTERM, SIGHUP, and
   // session end, when there is no chance to ask.

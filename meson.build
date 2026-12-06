@@ -129,6 +129,7 @@ lcos_settings = executable(
 logic_tests = executable(
   'lcos-settings-logic-tests',
   files('tests/logic_tests.cpp', 'tests/logic_tests_11.cpp', 'tests/logic_tests_polish.cpp',
+        'tests/logic_tests_review.cpp',
         'src/backends/nm_build.cpp'),
   link_with: logic_lib,
   include_directories: lcos_inc,

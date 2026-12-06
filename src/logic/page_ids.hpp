@@ -25,6 +25,9 @@ struct CommandLine {
   bool help = false;
   bool list_pages = false;
   bool bt_agent = false;
+  // --connection=UUID (or --connection UUID): a saved NetworkManager
+  // connection to select. It implies --page=network when no page is given.
+  std::string connection;
 };
 
 CommandLine parse_command_line(const std::vector<std::string>& args);

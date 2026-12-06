@@ -172,6 +172,12 @@ CommandLine parse_command_line(const std::vector<std::string>& args) {
       line.list_pages = true;
     } else if (arg == "--bt-agent") {
       line.bt_agent = true;
+    } else if (arg == "--connection") {
+      if (i + 1 < args.size()) {
+        line.connection = args[++i];
+      }
+    } else if (arg.compare(0, 13, "--connection=") == 0) {
+      line.connection = arg.substr(13);
     } else if (takes_value(arg)) {
       ++i;
     } else if (!arg.empty() && arg[0] == '-') {
@@ -184,6 +190,9 @@ CommandLine parse_command_line(const std::vector<std::string>& args) {
   }
   if (have_page) {
     line.page = resolve_page_id(line.page);
+  }
+  if (!line.connection.empty() && !have_page) {
+    line.page = "network";
   }
   return line;
 }

@@ -901,6 +901,15 @@ int MainWindow::nav_index(const std::string& id) const {
   return -1;
 }
 
+void MainWindow::show_connection(const std::string& uuid) {
+  for (auto& item : nav_) {
+    if (auto* network = dynamic_cast<NetworkPage*>(item.page)) {
+      network->select_connection(uuid);
+      return;
+    }
+  }
+}
+
 void MainWindow::show_page(const std::string& id) {
   std::string page = id;
   std::string section;
