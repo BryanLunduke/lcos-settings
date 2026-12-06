@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <memory>
 #include <utility>
+#include <vector>
 #include <cstring>
 
 namespace lcos {
@@ -125,7 +126,25 @@ NMRemoteConnection* connection_by_uuid(NMClient* client, const std::string& uuid
   return nm_client_get_connection_by_uuid(client, uuid.c_str());
 }
 
+// One NMClient for the whole app (CODE-REVIEW #5), made without blocking by
+// NmClient::prepare_shared(). libnm keeps it current from the main loop.
+// Until it is ready (and in programs that never ask for it, such as the
+// service tests) each call opens its own client as before.
+NMClient* g_shared_client = nullptr;
+bool g_shared_starting = false;
+std::vector<std::function<void()>>& shared_waiters() {
+  static std::vector<std::function<void()>> waiters;
+  return waiters;
+}
+
+NMClient* shared_ready() {
+  return g_shared_client != nullptr && nm_client_get_nm_running(g_shared_client) ? g_shared_client : nullptr;
+}
+
 NMClient* open_client(std::string* error) {
+  if (NMClient* shared = shared_ready()) {
+    return NM_CLIENT(g_object_ref(shared));
+  }
   if (!name_is_owned("org.freedesktop.NetworkManager")) {
     if (error != nullptr) {
       *error = "NetworkManager is not running.";
@@ -1135,6 +1154,44 @@ void NmClient::connect_wifi_async(const WifiNetwork& network, const ConnectionDr
 
 std::string NmClient::connect_wifi(const WifiNetwork& network, const ConnectionDraft& draft) {
   return run_blocking([&](Done done) { connect_wifi_async(network, draft, std::move(done)); });
+}
+
+bool NmClient::shared_is_ready() { return shared_ready() != nullptr; }
+
+void NmClient::prepare_shared(std::function<void()> ready) {
+  if (shared_ready() != nullptr) {
+    if (ready) {
+      ready();
+    }
+    return;
+  }
+  if (ready) {
+    shared_waiters().push_back(std::move(ready));
+  }
+  if (g_shared_starting) {
+    return;
+  }
+  g_shared_starting = true;
+  nm_client_new_async(
+      nullptr,
+      [](GObject*, GAsyncResult* result, gpointer) {
+        GError* error = nullptr;
+        NMClient* client = nm_client_new_finish(result, &error);
+        g_clear_error(&error);
+        g_shared_starting = false;
+        if (client != nullptr) {
+          if (g_shared_client != nullptr) {
+            g_object_unref(g_shared_client);
+          }
+          g_shared_client = client;
+        }
+        auto waiters = std::move(shared_waiters());
+        shared_waiters().clear();
+        for (auto& waiter : waiters) {
+          waiter();
+        }
+      },
+      nullptr);
 }
 
 void NmClient::set_reply_timeout_ms(int ms) { g_reply_timeout_ms = ms > 0 ? ms : 25000; }

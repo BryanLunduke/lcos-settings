@@ -52,6 +52,12 @@ class NmClient {
   void add_async(const ConnectionDraft& draft, Done done, std::string* uuid = nullptr);
   void import_vpn_async(const VpnFile& file, const std::string& name, Done done);
 
+  // Starts the app's one shared NMClient without blocking; ready runs on
+  // the main loop once it exists (or failed to). Calls made before then
+  // open a short-lived client of their own.
+  static void prepare_shared(std::function<void()> ready);
+  static bool shared_is_ready();
+
   // How long to wait for NetworkManager before giving up (default 25 s).
   static void set_reply_timeout_ms(int ms);
 };

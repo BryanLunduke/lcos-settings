@@ -354,7 +354,19 @@ NetworkPage::NetworkPage()
   show_all();
   manual_->hide();
   manual6_->hide();
-  refresh(false);
+  if (settings_sample()) {
+    refresh(false);
+  } else {
+    fill_form(nullptr);
+    // Opening the page must not wait for NetworkManager (CODE-REVIEW #5):
+    // the list fills in when the shared client is ready.
+    std::weak_ptr<bool> alive = alive_;
+    NmClient::prepare_shared([this, alive] {
+      if (!alive.expired()) {
+        refresh(form_dirty_);
+      }
+    });
+  }
   watch_manager();
 }
 

@@ -316,6 +316,48 @@ void test_network_manager_late_reply() {
   EXPECT(find_connection(snapshot, "Cafe Open") != nullptr);
 }
 
+// CODE-REVIEW #5: one shared NMClient, made without blocking.
+void test_network_manager_shared() {
+  lcos::NmClient client;
+  const lcos::NetSnapshot before = client.snapshot(false);
+  bool ready = false;
+  lcos::NmClient::prepare_shared([&ready] { ready = true; });
+  GMainLoop* loop = g_main_loop_new(nullptr, FALSE);
+  for (int i = 0; i < 50 && !ready; ++i) {
+    g_timeout_add(100, [](gpointer user) -> gboolean {
+      g_main_loop_quit(static_cast<GMainLoop*>(user));
+      return G_SOURCE_REMOVE;
+    }, loop);
+    g_main_loop_run(loop);
+  }
+  EXPECT(ready);
+  EXPECT(lcos::NmClient::shared_is_ready());
+  const lcos::NetSnapshot after = client.snapshot(false);
+  EXPECT(after.available);
+  EXPECT(after.connections.size() == before.connections.size());
+  EXPECT(after.wifi.size() == before.wifi.size());
+  EXPECT(find_connection(after, "Cafe Open") != nullptr);
+  // A request on the shared client still answers exactly once.
+  int calls = 0;
+  std::string error = "unset";
+  const lcos::NetConnection* cafe = find_connection(after, "Cafe Open");
+  if (cafe != nullptr) {
+    client.disconnect_async(cafe->uuid, [&calls, &error](const lcos::NmResult& result) {
+      ++calls;
+      error = result.error;
+    });
+    for (int i = 0; i < 50 && calls == 0; ++i) {
+      g_timeout_add(100, [](gpointer user) -> gboolean {
+        g_main_loop_quit(static_cast<GMainLoop*>(user));
+        return G_SOURCE_REMOVE;
+      }, loop);
+      g_main_loop_run(loop);
+    }
+    EXPECT(calls == 1);
+  }
+  g_main_loop_unref(loop);
+}
+
 // How many values CUPS reports for one printer attribute, and the first.
 int ipp_value_count(const std::string& queue, const char* name, std::string* first, bool* boolean = nullptr) {
   http_t* http = httpConnect2(cupsServer(), ippPort(), nullptr, AF_UNSPEC, HTTP_ENCRYPTION_IF_REQUESTED, 1, 2000,
@@ -490,6 +532,7 @@ int main() {
   if (std::getenv("LCOS_TEST_NM_MOCK") != nullptr) {
     test_network_manager();
     test_network_manager_late_reply();
+    test_network_manager_shared();
     std::cout << "networkmanager (dbusmock): " << (failures == 0 ? "ok" : "FAILED") << "\n";
     ++ran;
   }
