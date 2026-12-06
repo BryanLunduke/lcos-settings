@@ -30,6 +30,22 @@ constexpr const char* kPulsePlayback = "Playback controls need PulseAudio, and i
 // Name in the shared caption column, slider the same width as Output and
 // Input volume, value on the right. The device combo and Mute share one
 // trailing width so every stream row lines up.
+// TEST-PASS L13/L14: every sound slider reserves the same value width
+// ("Right 100%") and every row the same trailing width (device menu plus
+// Mute), so Volume and Balance match and nothing reflows when a stream
+// appears.
+constexpr int kSoundTailWidth = 214;
+
+void even_value(Gtk::Scale& scale) {
+  scale.get_style_context()->add_class("lcos-sound-scale");
+}
+
+Gtk::Box* sound_tail() {
+  auto* tail = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+  tail->set_size_request(kSoundTailWidth, -1);
+  return tail;
+}
+
 void show_percent(Gtk::Scale& scale) {
   scale.signal_format_value().connect([](double value) {
     return std::to_string(static_cast<int>(value + (value >= 0 ? 0.5 : -0.5))) + "%";
@@ -86,6 +102,7 @@ Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails,
                              Gtk::Scale& scale, Gtk::ComboBoxText* device, Gtk::ToggleButton& mute) {
   configure_scale(scale);
   show_percent(scale);
+  even_value(scale);
   guard_scroll_unless_focused(scale);
   scale.set_valign(Gtk::ALIGN_CENTER);
   scale.set_hexpand(true);
@@ -101,7 +118,7 @@ Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails,
   label->set_valign(Gtk::ALIGN_CENTER);
   label->set_xalign(0);
   names->add_widget(*label);
-  auto* tail = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+  auto* tail = sound_tail();
   tail->set_halign(Gtk::ALIGN_END);
   tail->set_valign(Gtk::ALIGN_CENTER);
   if (device != nullptr) {
@@ -122,9 +139,10 @@ Gtk::Widget* make_stream_row(const Glib::RefPtr<Gtk::SizeGroup>& tails,
 Gtk::Widget* volume_with_mute(const Glib::RefPtr<Gtk::SizeGroup>& tails, Gtk::Scale& scale,
                               Gtk::ToggleButton& mute) {
   configure_scale(scale);
+  even_value(scale);
   guard_scroll_unless_focused(scale);
   auto* line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
-  auto* tail = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+  auto* tail = sound_tail();
   tail->set_valign(Gtk::ALIGN_CENTER);
   tail->pack_end(mute, Gtk::PACK_SHRINK);
   tails->add_widget(*tail);
@@ -135,9 +153,10 @@ Gtk::Widget* volume_with_mute(const Glib::RefPtr<Gtk::SizeGroup>& tails, Gtk::Sc
 
 Gtk::Widget* volume_with_tail(const Glib::RefPtr<Gtk::SizeGroup>& tails, Gtk::Scale& scale) {
   configure_scale(scale);
+  even_value(scale);
   guard_scroll_unless_focused(scale);
   auto* line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
-  auto* spacer = Gtk::manage(new Gtk::Box());
+  auto* spacer = sound_tail();
   tails->add_widget(*spacer);
   line->pack_start(scale, Gtk::PACK_EXPAND_WIDGET);
   line->pack_start(*spacer, Gtk::PACK_SHRINK);
@@ -205,6 +224,13 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   FormGrid in_form;
   in_form.add("Device", input_);
   input_port_label_ = in_form.add("Port", input_port_);
+  // TEST-PASS L12: a device without ports hides the row; show_all() on the
+  // page must not bring back an empty combo.
+  for (Gtk::Widget* widget : std::initializer_list<Gtk::Widget*>{&output_port_, &input_port_, output_port_label_, input_port_label_}) {
+    if (widget != nullptr) {
+      widget->set_no_show_all(true);
+    }
+  }
   in_form.add("Volume", *volume_with_mute(stream_tail_, input_volume_, input_mute_));
   input_balance_label_ = in_form.add("Balance", *volume_with_tail(stream_tail_, input_balance_));
   input_meter_.set_mode(Gtk::LEVEL_BAR_MODE_CONTINUOUS);
@@ -216,10 +242,17 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
   input_meter_.set_size_request(-1, 16);
   input_meter_.get_style_context()->add_class("lcos-meter");
   meter_value_ = make_label("0%");
-  meter_value_->set_width_chars(4);
-  auto* meter_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
-  meter_row->pack_start(input_meter_, Gtk::PACK_EXPAND_WIDGET);
-  meter_row->pack_start(*meter_value_, Gtk::PACK_SHRINK);
+  // The level bar ends where the sliders' troughs end, with its value in
+  // the same column (TEST-PASS L14).
+  meter_value_->get_style_context()->add_class("lcos-sound-value");
+  auto* meter_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
+  auto* meter_line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
+  meter_line->pack_start(input_meter_, Gtk::PACK_EXPAND_WIDGET);
+  meter_line->pack_start(*meter_value_, Gtk::PACK_SHRINK);
+  auto* meter_spacer = sound_tail();
+  stream_tail_->add_widget(*meter_spacer);
+  meter_row->pack_start(*meter_line, Gtk::PACK_EXPAND_WIDGET);
+  meter_row->pack_start(*meter_spacer, Gtk::PACK_SHRINK);
   in_form.add("Input level", *meter_row);
   in->pack_start(in_form.grid(), Gtk::PACK_SHRINK);
   input_note_ = make_note(kPulseInput);
@@ -1187,6 +1220,12 @@ void SoundPage::refresh() {
     input_.remove_all();
     for (const auto& row : source_rows) {
       input_.append(row.first, row.second);
+    }
+    if (source_rows.empty()) {
+      // TEST-PASS L12: say so instead of a blank menu (only a monitor of
+      // an output, or nothing, is present).
+      input_.append("", "No input device");
+      input_.set_active(0);
     }
     if (!state.default_source.empty()) {
       input_.set_active_id(state.default_source);

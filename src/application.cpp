@@ -123,6 +123,17 @@ void install_css() {
       "  background-color: @theme_base_color; color: alpha(@theme_fg_color, 0.45); }"
       ".lcos-volume label { min-width: 3.2em; margin-left: 8px; }"
       "scale.lcos-scale label { margin-left: 10px; min-width: 3em; }"
+      // TEST-PASS L13/L14: one value width for every sound slider and the
+      // input level, so their troughs are the same length.
+      "scale.lcos-sound-scale value { min-width: 6.5em; margin-left: 8px; }"
+      "label.lcos-sound-value { min-width: 6.5em; margin-left: 8px; }"
+      "scale.lcos-sound-scale trough { margin-right: 0; }"
+      // TEST-PASS L15: the theme's dashed focus ring is inset 2 px, which on
+      // a 3 px trough reads as a hatched bar. Draw it around the trough.
+      "scale trough { outline-offset: 3px; }"
+      // TEST-PASS L43: the theme paints every disabled widget's background
+      // grey; on a slider that is a band across the whole row.
+      "scale:disabled { background-color: transparent; background-image: none; }"
       "entry.lcos-search image { color: @theme_fg_color; }"
       // A gutter between the magnifier and "Search settings".
       "entry.lcos-search { padding-left: 6px; }"
