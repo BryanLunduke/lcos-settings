@@ -903,10 +903,11 @@ void test_redesign_helpers() {
   const auto coded = lcos::parse_os_release(
       "NAME=\"LCOS\"\nVERSION=\"1.1\"\nVERSION_CODENAME=clearlooks\nPRETTY_NAME=\"LCOS 1.1\"\n");
   EXPECT(coded.version_line == "LCOS 1.1");
-  EXPECT(coded.version_detail == "LCOS 1.1 (clearlooks)");
+  EXPECT(coded.version_detail == "LCOS 1.1");
   const auto already = lcos::parse_os_release(
       "NAME=\"LCOS\"\nPRETTY_NAME=\"LCOS 1.1 Clearlooks\"\nVERSION_CODENAME=Clearlooks\n");
-  EXPECT(already.version_detail == "LCOS 1.1 Clearlooks");
+  EXPECT(already.version_detail == "LCOS 1.1");
+  EXPECT(already.version_line == "LCOS 1.1");
 
   EXPECT(lcos::format_uptime_seconds(30) == "Less than a minute");
   EXPECT(lcos::format_uptime_seconds(60) == "1 minute");
@@ -929,7 +930,7 @@ void test_redesign_helpers() {
 
   lcos::HostFacts report_facts;
   report_facts.version_line = "LCOS 1.1";
-  report_facts.version_detail = "LCOS 1.1 (clearlooks)";
+  report_facts.version_detail = "LCOS 1.1";
   report_facts.hostname = "desk";
   report_facts.kernel = "6.12.1";
   report_facts.xserver = "XLibre 25.0.0.8";
@@ -940,7 +941,7 @@ void test_redesign_helpers() {
   report_facts.graphics = "Example GPU";
   report_facts.storage = "64 GB · 40 GB free";
   const std::string report = lcos::system_info_report(report_facts);
-  EXPECT(report.find("Version: LCOS 1.1 (clearlooks)\n") != std::string::npos);
+  EXPECT(report.find("Version: LCOS 1.1\n") != std::string::npos);
   EXPECT(report.find("XLibre: XLibre 25.0.0.8\n") != std::string::npos);
   EXPECT(report.find("Kernel: 6.12.1\n") != std::string::npos);
   EXPECT(report.find("Resolution: 1920×1080\n") != std::string::npos);

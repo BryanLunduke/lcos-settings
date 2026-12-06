@@ -55,6 +55,65 @@ bool hex_byte(const std::string& text, unsigned& value) {
 
 }  // namespace
 
+namespace {
+
+std::string lower_copy(std::string text) {
+  for (char& c : text) {
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
+  return text;
+}
+
+}  // namespace
+
+// Removes the codename from a display line: a parenthesized group that is
+// the codename or a single trailing word (a release name in parentheses), and the
+// codename standing alone as a word. "Beta 1" and "(Beta 1)" stay.
+std::string strip_codename(const std::string& line, const std::string& codename) {
+  std::string text = line;
+  const std::string needle = lower_copy(codename);
+  // Trailing "(word)" group.
+  for (;;) {
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) {
+      text.pop_back();
+    }
+    if (text.empty() || text.back() != ')') {
+      break;
+    }
+    const auto open = text.rfind('(');
+    if (open == std::string::npos) {
+      break;
+    }
+    const std::string inner = text.substr(open + 1, text.size() - open - 2);
+    const bool single_word = !inner.empty() && inner.find(' ') == std::string::npos;
+    if (single_word || (!needle.empty() && lower_copy(inner) == needle)) {
+      text.erase(open);
+      continue;
+    }
+    break;
+  }
+  // The codename as a bare word anywhere in the line.
+  if (!needle.empty()) {
+    std::string out;
+    std::istringstream words(text);
+    std::string word;
+    while (words >> word) {
+      if (lower_copy(word) == needle) {
+        continue;
+      }
+      if (!out.empty()) {
+        out += ' ';
+      }
+      out += word;
+    }
+    text = out;
+  }
+  while (!text.empty() && text.back() == ' ') {
+    text.pop_back();
+  }
+  return text;
+}
+
 OsIdentity parse_os_release(const std::string& text) {
   OsIdentity id;
   std::istringstream in(text);
@@ -95,20 +154,9 @@ OsIdentity parse_os_release(const std::string& text) {
     id.version_line = id.name;
   }
   id.kicker = id.name;
+  // The codename is an internal release name; it is never shown (TEST-PASS L3).
+  id.version_line = strip_codename(id.version_line, id.codename);
   id.version_detail = id.version_line;
-  if (!id.codename.empty() && !id.version_detail.empty()) {
-    std::string hay = id.version_detail;
-    std::string needle = id.codename;
-    for (char& c : hay) {
-      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    for (char& c : needle) {
-      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    if (hay.find(needle) == std::string::npos) {
-      id.version_detail += " (" + id.codename + ")";
-    }
-  }
   return id;
 }
 
