@@ -197,4 +197,25 @@ CommandLine parse_command_line(const std::vector<std::string>& args) {
   return line;
 }
 
+bool search_query_matches(const std::string& haystack, const std::string& query) {
+  std::size_t start = 0;
+  bool any = false;
+  while (start <= query.size()) {
+    std::size_t end = query.find(' ', start);
+    if (end == std::string::npos) {
+      end = query.size();
+    }
+    const std::string word = query.substr(start, end - start);
+    if (!word.empty()) {
+      any = true;
+      if (haystack.find(word) == std::string::npos) {
+        return false;
+      }
+    }
+    start = end + 1;
+  }
+  (void)any;
+  return true;
+}
+
 }  // namespace lcos

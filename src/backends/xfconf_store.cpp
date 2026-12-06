@@ -2,6 +2,9 @@
 
 #include "xfconf_store.hpp"
 
+#include <memory>
+#include <set>
+
 #include "logic/atomic_file.hpp"
 
 #include <xfconf/xfconf.h>
@@ -289,6 +292,25 @@ void XfconfStore::remember(const std::string& channel, const std::string& prop) 
   saved.prop = prop;
   saved.value = get(channel, prop);
   saved.page = edit_page_;
+  if (!batch_open_) {
+    ++batch_;
+    batch_open_ = true;
+    struct Close {
+      XfconfStore* store;
+      std::weak_ptr<bool> alive;
+    };
+    g_idle_add_full(
+        G_PRIORITY_DEFAULT,
+        [](gpointer user) -> gboolean {
+          auto* close = static_cast<Close*>(user);
+          if (!close->alive.expired()) {
+            close->store->batch_open_ = false;
+          }
+          return G_SOURCE_REMOVE;
+        },
+        new Close{this, batch_alive_}, [](gpointer user) { delete static_cast<Close*>(user); });
+  }
+  saved.batch = batch_;
   last_edit_page_ = edit_page_;
   originals_.emplace(key, std::move(saved));
   sync_journal();
@@ -638,6 +660,14 @@ void XfconfStore::commit_property(const std::string& channel, const std::string&
   originals_.erase(found);
   sync_journal();
   changed.emit();
+}
+
+int XfconfStore::change_count() const {
+  std::set<unsigned> batches;
+  for (const auto& entry : originals_) {
+    batches.insert(entry.second.batch);
+  }
+  return static_cast<int>(batches.size());
 }
 
 bool XfconfStore::page_dirty(const std::string& page_id) const {

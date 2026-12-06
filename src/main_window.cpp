@@ -24,6 +24,7 @@
 #include "pages/users_page.hpp"
 #include "pages/window_page.hpp"
 #include "pages/window_tweaks_page.hpp"
+#include "logic/page_ids.hpp"
 #include "logic/window_fit.hpp"
 #include "ui_util.hpp"
 
@@ -261,8 +262,8 @@ MainWindow::MainWindow(XfconfStore& store)
 
   nav_ = {
       {"overview", "Overview", "computer", "system version hostname memory processor graphics storage kernel uptime resolution xlibre quick settings dark style volume network bluetooth printer panel settings editor", "", PrivKind::Off, overview},
-      {"appearance", "Appearance", "preferences-desktop-theme", "style theme icons font dpi antialias hinting toolbar scaling", "Look and Feel", PrivKind::Off, appearance},
-      {"desktop", "Desktop", "preferences-desktop-wallpaper", "wallpaper background icons menus", "Look and Feel", PrivKind::Off, desktop},
+      {"appearance", "Appearance", "preferences-desktop-theme", "style theme icons font size text bigger smaller dark light dpi antialias hinting toolbar scaling", "Look and Feel", PrivKind::Off, appearance},
+      {"desktop", "Desktop", "preferences-desktop-wallpaper", "wallpaper background picture image slideshow icons menus", "Look and Feel", PrivKind::Off, desktop},
       {"window-manager", "Window Manager", "preferences-system-windows", "focus shortcuts title bar button layout theme placement", "Look and Feel", PrivKind::Off, windows},
       {"window-tweaks", "Window Manager Tweaks", "preferences-system", "compositor cycling focus accessibility zoom placement tweaks", "Look and Feel", PrivKind::Off, tweaks},
       {"notifications", "Notifications", "preferences-system-notifications", "notify theme position log applications timeout per-application", "Look and Feel", PrivKind::Off, notifications},
@@ -270,11 +271,11 @@ MainWindow::MainWindow(XfconfStore& store)
       {"display", "Display", "preferences-desktop-display", "resolution refresh scale rotation mirror extend monitor primary reflection", "Hardware", PrivKind::Off, display},
       {"sound", "Sound", "audio-volume-high", "volume mute output input microphone profile stream recording meter", "Hardware", PrivKind::Off, sound},
       {"printers", "Printers", "printer", "cups queue default pause test page jobs add options", "Hardware", PrivKind::Off, printers},
-      {"power", "Power", "battery", "battery sleep lid blank brightness lock screensaver buttons display blanking", "Hardware", PrivKind::Off, power},
+      {"power", "Power", "battery", "battery sleep suspend hibernate lid blank brightness lock screensaver screen saver buttons display blanking", "Hardware", PrivKind::Off, power},
       {"keyboard", "Keyboard", "preferences-desktop-keyboard", "layout repeat shortcut model compose", "Hardware", PrivKind::Off, keyboard},
-      {"mouse", "Mouse", "input-mouse", "pointer touchpad scrolling cursor speed", "Hardware", PrivKind::Off, mouse},
+      {"mouse", "Mouse", "input-mouse", "pointer touchpad scrolling cursor speed double click double-click acceleration", "Hardware", PrivKind::Off, mouse},
       {"removable-media", "Removable Drives and Media", "drive-removable-media", "usb camera mount cd dvd printer tablet automount autorun multimedia input devices", "Hardware", PrivKind::Off, media},
-      {"network", "Network", "network-wired", "wired wifi vpn ipv4 ipv6 dhcp connection password networkmanager saved import", "Network", PrivKind::Off, network},
+      {"network", "Network", "network-wired", "wired wifi wi-fi wireless hidden network ssid enterprise vpn ipv4 ipv6 dhcp dns connection password networkmanager saved import", "Network", PrivKind::Off, network},
       {"bluetooth", "Bluetooth", "bluetooth", "adapter pair trust trusted discover bluez device names send files", "Network", PrivKind::Off, bluetooth},
       {"date-time", "Date and Time", "appointment-soon", "clock timezone ntp calendar", "System", PrivKind::System, datetime},
       {"language", "Language", "preferences-desktop-locale", "locale region format language", "System", PrivKind::Locale, language},
@@ -374,7 +375,7 @@ MainWindow::MainWindow(XfconfStore& store)
 
   auto* bar = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
   bar->get_style_context()->add_class("lcos-infobar");
-  bar->set_margin_top(18);
+  bar->set_margin_top(8);
   auto* bang = Gtk::manage(new Gtk::Label("!"));
   bang->get_style_context()->add_class("lcos-infobar-icon");
   auto* words = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 1));
@@ -392,13 +393,17 @@ MainWindow::MainWindow(XfconfStore& store)
   bar->pack_start(infobar_revert_, Gtk::PACK_SHRINK);
   bar->pack_start(infobar_apply_, Gtk::PACK_SHRINK);
   infobar_reveal_.add(*bar);
-  infobar_reveal_.set_transition_type(Gtk::REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
-  infobar_reveal_.set_transition_duration(duration);
+  // The bar appears under the page, above the footer, without sliding:
+  // the page keeps its place under the pointer on the first edit and
+  // after Apply (TEST-PASS H6).
+  (void)duration;
+  infobar_reveal_.set_transition_type(Gtk::REVEALER_TRANSITION_TYPE_NONE);
+  infobar_reveal_.set_transition_duration(0);
   infobar_reveal_.set_reveal_child(false);
-  column->pack_start(infobar_reveal_, Gtk::PACK_SHRINK);
   column->set_hexpand(true);
   column->set_halign(Gtk::ALIGN_FILL);
   column->pack_start(stack_, Gtk::PACK_EXPAND_WIDGET);
+  column->pack_start(infobar_reveal_, Gtk::PACK_SHRINK);
   body->pack_start(*column, Gtk::PACK_EXPAND_WIDGET);
   root->pack_start(*body, Gtk::PACK_EXPAND_WIDGET);
 
@@ -1045,7 +1050,8 @@ void MainWindow::apply_filter() {
     Glib::ustring hay = Glib::ustring(nav_[i].title + " " + nav_[i].page->title() + " " +
                                       nav_[i].page->summary() + " " + nav_[i].keywords)
                             .lowercase();
-    const bool match = query.empty() || hay.find(query) != Glib::ustring::npos;
+    // Every word of the query must appear, in any order (TEST-PASS M9).
+    const bool match = search_query_matches(hay.raw(), query.raw());
     rows_[i]->set_visible(match);
     if (match) {
       section_visible = true;
@@ -1121,9 +1127,13 @@ void MainWindow::fit_to_screen() {
   hints.min_width = dump ? std::min(kWindowMinWidth, fit.width) : fit.width;
   hints.max_width = dump ? 8192 : fit.width;
   hints.min_height = std::min(kWindowMinHeight, fit.height);
-  hints.max_height = std::max(fit.height, std::max(kWindowMinHeight, work_h - 8));
+  hints.max_height = std::max(fit.height, std::max(kWindowMinHeight, work_h - kFrameAllowance));
   set_geometry_hints(*this, hints, Gdk::HINT_MIN_SIZE | Gdk::HINT_MAX_SIZE);
   set_default_size(fit.width, fit.height);
+  // Centered, so a window that fits the work area is shown inside it.
+  if (!get_realized()) {
+    set_position(Gtk::WIN_POS_CENTER);
+  }
   if (get_realized()) {
     resize(fit.width, fit.height);
   }
@@ -1190,7 +1200,7 @@ void MainWindow::sync_dirty_from_store() {
 }
 
 int MainWindow::pending_total() const {
-  int count = store_.pending_count() + privileged_.open_action_count();
+  int count = store_.change_count() + privileged_.open_action_count();
   for (const auto& item : nav_) {
     count += item.page->unsaved_count();
   }
@@ -1230,7 +1240,13 @@ bool MainWindow::on_key_press_event(GdkEventKey* event) {
       return true;
     }
   }
+  // The first Escape clears a search; only then does Escape close the
+  // window (TEST-PASS M10).
   if (event != nullptr && event->keyval == GDK_KEY_Escape && !control) {
+    if (search_.get_visible() && search_.get_text_length() > 0) {
+      search_.set_text("");
+      return true;
+    }
     close_revert();
     return true;
   }

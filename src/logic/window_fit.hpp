@@ -14,6 +14,10 @@ constexpr int kCommandCenterHeight = 720;
 constexpr int kCommandCenterNarrowWidth = 760;
 constexpr int kCommandCenterMinHeight = 480;
 constexpr int kCommandCenterCompactBelow = 860;
+// Title bar and borders the window manager adds around the window. The
+// work area has to hold them too, or the footer ends up below the screen
+// edge on an 800x600 display (TEST-PASS H4).
+constexpr int kFrameAllowance = 40;
 
 struct ScreenFit {
   int width = kCommandCenterWidth;
@@ -43,7 +47,7 @@ inline ScreenFit fit_command_center(int reported_w, int reported_h, int scale) {
     work_h = std::max(240, work_h / scale);
   }
   const int max_w = std::max(320, work_w - 8);
-  const int max_h = std::max(240, work_h - 8);
+  const int max_h = std::max(240, work_h - kFrameAllowance);
   int width = std::min(kCommandCenterWidth, max_w);
   if (work_w <= 800) {
     width = std::min(kCommandCenterNarrowWidth, max_w);

@@ -173,6 +173,17 @@ void test_wifi_twins() {
   EXPECT(lcos::saved_wifi_uuid({saved}, "Corp", WifiSecurity::Open).empty());
 }
 
+// TEST-PASS M9: multi-word queries.
+void test_search_words() {
+  const std::string appearance = "appearance style theme icons font size text dark light";
+  EXPECT(lcos::search_query_matches(appearance, "font size"));
+  EXPECT(lcos::search_query_matches(appearance, "size  font"));
+  EXPECT(lcos::search_query_matches(appearance, "dark"));
+  EXPECT(lcos::search_query_matches(appearance, ""));
+  EXPECT(!lcos::search_query_matches(appearance, "font vpn"));
+  EXPECT(lcos::search_query_matches("network wifi hidden network ssid", "hidden network"));
+}
+
 }  // namespace
 
 int run_review_logic_tests() {
@@ -182,5 +193,6 @@ int run_review_logic_tests() {
   test_bluetooth_plain_errors();
   test_printer_names();
   test_wifi_twins();
+  test_search_words();
   return failures;
 }

@@ -32,6 +32,10 @@ struct CommandLine {
 
 CommandLine parse_command_line(const std::vector<std::string>& args);
 
+// Sidebar search: true when every space-separated word of `query` is in
+// `haystack` (both already lowercase). An empty query matches.
+bool search_query_matches(const std::string& haystack, const std::string& query);
+
 }  // namespace lcos
 
 #endif

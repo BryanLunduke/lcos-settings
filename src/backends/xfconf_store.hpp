@@ -5,6 +5,7 @@
 #include "logic/rollback_journal.hpp"
 
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -117,6 +118,10 @@ class XfconfStore {
   bool page_dirty(const std::string& page_id) const;
   std::vector<std::string> dirty_pages() const;
   int pending_count() const { return static_cast<int>(originals_.size()); }
+  // User actions behind the pending keys: the keys one click writes count
+  // once (TEST-PASS M13). Keys written before the main loop runs again
+  // belong to the same action.
+  int change_count() const;
   sigc::signal<void> changed;
 
  private:
@@ -125,7 +130,11 @@ class XfconfStore {
     std::string prop;
     PropValue value;
     std::string page;
+    unsigned batch = 0;
   };
+  unsigned batch_ = 0;
+  bool batch_open_ = false;
+  std::shared_ptr<bool> batch_alive_ = std::make_shared<bool>(true);
 
   void remember(const std::string& channel, const std::string& prop);
   bool write(const std::string& channel, const std::string& prop,

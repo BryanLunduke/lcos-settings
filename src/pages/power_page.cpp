@@ -91,8 +91,32 @@ std::string login1_can(const char* method) {
 
 bool login1_yes(const std::string& answer) { return answer == "yes" || answer == "challenge"; }
 
+// True when elogind (login1) is running now. When it is not, asking it
+// would wait for D-Bus activation three times over at startup (TEST-PASS
+// M17); the choices then fall back to "unknown".
+bool login1_running() {
+  GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
+  if (bus == nullptr) {
+    return false;
+  }
+  GVariant* result = g_dbus_connection_call_sync(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                                 "org.freedesktop.DBus", "NameHasOwner",
+                                                 g_variant_new("(s)", "org.freedesktop.login1"),
+                                                 G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 500, nullptr, nullptr);
+  g_object_unref(bus);
+  gboolean owned = FALSE;
+  if (result != nullptr) {
+    g_variant_get(result, "(b)", &owned);
+    g_variant_unref(result);
+  }
+  return owned != FALSE;
+}
+
 SleepCaps query_sleep_caps() {
   SleepCaps caps;
+  if (!login1_running()) {
+    return caps;
+  }
   const std::string suspend = login1_can("CanSuspend");
   const std::string hibernate = login1_can("CanHibernate");
   const std::string hybrid = login1_can("CanHybridSleep");
@@ -282,13 +306,12 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     hide_without_show_all(*system_switcher);
     hide_without_show_all(*battery_system);
   }
-  auto* lock_box = make_vbox(8);
+  // One card for locking: on sleep, and with the screen saver (TEST-PASS
+  // M12).
   auto* lock = Gtk::manage(new Gtk::CheckButton("Lock the screen when the computer sleeps"));
-  lock->set_tooltip_text(
-      "xfce4-power-manager asks light-locker, or whichever locker is installed, to lock on suspend and hibernate.");
-  lock_box->pack_start(*lock, Gtk::PACK_SHRINK);
-  system->pack_start(*make_frame("Lock", *lock_box), Gtk::PACK_SHRINK);
+  lock->set_tooltip_text("The screen is locked when the computer goes to sleep or hibernates.");
   auto* saver_box = make_vbox(8);
+  saver_box->pack_start(*lock, Gtk::PACK_SHRINK);
   auto* saver_on = Gtk::manage(new Gtk::CheckButton("Turn the screen saver on"));
   auto* saver_delay = Gtk::manage(new Gtk::SpinButton());
   saver_delay->set_range(1, 240);
@@ -349,10 +372,6 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     }
   }
   saver_box->pack_start(*saver_details, Gtk::PACK_SHRINK);
-  saver_box->pack_start(
-      *make_note("The screen saver and the lock stay off until you turn them on. Opening Command "
-                 "Center does not turn them on."),
-      Gtk::PACK_SHRINK);
   system->pack_start(*make_frame("Screen saver and lock", *saver_box), Gtk::PACK_SHRINK);
   constexpr const char* kSaver = "xfce4-screensaver";
   auto sync_saver = [saver_on, saver_style, saver_theme, saver_cycle, saver_lock, lock_delay, saver_details,
@@ -459,21 +478,22 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     store_.set_int(kSaver, "/lock/saver-activation/delay", std::max(0, lock_delay->get_value_as_int()));
   });
   auto* logind = make_vbox(6);
-  auto* handle_power = Gtk::manage(new Gtk::CheckButton("Let elogind handle the _power key", true));
-  auto* handle_suspend = Gtk::manage(new Gtk::CheckButton("Let elogind handle the _suspend key", true));
+  auto* handle_power = Gtk::manage(new Gtk::CheckButton("Let the system handle the _power key", true));
+  auto* handle_suspend = Gtk::manage(new Gtk::CheckButton("Let the system handle the _sleep key", true));
   auto* handle_hibernate =
-      Gtk::manage(new Gtk::CheckButton("Let elogind handle the _hibernate key", true));
-  auto* handle_lid = Gtk::manage(new Gtk::CheckButton("Let elogind handle the _lid switch", true));
+      Gtk::manage(new Gtk::CheckButton("Let the system handle the _hibernate key", true));
+  auto* handle_lid = Gtk::manage(new Gtk::CheckButton("Let the system handle closing the _lid", true));
   logind->pack_start(*handle_power, Gtk::PACK_SHRINK);
   logind->pack_start(*handle_suspend, Gtk::PACK_SHRINK);
   logind->pack_start(*handle_hibernate, Gtk::PACK_SHRINK);
   logind->pack_start(*handle_lid, Gtk::PACK_SHRINK);
   auto* logind_note = make_label(
-      "Leave these off for xfce4-power-manager to handle the keys. Turn one on when elogind should inhibit that key instead.");
+      "Leave these off so the settings on this page decide what the keys and the lid do. Turn one on only if "
+      "the login system (elogind) should handle it instead.");
   logind_note->set_line_wrap(true);
   logind_note->set_max_width_chars(70);
   logind->pack_start(*logind_note, Gtk::PACK_SHRINK);
-  system->pack_start(*make_frame("Login manager", *logind), Gtk::PACK_SHRINK);
+  system->pack_start(*make_frame("Power keys and lid", *logind), Gtk::PACK_SHRINK);
   notebook_.append_page(*scrolled(*system), "System");
 
   auto make_display = [&](bool on_battery, Gtk::SpinButton*& blank_out, Gtk::SpinButton*& off_out) {

@@ -150,6 +150,14 @@ void test_net_zero(lcos::XfconfStore& store) {
   EXPECT(store.set_string("xsettings", "/Net/ThemeName", "LCOS Clearlooks Dark"));
   EXPECT(store.set_string("xfwm4", "/general/theme", next_border));
   EXPECT(store.pending_count() == 2);
+  // TEST-PASS M13: keys written by one action count once; a write after
+  // the main loop has run is a second change.
+  EXPECT(store.change_count() == 1);
+  while (g_main_context_iteration(nullptr, FALSE)) {
+  }
+  EXPECT(store.set_bool("xsettings", "/Net/EnableEventSounds", true));
+  EXPECT(store.pending_count() == 3);
+  EXPECT(store.change_count() == 2);
   store.revert_session();
   EXPECT(store.pending_count() == 0);
   EXPECT(store.get_string("xsettings", "/Net/ThemeName", "") == "LcosBaseline");
