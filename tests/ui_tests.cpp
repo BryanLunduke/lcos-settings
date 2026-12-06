@@ -6,8 +6,11 @@
 #include "bt_agent_app.hpp"
 #include "logic/page_ids.hpp"
 #include "main_window.hpp"
+#include "logic/advanced_tools.hpp"
 #include "pages/network_dialogs.hpp"
+#include "pages/network_page.hpp"
 #include "pages/printer_dialogs.hpp"
+#include "pages/printers_page.hpp"
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
@@ -25,7 +28,10 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#include <sys/stat.h>
 #include <sys/wait.h>
+#include <cstdio>
+#include <memory>
 
 namespace {
 
@@ -873,13 +879,20 @@ void test_settings_11(lcos::MainWindow& window) {
       ++failures;
     }
   }
-  const char* banned[] = {"Advanced…", "Ad_vanced…", "More options…"};
+  // "Advanced…" is allowed exactly twice: the Network and Printers buttons
+  // that open the real tools (test_advanced_buttons covers them). Nothing
+  // else may be an Advanced or More options button.
+  const char* banned[] = {"Ad_vanced…", "More options…"};
+  int advanced_network = 0;
+  int advanced_printers = 0;
   walk(window, [&](Gtk::Widget& widget) {
     auto* button = dynamic_cast<Gtk::Button*>(&widget);
     if (button == nullptr) {
       return;
     }
     const std::string label = button->get_label();
+    advanced_network += label == "Advanced…" ? 1 : 0;
+    advanced_printers += label == "Advanced Print Settings…" ? 1 : 0;
     for (const char* name : banned) {
       if (label == name) {
         std::cerr << "button " << label << " is still in the window\n";
@@ -887,6 +900,8 @@ void test_settings_11(lcos::MainWindow& window) {
       }
     }
   });
+  expect(advanced_network == 1, "exactly one Advanced… button (Network)");
+  expect(advanced_printers == 1, "exactly one Advanced Print Settings… button (Printers)");
   window.show_page("overview");
   flush_ui();
 }
@@ -1239,6 +1254,123 @@ void test_polish_footer(lcos::MainWindow& window) {
   }
 }
 
+Gtk::Button* find_button(Gtk::Widget& root, const std::string& label) {
+  Gtk::Button* found = nullptr;
+  walk(root, [&](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    if (button != nullptr && button->get_label() == label) {
+      found = button;
+    }
+  });
+  return found;
+}
+
+void write_stub(const std::string& path, const std::string& text) {
+  std::string dir = path.substr(0, path.rfind('/'));
+  std::string make = "mkdir -p '" + dir + "'";
+  if (std::system(make.c_str()) != 0) {
+    ++failures;
+  }
+  FILE* file = std::fopen(path.c_str(), "w");
+  if (file == nullptr) {
+    ++failures;
+    return;
+  }
+  std::fputs(text.c_str(), file);
+  std::fclose(file);
+  ::chmod(path.c_str(), 0755);
+}
+
+// The Advanced buttons on Network and Printers: insensitive with a plain
+// tooltip unless a real tool exists; a click starts that exact program,
+// detached, with no arguments.
+void test_advanced_buttons() {
+  const std::string base = "/tmp/lcos-adv-ui-" + std::to_string(::getpid());
+  const std::string cleanup = "rm -rf '" + base + "'";
+  std::system(cleanup.c_str());
+  struct Case {
+    const char* name;
+    const char* label;
+    const char* real;
+    const char* plain;
+    lcos::AdvancedTool tool;
+  };
+  const Case cases[] = {
+      {"network", "Advanced…", "/usr/bin/nm-connection-editor.lcos", "/usr/bin/nm-connection-editor",
+       lcos::AdvancedTool::Network},
+      {"printers", "Advanced Print Settings…", "/usr/bin/system-config-printer.lcos",
+       "/usr/bin/system-config-printer", lcos::AdvancedTool::Printers},
+  };
+  for (const Case& item : cases) {
+    const std::string root = base + "/" + item.name;
+    auto page_button = [&](std::unique_ptr<Gtk::Widget>& page) {
+      lcos::set_advanced_tools_root(root);
+      if (item.tool == lcos::AdvancedTool::Network) {
+        page.reset(new lcos::NetworkPage());
+      } else {
+        page.reset(new lcos::PrintersPage());
+      }
+      flush_ui();
+      return find_button(*page, item.label);
+    };
+    std::unique_ptr<Gtk::Widget> page;
+    // Nothing installed.
+    std::string make = "mkdir -p '" + root + "/usr/bin'";
+    std::system(make.c_str());
+    Gtk::Button* button = page_button(page);
+    expect(button != nullptr, std::string(item.label) + " button exists");
+    if (button == nullptr) {
+      continue;
+    }
+    expect(!button->get_sensitive(), std::string(item.label) + " is insensitive with no tool");
+    expect(button->get_tooltip_text().find("aren't installed") != Glib::ustring::npos,
+           std::string(item.label) + " says the tool is not installed");
+    // Only the Command Center wrapper.
+    write_stub(root + item.plain, "#!/bin/sh\nexec /usr/libexec/lcos/cc-redirect \"$0\" \"$@\"\n");
+    button = page_button(page);
+    expect(button != nullptr && !button->get_sensitive(),
+           std::string(item.label) + " is insensitive with only the wrapper");
+    // A real .lcos that logs how it was started.
+    const std::string log = root + "/started.log";
+    write_stub(root + item.real,
+               "#!/bin/sh\nprintf '%s|%s|%s' \"$0\" \"$#\" \"$(cut -d' ' -f6 /proc/self/stat)\" > '" + log +
+                   "'\n");
+    button = page_button(page);
+    expect(button != nullptr && button->get_sensitive(), std::string(item.label) + " is sensitive with .lcos");
+    if (button != nullptr && button->get_sensitive()) {
+      expect(button->get_tooltip_text().find("aren't installed") == Glib::ustring::npos,
+             std::string(item.label) + " tooltip is not the missing message");
+      button->clicked();
+      std::string started;
+      for (int i = 0; i < 60 && started.empty(); ++i) {
+        flush_ui();
+        ::usleep(50000);
+        if (FILE* file = std::fopen(log.c_str(), "r")) {
+          char buffer[512] = {0};
+          if (std::fgets(buffer, sizeof(buffer), file) != nullptr) {
+            started = buffer;
+          }
+          std::fclose(file);
+        }
+      }
+      const std::string expected = root + item.real + "|0|";
+      expect(started.compare(0, expected.size(), expected) == 0,
+             std::string(item.label) + " started the .lcos program with no arguments: " + started);
+      const std::string session = started.substr(std::min(started.size(), expected.size()));
+      expect(!session.empty() && std::atoi(session.c_str()) != static_cast<int>(::getsid(0)),
+             std::string(item.label) + " launched detached (own session): " + started);
+    }
+    // A program that cannot start is reported, not silently ignored.
+    write_stub(root + item.real, "#!/nonexistent/interpreter\n");
+    lcos::set_advanced_tools_root(root);
+    expect(!lcos::start_advanced_tool(item.tool).empty(),
+           std::string(item.label) + " reports a program that cannot start");
+    page.reset();
+  }
+  lcos::set_advanced_tools_root(std::string());
+  std::system(cleanup.c_str());
+}
+
 void test_polish_rows(lcos::MainWindow& window, int scale) {
   // The sample data has a connected network, printers, and devices, so the
   // row actions and pills are all on screen.
@@ -1542,6 +1674,7 @@ int run_checks(int scale) {
   test_polish_saver(*window);
   test_wallpaper_numbered_key(*window);
   test_pass2_shell(*window);
+  test_advanced_buttons();
   window.reset();
   store.reset_untracked("xfce4-desktop", m15_key, false);
   if (failures != 0) {

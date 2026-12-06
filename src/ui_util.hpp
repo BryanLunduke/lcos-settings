@@ -36,6 +36,8 @@
 #include <gtkmm/window.h>
 
 #include <algorithm>
+#include <unistd.h>
+
 #include <functional>
 #include <set>
 #include <string>
@@ -47,6 +49,8 @@
 #include <gtk/gtk.h>
 
 #include "logic/scroll_guard.hpp"
+#include "i18n.hpp"
+#include "logic/advanced_tools.hpp"
 #include "logic/ui_copy.hpp"
 #include "logic/ui_copy.hpp"
 
@@ -1100,6 +1104,48 @@ inline void launch_program(Gtk::Widget& owner, const std::string& command) {
   } catch (const Glib::Error& error) {
     report_error(owner, "Could not open that settings program", error.what());
   }
+}
+
+// Starts the real program behind an Advanced button: the exact path from
+// resolve_advanced_tool(), no PATH search, detached (own session, output to
+// /dev/null, reaped by GLib). Returns an empty string on success, otherwise
+// plain text for the page's error dialog.
+inline std::string start_advanced_tool(AdvancedTool tool) {
+  const AdvancedLaunch launch = advanced_launch_for(tool);
+  if (!launch.available()) {
+    return advanced_tool_tooltip(tool, false);
+  }
+  try {
+    Glib::spawn_async(std::string(), std::vector<std::string>{launch.path},
+                      Glib::SPAWN_STDOUT_TO_DEV_NULL | Glib::SPAWN_STDERR_TO_DEV_NULL,
+                      Glib::SlotSpawnChildSetup([] { ::setsid(); }));
+  } catch (const Glib::Error& error) {
+    return std::string(_("The program could not be started: ")) + error.what();
+  }
+  return std::string();
+}
+
+// A button that opens one of the real tools. It is insensitive, with a plain
+// tooltip, when the tool is not installed (or only its Command Center
+// wrapper is); that is checked again whenever the page is shown and on click.
+inline Gtk::Button* make_advanced_button(const Glib::ustring& label, AdvancedTool tool,
+                                         std::function<void(const std::string&)> fail) {
+  auto* button = Gtk::manage(new Gtk::Button(label));
+  auto refresh = [button, tool] {
+    const bool available = advanced_launch_for(tool).available();
+    button->set_sensitive(available);
+    button->set_tooltip_text(advanced_tool_tooltip(tool, available));
+  };
+  refresh();
+  button->signal_map().connect(refresh);
+  button->signal_clicked().connect([tool, fail, refresh] {
+    const std::string error = start_advanced_tool(tool);
+    refresh();
+    if (!error.empty()) {
+      fail(error);
+    }
+  });
+  return button;
 }
 
 inline bool confirm_action(Gtk::Widget& owner, const Glib::ustring& title, const Glib::ustring& message,

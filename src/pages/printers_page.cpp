@@ -72,6 +72,9 @@ PrintersPage::PrintersPage() {
   refresh_button->set_tooltip_text(_("Check the printers and jobs again"));
   actions->pack_start(*add, Gtk::PACK_SHRINK);
   actions->pack_start(*refresh_button, Gtk::PACK_SHRINK);
+  advanced_ = make_advanced_button(_("Advanced Print Settings…"), AdvancedTool::Printers,
+                                   [this](const std::string& error) { tell(error); });
+  actions->pack_end(*advanced_, Gtk::PACK_SHRINK);
   queues->pack_start(*actions, Gtk::PACK_SHRINK);
   body_->pack_start(*make_frame(_("Printers"), *queues), Gtk::PACK_SHRINK);
 

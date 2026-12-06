@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Fixes from the 2026-12-06 review of Command Center 1.1.0-5.
 
+#include "logic/advanced_tools.hpp"
 #include "logic/bluetooth_model.hpp"
 #include "logic/backdrop.hpp"
 #include "logic/host_info.hpp"
@@ -18,10 +19,14 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <iostream>
 #include <string>
 #include <vector>
+
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -293,12 +298,173 @@ void test_pass2_pages_logic() {
   EXPECT(std::find(admin.begin(), admin.end(), "lpadmin") != admin.end());
 }
 
+// ---- Advanced buttons: launcher resolution, and no codename (L3) ----------
+
+void write_tool(const fs::path& path, const std::string& text, bool executable) {
+  fs::create_directories(path.parent_path());
+  std::ofstream out(path, std::ios::binary);
+  out << text;
+  out.close();
+  fs::permissions(path, executable ? fs::perms::owner_all : (fs::perms::owner_read | fs::perms::owner_write));
+}
+
+void test_advanced_tools_resolution() {
+  using lcos::AdvancedTool;
+  const fs::path base = fs::temp_directory_path() / ("lcos-adv-" + std::to_string(::getpid()));
+  fs::remove_all(base);
+  int n = 0;
+  auto fresh = [&] {
+    fs::path root = base / std::to_string(++n);
+    fs::create_directories(root / "usr/bin");
+    return root;
+  };
+  const std::string real_program = "\x7f" "ELF real program bytes";
+  const std::string wrapper_script =
+      "#!/bin/sh\nexec /usr/libexec/lcos/cc-redirect nm-connection-editor \"$@\"\n";
+
+  // Nothing installed.
+  {
+    const fs::path root = fresh();
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Network, root.string()).available());
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Printers, root.string()).available());
+  }
+  // .lcos present: it is used, with or without a wrapper beside it.
+  {
+    const fs::path root = fresh();
+    write_tool(root / "usr/bin/nm-connection-editor.lcos", real_program, true);
+    write_tool(root / "usr/bin/nm-connection-editor", wrapper_script, true);
+    write_tool(root / "usr/bin/system-config-printer.lcos", "#!/usr/bin/python3\nprint(1)\n", true);
+    const auto net = lcos::resolve_advanced_tool(AdvancedTool::Network, root.string());
+    EXPECT(net.path == (root / "usr/bin/nm-connection-editor.lcos").string());
+    const auto prn = lcos::resolve_advanced_tool(AdvancedTool::Printers, root.string());
+    EXPECT(prn.path == (root / "usr/bin/system-config-printer.lcos").string());
+  }
+  // Only a wrapper (script, or symlink to cc-redirect): refused.
+  {
+    const fs::path root = fresh();
+    write_tool(root / "usr/bin/nm-connection-editor", wrapper_script, true);
+    write_tool(root / "usr/libexec/lcos/cc-redirect", real_program, true);
+    fs::create_symlink(root / "usr/libexec/lcos/cc-redirect", root / "usr/bin/system-config-printer");
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Network, root.string()).available());
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Printers, root.string()).available());
+    EXPECT(lcos::is_redirect_wrapper((root / "usr/bin/nm-connection-editor").string()));
+    EXPECT(lcos::is_redirect_wrapper((root / "usr/bin/system-config-printer").string()));
+  }
+  // A wrapper that opens Command Center itself is refused too.
+  {
+    const fs::path root = fresh();
+    write_tool(root / "usr/bin/system-config-printer", "#!/bin/sh\nexec lcos-settings --page=printers\n", true);
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Printers, root.string()).available());
+  }
+  // Undiverted real programs (no .lcos, not a wrapper): used.
+  {
+    const fs::path root = fresh();
+    write_tool(root / "usr/bin/nm-connection-editor", real_program, true);
+    write_tool(root / "usr/bin/system-config-printer", "#!/usr/bin/python3\nprint(1)\n", true);
+    EXPECT(lcos::resolve_advanced_tool(AdvancedTool::Network, root.string()).path ==
+           (root / "usr/bin/nm-connection-editor").string());
+    EXPECT(lcos::resolve_advanced_tool(AdvancedTool::Printers, root.string()).path ==
+           (root / "usr/bin/system-config-printer").string());
+  }
+  // A .lcos that is not executable is not used; a .lcos that is itself a
+  // wrapper blocks the fallback.
+  {
+    const fs::path root = fresh();
+    write_tool(root / "usr/bin/nm-connection-editor.lcos", real_program, false);
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Network, root.string()).available());
+    write_tool(root / "usr/bin/system-config-printer.lcos", wrapper_script, true);
+    write_tool(root / "usr/bin/system-config-printer", "#!/usr/bin/python3\nprint(1)\n", true);
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Printers, root.string()).available());
+  }
+  // A directory or a broken symlink is not a program.
+  {
+    const fs::path root = fresh();
+    fs::create_directories(root / "usr/bin/nm-connection-editor.lcos");
+    fs::create_symlink(root / "nowhere", root / "usr/bin/system-config-printer");
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Network, root.string()).available());
+    EXPECT(!lcos::resolve_advanced_tool(AdvancedTool::Printers, root.string()).available());
+  }
+  // The root override feeds advanced_launch_for(); tooltips are plain.
+  {
+    const fs::path root = fresh();
+    write_tool(root / "usr/bin/nm-connection-editor.lcos", real_program, true);
+    lcos::set_advanced_tools_root(root.string());
+    EXPECT(lcos::advanced_launch_for(AdvancedTool::Network).available());
+    EXPECT(!lcos::advanced_launch_for(AdvancedTool::Printers).available());
+    lcos::set_advanced_tools_root((root / "empty").string());
+    EXPECT(!lcos::advanced_launch_for(AdvancedTool::Network).available());
+    lcos::set_advanced_tools_root(std::string());
+  }
+  EXPECT(lcos::advanced_tool_tooltip(AdvancedTool::Network, false) ==
+         "Advanced network tools aren't installed");
+  EXPECT(lcos::advanced_tool_tooltip(AdvancedTool::Printers, false) ==
+         "Advanced printer tools aren't installed");
+  fs::remove_all(base);
+}
+
+void test_codename_not_shown() {
+  const auto beta = lcos::parse_os_release(
+      "NAME=\"LCOS\"\nVERSION=\"1.1 Beta 1 (excalibur)\"\nVERSION_CODENAME=excalibur\nID=lcos\n");
+  EXPECT(beta.version_line == "LCOS 1.1 Beta 1");
+  EXPECT(beta.version_detail == "LCOS 1.1 Beta 1");
+  const auto pretty = lcos::parse_os_release(
+      "PRETTY_NAME=\"LCOS 1.1 Beta 1\"\nNAME=\"LCOS\"\nVERSION=\"1.1 Beta 1 (excalibur)\"\n"
+      "VERSION_CODENAME=excalibur\nID=lcos\n");
+  EXPECT(pretty.version_detail == "LCOS 1.1 Beta 1");
+  const auto pretty_paren = lcos::parse_os_release(
+      "PRETTY_NAME=\"LCOS 1.1 Beta 1 (excalibur)\"\nNAME=\"LCOS\"\nVERSION_CODENAME=Excalibur\n");
+  EXPECT(pretty_paren.version_line == "LCOS 1.1 Beta 1");
+  const auto no_key = lcos::parse_os_release("NAME=\"LCOS\"\nVERSION=\"1.1 Beta 1 (excalibur)\"\n");
+  EXPECT(no_key.version_line == "LCOS 1.1 Beta 1");
+  const auto debian = lcos::parse_os_release(
+      "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_CODENAME=trixie\n");
+  EXPECT(debian.version_detail == "Debian GNU/Linux 13");
+  const auto bare = lcos::parse_os_release("PRETTY_NAME=\"LCOS 1.1 excalibur\"\nVERSION_CODENAME=excalibur\n");
+  EXPECT(bare.version_detail == "LCOS 1.1");
+  // Words that are not a codename stay.
+  const auto grouped = lcos::parse_os_release("PRETTY_NAME=\"LCOS 1.1 (Beta 1)\"\nVERSION_CODENAME=excalibur\n");
+  EXPECT(grouped.version_detail == "LCOS 1.1 (Beta 1)");
+  const auto ubuntu = lcos::parse_os_release("PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\nVERSION_CODENAME=noble\n");
+  EXPECT(ubuntu.version_detail == "Ubuntu 24.04.5 LTS");
+
+  // No source, UI string, desktop file or catalogue names the codename.
+  const char* root = g_getenv("LCOS_SOURCE_ROOT");
+  if (root != nullptr) {
+    int scanned = 0;
+    for (const char* dir : {"src", "data", "po", "debian"}) {
+      const fs::path at = fs::path(root) / dir;
+      if (!fs::exists(at)) {
+        continue;
+      }
+      for (const auto& entry : fs::recursive_directory_iterator(at)) {
+        if (!entry.is_regular_file()) {
+          continue;
+        }
+        std::ifstream in(entry.path(), std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        ++scanned;
+        std::string lower = text;
+        for (char& c : lower) {
+          c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        if (lower.find("excalibur") != std::string::npos) {
+          std::cerr << entry.path() << " names the codename\n";
+          ++failures;
+        }
+      }
+    }
+    EXPECT(scanned > 50);
+  }
+}
+
 }  // namespace
 
 int run_review_logic_tests() {
   failures = 0;
   test_pass2_shell_logic();
   test_pass2_pages_logic();
+  test_advanced_tools_resolution();
+  test_codename_not_shown();
   test_connection_argument();
   test_receive_confinement();
   test_bluetooth_plain_errors();

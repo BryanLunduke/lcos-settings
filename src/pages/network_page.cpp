@@ -106,6 +106,10 @@ NetworkPage::NetworkPage()
   hidden_ = Gtk::manage(new Gtk::Button("_Hidden network…", true));
   wifi_buttons->pack_start(*rescan_, Gtk::PACK_SHRINK);
   wifi_buttons->pack_start(*hidden_, Gtk::PACK_SHRINK);
+  // The full editor for what this page does not cover (TEST-PASS follow-up).
+  advanced_ = make_advanced_button(_("Advanced…"), AdvancedTool::Network,
+                                   [this](const std::string& error) { tell(error); });
+  wifi_buttons->pack_end(*advanced_, Gtk::PACK_SHRINK);
   wifi_body->pack_start(*wifi_buttons, Gtk::PACK_SHRINK);
   wifi_note_ = make_note(_("Saved networks join without asking again."));
   wifi_body->pack_start(*wifi_note_, Gtk::PACK_SHRINK);

@@ -53,6 +53,7 @@ logic_lib = static_library(
     'src/logic/locales.cpp',
     'src/logic/atomic_file.cpp',
     'src/logic/helper_status.cpp',
+    'src/logic/advanced_tools.cpp',
     'src/logic/font_spec.cpp',
     'src/logic/rollback_journal.cpp',
     'src/logic/printers.cpp',

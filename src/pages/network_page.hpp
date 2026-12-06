@@ -117,6 +117,7 @@ class NetworkPage : public SettingsPage {
   Gtk::Box* wifi_frame_ = nullptr;
   Gtk::Button* rescan_ = nullptr;
   Gtk::Button* hidden_ = nullptr;
+  Gtk::Button* advanced_ = nullptr;
   Gtk::ComboBoxText method6_;
   Gtk::Entry address6_;
   Gtk::SpinButton prefix6_;

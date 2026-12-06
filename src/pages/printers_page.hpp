@@ -56,6 +56,7 @@ class PrintersPage : public SettingsPage {
   int freeze_ = 0;
 
   Gtk::Label* status_ = nullptr;
+  Gtk::Button* advanced_ = nullptr;
   // TEST-PASS L32: an action when CUPS is not running.
   Gtk::Button* retry_ = nullptr;
   Gtk::ListBox printers_;
