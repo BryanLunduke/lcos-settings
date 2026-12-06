@@ -40,6 +40,12 @@ lcos-settings (1.1.0-6) unstable; urgency=medium
     Accessibility, Desktop and Users pages; slider troughs no longer show
     a hatched focus mark. New accounts join the existing desktop groups.
     Page text is marked for translation (732 messages in the POT).
+  * Network gets an "Advanced…" button and Printers an "Advanced Print
+    Settings…" button that open the real connection editor and printer
+    program (the .lcos binary on LCOS, never a Command Center wrapper). The
+    button is greyed out with a plain tooltip when the tool is not
+    installed. The version shown in Overview no longer includes the
+    release codename.
 
  -- Lunduke Journal <bryan@lunduke.com>  Sun, 06 Dec 2026 11:00:00 -0600
 
