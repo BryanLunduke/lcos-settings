@@ -57,7 +57,25 @@ bool bluetooth_passkey_parse(const std::string& text, unsigned& passkey);
 // A path in directory for an incoming file that does not overwrite one:
 // "photo.jpg", then "photo (1).jpg". Slashes and leading dots are removed
 // from the sender's name.
+// Bidi overrides, zero-width marks and DEL are removed; the name is cut to
+// 255 bytes on a UTF-8 boundary, keeping the extension. Taken names are
+// checked with lstat, so a dangling symlink is never chosen. Empty when
+// 1000 names are taken.
 std::string bluetooth_receive_path(const std::string& directory, const std::string& offered_name);
+// The sender's name made safe to show and to save (no path parts).
+std::string bluetooth_receive_name(const std::string& offered_name);
+// Resolves directory (realpath) and creates the file there with
+// O_CREAT|O_EXCL|O_NOFOLLOW, so the name is ours before obexd writes it and
+// nothing outside the folder can be reached through a symlink.
+bool bluetooth_reserve_receive_path(const std::string& directory, const std::string& offered_name,
+                                    std::string* path, std::string* error);
+// A plain sentence for a BlueZ or D-Bus error (never "GDBus.Error:…").
+std::string bluetooth_plain_error(const std::string& raw);
+// "Phone", "Headset", "Keyboard"… from the BlueZ Icon, "Device" otherwise.
+std::string bluetooth_device_kind(const std::string& icon);
+// Offer "Send file…": the device lists Object Push, or lists nothing and
+// is not an audio or input device.
+bool bluetooth_offers_send(const BtDevice& device);
 // Friendly text for a Bluetooth service UUID in an AuthorizeService prompt.
 std::string bluetooth_service_name(const std::string& uuid);
 

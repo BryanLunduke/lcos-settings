@@ -11,6 +11,10 @@
 
 namespace lcos {
 
+// Which yes/no question the agent is asking, so the prompt picks its
+// buttons from the kind of request, never from the device's name.
+enum class BtAskKind { Pair, Service, InputService, Push };
+
 // What the agent asks the person. Every ask_* calls done exactly once,
 // unless close() is called first. The GTK version shows dialogs; tests
 // answer at once.
@@ -22,6 +26,13 @@ class BtPrompter {
   // RequestConfirmation, RequestAuthorization, AuthorizeService, AuthorizePush.
   virtual void ask_yes_no(int id, const std::string& title, const std::string& question,
                           std::function<void(bool)> done) = 0;
+  // The agent's yes/no questions with their kind. The default forwards to
+  // ask_yes_no, so test prompters need not override it.
+  virtual void ask_choice(int id, BtAskKind kind, const std::string& title, const std::string& question,
+                          std::function<void(bool)> done) {
+    (void)kind;
+    ask_yes_no(id, title, question, std::move(done));
+  }
   // RequestConfirmation: the same yes/no question, with the code given on
   // its own so the GTK prompt can show it in large type. The default asks
   // the plain question, so test prompters need not override it.
@@ -71,7 +82,15 @@ class BluetoothAgent {
  private:
   int remember(GDBusMethodInvocation* invocation);
   GDBusMethodInvocation* take(int id);
-  void cancel_all(const char* error_name);
+  // Cancels the pending prompts of one interface (org.bluez.Agent1 or
+  // org.bluez.obex.Agent1), answering each with that interface's Canceled.
+  void cancel_interface(const char* interface);
+  // Every pending prompt, each answered Canceled (agent exit).
+  void cancel_all();
+  void watch_paired(const std::string& device);
+  void stop_watch_paired();
+  std::string sender_name(const std::string& address);
+  void retry_obex_later();
   std::string device_name(const std::string& path);
   void register_agent();
   void register_obex();
@@ -89,6 +108,8 @@ class BluetoothAgent {
   int next_id_ = 1;
   std::map<int, GDBusMethodInvocation*> pending_;
   std::string last_error_;
+  guint paired_watch_ = 0;
+  guint obex_retry_ = 0;
   std::shared_ptr<bool> alive_;
 };
 

@@ -1012,8 +1012,85 @@ void test_bt_prompter() {
   flush_ui();
 }
 
+// CODE-REVIEW #4 / TEST-PASS M3: every Bluetooth prompt defaults to
+// Reject/Cancel, does not take focus on map, and its accept button only
+// becomes clickable a second after it appears.
+void test_bt_prompt_defaults() {
+  lcos::GtkBtPrompter prompter;
+  struct Case {
+    int id;
+    const char* what;
+    const char* accept;
+  };
+  bool answer = true;
+  prompter.ask_choice(21, lcos::BtAskKind::Push, "Accept a file from Phone?", "Phone wants to send you a.jpg",
+                      [&](bool ok) { answer = ok; });
+  prompter.ask_choice(22, lcos::BtAskKind::InputService, "Allow Keyboard?", "Keyboard wants to use input",
+                      [&](bool ok) { answer = ok; });
+  prompter.ask_confirm_code(23, "Pocket Phone", "004821", [&](bool ok) { answer = ok; });
+  prompter.ask_pin(24, "Keyboard K380", [&](bool ok, std::string) { answer = ok; });
+  const Case cases[] = {{21, "file prompt", "Accept"}, {22, "service prompt", "Allow"},
+                        {23, "pairing code prompt", "Pair"}, {24, "PIN prompt", "Pair"}};
+  flush_ui();
+  for (const Case& item : cases) {
+    Gtk::Dialog* dialog = prompter.dialog(item.id);
+    expect(dialog != nullptr, std::string("the ") + item.what + " opens");
+    if (dialog == nullptr) {
+      continue;
+    }
+    auto* no = dialog->get_widget_for_response(Gtk::RESPONSE_CANCEL);
+    auto* yes = dialog->get_widget_for_response(Gtk::RESPONSE_OK);
+    expect(no != nullptr && no->has_default(), std::string("the ") + item.what + " defaults to Reject/Cancel");
+    expect(yes != nullptr && !yes->get_sensitive(),
+           std::string("the ") + item.what + " accept button is off right after it appears");
+    auto* button = dynamic_cast<Gtk::Button*>(yes);
+    expect(button != nullptr && lcos::strip_mnemonic_marks(button->get_label()) == item.accept,
+           std::string("the ") + item.what + " accept button reads " + item.accept);
+    expect(!dialog->get_focus_on_map(), std::string("the ") + item.what + " does not take focus when it appears");
+    expect(!dialog->get_resizable(), std::string("the ") + item.what + " cannot be maximized");
+  }
+  // Enter in the empty PIN field does not pair.
+  if (Gtk::Dialog* pin = prompter.dialog(24)) {
+    if (Gtk::Entry* entry = find_entry(*pin)) {
+      entry->activate();
+      flush_ui();
+      expect(prompter.dialog(24) != nullptr, "Enter in an empty PIN field does not answer");
+    }
+  }
+  const gint64 until = g_get_monotonic_time() + 1200 * 1000;
+  while (g_get_monotonic_time() < until) {
+    flush_ui();
+  }
+  for (const Case& item : cases) {
+    if (Gtk::Dialog* dialog = prompter.dialog(item.id)) {
+      auto* yes = dialog->get_widget_for_response(Gtk::RESPONSE_OK);
+      expect(yes != nullptr && yes->get_sensitive(),
+             std::string("the ") + item.what + " accept button turns on after a second");
+    }
+  }
+  // Pressing Enter (activating the default) rejects.
+  answer = true;
+  if (Gtk::Dialog* file = prompter.dialog(21)) {
+    // What Enter does: activate the window's default widget.
+    // A button's keyboard activation clicks after a short visual delay.
+    if (Gtk::Widget* def = file->get_default_widget()) {
+      def->activate();
+    }
+    const gint64 settle = g_get_monotonic_time() + 500 * 1000;
+    while (g_get_monotonic_time() < settle) {
+      flush_ui();
+    }
+    expect(!answer && prompter.dialog(21) == nullptr, "Enter on the file prompt declines it");
+  }
+  for (int id : {22, 23, 24}) {
+    prompter.close(id);
+  }
+  flush_ui();
+}
+
 void test_dialogs_11(lcos::MainWindow& window) {
   test_bt_prompter();
+  test_bt_prompt_defaults();
   using namespace lcos;
   ConnectionDraft psk;
   psk.ssid = "LCOS-Home";

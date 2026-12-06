@@ -431,7 +431,7 @@ void test_bluetooth_helpers() {
   std::ofstream(dir + "/photo.jpg") << "x";
   std::ofstream(dir + "/photo (1).jpg") << "x";
   EXPECT(bluetooth_receive_path(dir, "photo.jpg") == dir + "/photo (2).jpg");
-  EXPECT(bluetooth_receive_path(dir, "../../etc/passwd") == dir + "/_.._etc_passwd");
+  EXPECT(bluetooth_receive_path(dir, "../../etc/passwd") == dir + "/passwd");
   EXPECT(bluetooth_receive_path(dir, "") == dir + "/Bluetooth file");
   EXPECT(bluetooth_receive_path(dir, ".hidden") == dir + "/hidden");
   std::filesystem::remove_all(dir);
