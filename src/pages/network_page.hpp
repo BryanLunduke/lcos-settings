@@ -99,6 +99,7 @@ class NetworkPage : public SettingsPage {
   Gtk::CheckButton show_password_;
   Gtk::Box* manual_ = nullptr;
   Gtk::Box* wifi_box_ = nullptr;
+  std::string password_fetched_;
   Gtk::Box* editor_ = nullptr;
   Gtk::Label* plugin_note_ = nullptr;
 

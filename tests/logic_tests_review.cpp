@@ -2,7 +2,9 @@
 // Fixes from the 2026-12-06 review of Command Center 1.1.0-5.
 
 #include "logic/bluetooth_model.hpp"
+#include "logic/network_model.hpp"
 #include "logic/page_ids.hpp"
+#include "logic/printers.hpp"
 
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -112,6 +114,65 @@ void test_bluetooth_plain_errors() {
              .find("GDBus") == std::string::npos);
 }
 
+// TEST-PASS M5 M6 L29, CODE-REVIEW #20 #24.
+void test_printer_names() {
+  EXPECT(lcos::printer_name_decode("B%C3%BCro_Laser") == "B\xC3\xBCro_Laser");
+  EXPECT(lcos::printer_name_decode("Office") == "Office");
+  EXPECT(lcos::printer_name_decode("bad%FF") == "bad%FF");
+  EXPECT(lcos::printer_found_text(1) == "1 printer found.");
+  EXPECT(lcos::printer_found_text(3) == "3 printers found.");
+  EXPECT(lcos::printer_unique_queue_name("Office", {"Lab"}) == "Office");
+  EXPECT(lcos::printer_unique_queue_name("Office", {"office", "Office_2"}) == "Office_3");
+  EXPECT(lcos::printer_display_name("Buro_Laser", "B\xC3\xBCro Laser") == "B\xC3\xBCro Laser");
+  EXPECT(lcos::printer_display_name("Office", "Ready") == "Office");
+  EXPECT(lcos::printer_display_name("Office", "") == "Office");
+  std::vector<lcos::PrinterDevice> found;
+  found.push_back({"cups-brf:/", "CUPS-BRF", "Braille", "file", "", ""});
+  found.push_back({"serial:/dev/ttyS0?baud=115200", "Serial Port #1", "Unknown", "serial", "", ""});
+  found.push_back({"ipp://a.local/ipp/print", "A", "A", "network", "", ""});
+  found.push_back({"ipp://a.local/ipp/print", "A", "A", "network", "", ""});
+  found.push_back({"usb://B/1", "B", "B", "direct", "", ""});
+  const auto kept = lcos::sort_printer_devices(found);
+  EXPECT(kept.size() == 2);
+  EXPECT(!kept.empty() && kept.front().uri == "ipp://a.local/ipp/print");
+}
+
+// CODE-REVIEW #13: an open look-alike never takes over a secured row.
+void test_wifi_twins() {
+  using lcos::WifiNetwork;
+  using lcos::WifiSecurity;
+  std::vector<WifiNetwork> raw = {
+      {"Corp", "/ap/1", "/dev/1", "wlan0", 40, 2412, WifiSecurity::WpaPsk, false, "uuid-corp"},
+      {"Corp", "/ap/2", "/dev/1", "wlan0", 95, 2412, WifiSecurity::Open, false, {}},
+      {"Corp", "/ap/3", "/dev/1", "wlan0", 60, 5180, WifiSecurity::Wpa3Sae, false, {}},
+  };
+  const auto merged = lcos::merge_wifi_networks(raw);
+  EXPECT(merged.size() == 2);
+  bool secured = false;
+  bool open = false;
+  for (const auto& row : merged) {
+    EXPECT(row.twin);
+    EXPECT(lcos::wifi_row_detail(row).find("Another network uses this name") != std::string::npos);
+    if (row.security == WifiSecurity::Open) {
+      open = true;
+      EXPECT(row.saved_uuid.empty());
+    } else {
+      secured = true;
+      EXPECT(row.saved_uuid == "uuid-corp");
+      EXPECT(row.strength == 60);
+    }
+  }
+  EXPECT(secured && open);
+  lcos::NetConnection saved;
+  saved.uuid = "uuid-corp";
+  saved.wifi = true;
+  saved.ssid = "Corp";
+  saved.key_mgmt = "wpa-psk";
+  EXPECT(lcos::saved_wifi_uuid({saved}, "Corp", WifiSecurity::WpaPsk) == "uuid-corp");
+  EXPECT(lcos::saved_wifi_uuid({saved}, "Corp", WifiSecurity::Wpa3Sae) == "uuid-corp");
+  EXPECT(lcos::saved_wifi_uuid({saved}, "Corp", WifiSecurity::Open).empty());
+}
+
 }  // namespace
 
 int run_review_logic_tests() {
@@ -119,5 +180,7 @@ int run_review_logic_tests() {
   test_connection_argument();
   test_receive_confinement();
   test_bluetooth_plain_errors();
+  test_printer_names();
+  test_wifi_twins();
   return failures;
 }

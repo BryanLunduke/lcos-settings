@@ -170,6 +170,18 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   eap_password_box_->pack_start(eap_secret.grid(), Gtk::PACK_SHRINK);
   eap_box_->pack_start(eap_main.grid(), Gtk::PACK_SHRINK);
   eap_box_->pack_start(*eap_password_box_, Gtk::PACK_SHRINK);
+  // The CA choice is needed to connect at all, so it sits with Username
+  // and Password, not behind More options (TEST-PASS H2).
+  FormGrid eap_ca;
+  ca_.set_hexpand(true);
+  add_pem_filters(ca_, false);
+  if (!initial_.eap.ca_cert.empty()) {
+    ca_.set_filename(initial_.eap.ca_cert);
+  }
+  eap_ca.add("CA certificate", ca_);
+  no_ca_.set_active(initial_.eap.no_ca);
+  eap_ca.add_control(no_ca_);
+  eap_box_->pack_start(eap_ca.grid(), Gtk::PACK_SHRINK);
 
   auto* more = make_vbox(8);
   more->set_margin_top(8);
@@ -185,14 +197,6 @@ ConnectionDialog::ConnectionDialog(Gtk::Window* parent, ConnectionDialogMode mod
   anonymous_.set_text(initial_.eap.anonymous_identity);
   anonymous_.set_placeholder_text("Optional");
   eap.add("Anonymous identity", anonymous_);
-  ca_.set_width_chars(22);
-  add_pem_filters(ca_, false);
-  if (!initial_.eap.ca_cert.empty()) {
-    ca_.set_filename(initial_.eap.ca_cert);
-  }
-  eap.add("CA certificate", ca_);
-  no_ca_.set_active(initial_.eap.no_ca);
-  eap.add_control(no_ca_);
   domain_.set_text(initial_.eap.domain);
   domain_.set_placeholder_text("Optional, such as example.org");
   eap.add("Server domain", domain_);
@@ -408,6 +412,13 @@ bool ConnectionDialog::ask(ConnectionDraft& out) {
     }
     error_.set_text(error);
     error_.show();
+    // A problem with a field behind More options opens it, as Add Printer
+    // does.
+    if (eap_more_.get_visible() && !eap_more_.get_expanded() &&
+        (error.find("certificate") != std::string::npos || error.find("key") != std::string::npos ||
+         error.find("domain") != std::string::npos || error.find("identity") != std::string::npos)) {
+      eap_more_.set_expanded(true);
+    }
   }
 }
 

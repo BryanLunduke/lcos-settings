@@ -638,7 +638,50 @@ std::string wifi_row_detail(const WifiNetwork& network) {
   } else if (!network.saved_uuid.empty()) {
     detail += " · Saved";
   }
+  if (network.twin) {
+    detail += " · Another network uses this name";
+  }
   return detail;
+}
+
+WifiClass wifi_class(WifiSecurity security) {
+  switch (security) {
+    case WifiSecurity::Open:
+    case WifiSecurity::Owe:
+      return WifiClass::Open;
+    case WifiSecurity::Wep:
+      return WifiClass::Wep;
+    case WifiSecurity::WpaPsk:
+    case WifiSecurity::Wpa3Sae:
+      return WifiClass::Personal;
+    case WifiSecurity::Enterprise:
+      return WifiClass::Enterprise;
+  }
+  return WifiClass::Open;
+}
+
+WifiClass wifi_class_for_key_mgmt(const std::string& key_mgmt) {
+  if (key_mgmt == "none" || key_mgmt == "ieee8021x") {
+    return WifiClass::Wep;
+  }
+  if (key_mgmt == "wpa-psk" || key_mgmt == "sae") {
+    return WifiClass::Personal;
+  }
+  if (key_mgmt == "wpa-eap" || key_mgmt == "wpa-eap-suite-b-192") {
+    return WifiClass::Enterprise;
+  }
+  return WifiClass::Open;
+}
+
+std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid,
+                            WifiSecurity security) {
+  std::vector<NetConnection> same;
+  for (const auto& connection : connections) {
+    if (connection.wifi && wifi_class_for_key_mgmt(connection.key_mgmt) == wifi_class(security)) {
+      same.push_back(connection);
+    }
+  }
+  return saved_wifi_uuid(same, ssid);
 }
 
 std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& access_points) {
@@ -647,8 +690,11 @@ std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& acc
     if (point.ssid.empty()) {
       continue;
     }
-    auto found = std::find_if(merged.begin(), merged.end(),
-                              [&](const WifiNetwork& have) { return have.ssid == point.ssid; });
+    // One row per name and kind of security: an open access point with a
+    // secured network's name never takes over that row.
+    auto found = std::find_if(merged.begin(), merged.end(), [&](const WifiNetwork& have) {
+      return have.ssid == point.ssid && wifi_class(have.security) == wifi_class(point.security);
+    });
     if (found == merged.end()) {
       merged.push_back(point);
       continue;
@@ -662,6 +708,13 @@ std::vector<WifiNetwork> merge_wifi_networks(const std::vector<WifiNetwork>& acc
     }
     found->saved_uuid = saved;
     found->active = active;
+  }
+  for (auto& row : merged) {
+    for (const auto& other : merged) {
+      if (&row != &other && row.ssid == other.ssid) {
+        row.twin = true;
+      }
+    }
   }
   std::stable_sort(merged.begin(), merged.end(), [](const WifiNetwork& a, const WifiNetwork& b) {
     if (a.active != b.active) {

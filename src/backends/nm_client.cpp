@@ -428,7 +428,7 @@ NetSnapshot sample_snapshot() {
     network.device_path = "/sample/wlan0";
     network.ap_path = "/sample/ap/" + std::to_string(number++);
     network.active = network.ssid == "LCOS";
-    network.saved_uuid = saved_wifi_uuid(snapshot.connections, network.ssid);
+    network.saved_uuid = saved_wifi_uuid(snapshot.connections, network.ssid, network.security);
     snapshot.wifi.push_back(network);
   }
   return snapshot;
@@ -533,9 +533,10 @@ NetSnapshot NmClient::snapshot(bool sample) const {
     }
   }
   for (auto& network : raw_wifi) {
-    network.saved_uuid = saved_wifi_uuid(snapshot.connections, network.ssid);
+    network.saved_uuid = saved_wifi_uuid(snapshot.connections, network.ssid, network.security);
     for (const auto& connection : snapshot.connections) {
-      if (connection.wifi && connection.active && connection.ssid == network.ssid) {
+      if (connection.wifi && connection.active && connection.ssid == network.ssid &&
+          wifi_class_for_key_mgmt(connection.key_mgmt) == wifi_class(network.security)) {
         network.active = true;
       }
     }
@@ -637,14 +638,30 @@ std::string NmClient::save(const NetConnection& edited, const std::string& passw
     }
   }
   if (set_password && edited.wifi) {
+    // The password goes where this kind of network keeps it (CODE-REVIEW
+    // #7): WPA personal in psk, WEP in wep-key0, enterprise in 802.1X.
+    // An open network is never converted.
     NMSettingWirelessSecurity* security =
         nm_connection_get_setting_wireless_security(NM_CONNECTION(remote));
-    if (security == nullptr) {
-      security = NM_SETTING_WIRELESS_SECURITY(nm_setting_wireless_security_new());
-      nm_connection_add_setting(NM_CONNECTION(remote), NM_SETTING(security));
-      g_object_set(security, NM_SETTING_WIRELESS_SECURITY_KEY_MGMT, "wpa-psk", nullptr);
+    const char* key_mgmt = security != nullptr ? nm_setting_wireless_security_get_key_mgmt(security) : nullptr;
+    const WifiClass kind = wifi_class_for_key_mgmt(key_mgmt != nullptr ? key_mgmt : "");
+    if (security == nullptr || kind == WifiClass::Open) {
+      g_object_unref(client);
+      return "This network is open and has no password. To use a password, forget it and join the secured "
+             "network.";
     }
-    g_object_set(security, NM_SETTING_WIRELESS_SECURITY_PSK, password.c_str(), nullptr);
+    if (kind == WifiClass::Wep) {
+      g_object_set(security, NM_SETTING_WIRELESS_SECURITY_WEP_KEY0, password.c_str(), nullptr);
+    } else if (kind == WifiClass::Enterprise) {
+      NMSetting8021x* eap = nm_connection_get_setting_802_1x(NM_CONNECTION(remote));
+      if (eap == nullptr) {
+        g_object_unref(client);
+        return "This network's sign-in settings are missing. Forget it and join it again.";
+      }
+      g_object_set(eap, NM_SETTING_802_1X_PASSWORD, password.c_str(), nullptr);
+    } else {
+      g_object_set(security, NM_SETTING_WIRELESS_SECURITY_PSK, password.c_str(), nullptr);
+    }
   }
   GError* gerror = nullptr;
   if (!nm_remote_connection_commit_changes(remote, TRUE, nullptr, &gerror)) {

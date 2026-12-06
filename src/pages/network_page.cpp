@@ -239,8 +239,24 @@ NetworkPage::NetworkPage()
     mark_form();
   });
   autoconnect_.signal_toggled().connect(edited);
+  // The saved password is fetched only when asked for (CODE-REVIEW #6):
+  // browsing the page never prompts for it or puts it in a widget.
   show_password_.signal_toggled().connect([this] {
     password_.set_visibility(show_password_.get_active());
+    if (show_password_.get_active() && password_.get_text_length() == 0 && !form_uuid_.empty() &&
+        snapshot_.available) {
+      std::string secret;
+      if (settings_sample()) {
+        secret = "sample-secret";
+      } else if (!client_.wifi_password(form_uuid_, secret).empty()) {
+        secret.clear();
+      }
+      if (!secret.empty()) {
+        Freeze freeze(freeze_);
+        password_.set_text(secret);
+        password_fetched_ = secret;
+      }
+    }
   });
   save->signal_clicked().connect([this] { save_form(); });
   forget->signal_clicked().connect([this] {
@@ -738,7 +754,9 @@ bool NetworkPage::save_form() {
     tell(invalid);
     return false;
   }
-  const bool set_password = edited.wifi && password_.get_text_length() > 0;
+  // Empty means unchanged, and so does the shown saved password itself.
+  const bool set_password = edited.wifi && password_.get_text_length() > 0 &&
+                            std::string(password_.get_text()) != password_fetched_;
   if (baseline_.count(edited.uuid) == 0) {
     if (const NetConnection* current = selected()) {
       Baseline baseline;
@@ -814,18 +832,15 @@ void NetworkPage::fill_form(const NetConnection* connection) {
   }
   gateway_.set_text(connection->gateway);
   dns_.set_text(format_dns_list(connection->dns));
-  wifi_box_->set_visible(connection->wifi);
+  // Only networks with a password get the field; an open network is not
+  // turned into a WPA one by typing here (CODE-REVIEW #7).
+  const WifiClass kind = wifi_class_for_key_mgmt(connection->key_mgmt);
+  wifi_box_->set_visible(connection->wifi && kind != WifiClass::Open);
   password_.set_text("");
+  password_fetched_.clear();
+  password_.set_placeholder_text("Leave empty to keep the saved password");
   show_password_.set_active(false);
   password_.set_visibility(false);
-  if (connection->wifi && snapshot_.available && !settings_sample()) {
-    std::string secret;
-    if (client_.wifi_password(connection->uuid, secret).empty()) {
-      password_.set_text(secret);
-    }
-  } else if (connection->wifi && settings_sample()) {
-    password_.set_text("sample-secret");
-  }
 }
 
 void NetworkPage::refresh(bool keep_form) {

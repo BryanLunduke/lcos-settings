@@ -54,7 +54,20 @@ struct WifiNetwork {
   WifiSecurity security = WifiSecurity::Open;
   bool active = false;
   std::string saved_uuid;
+  // Another row has this SSID with a different kind of security (a
+  // possible look-alike network).
+  bool twin = false;
 };
+
+// Open/OWE, WEP, WPA personal, and enterprise are different networks even
+// with one name (CODE-REVIEW #13).
+enum class WifiClass { Open, Wep, Personal, Enterprise };
+WifiClass wifi_class(WifiSecurity security);
+// From a saved connection's key-mgmt.
+WifiClass wifi_class_for_key_mgmt(const std::string& key_mgmt);
+// The saved connection for this SSID and kind of security.
+std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid,
+                            WifiSecurity security);
 
 struct NetPlugins {
   bool openvpn = false;
