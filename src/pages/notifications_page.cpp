@@ -216,7 +216,6 @@ NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
   log_form.add(_("Log applications"), log_apps_);
   log_form.add_control(log_limit_);
   log_form.add(_("Maximum entries"), log_size_);
-  log_box->pack_start(log_form.grid(), Gtk::PACK_SHRINK);
   auto* log_actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
   log_count_ = make_label(_("No entries"));
   log_count_->set_valign(Gtk::ALIGN_CENTER);
@@ -224,10 +223,12 @@ NotificationsPage::NotificationsPage(XfconfStore& store, Gtk::Window& parent)
   clear_log_->set_halign(Gtk::ALIGN_START);
   log_actions->pack_start(*clear_log_, Gtk::PACK_SHRINK);
   log_actions->pack_start(*log_count_, Gtk::PACK_SHRINK);
-  log_box->pack_start(*log_actions, Gtk::PACK_SHRINK);
+  // Clear log and the count sit in the control column under the fields.
+  log_form.add_control(*log_actions);
   auto* log_note = make_note(
       _("The notification plugin in the panel shows the log. Clear log removes the saved entries."));
-  log_box->pack_start(*log_note, Gtk::PACK_SHRINK);
+  log_form.add_full(*log_note);
+  log_box->pack_start(log_form.grid(), Gtk::PACK_SHRINK);
   log->pack_start(*make_frame(_("Log"), *log_box), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*log), "Log");
 
