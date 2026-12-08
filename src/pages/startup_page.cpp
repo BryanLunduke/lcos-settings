@@ -204,14 +204,13 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
 
   auto* session_page = make_vbox(8);
   session_page->set_border_width(0);
-  auto* general = make_vbox(6);
-  general->pack_start(prompt_, Gtk::PACK_SHRINK);
-  general->pack_start(save_, Gtk::PACK_SHRINK);
-  general->pack_start(chooser_, Gtk::PACK_SHRINK);
-  general->pack_start(show_suspend_, Gtk::PACK_SHRINK);
-  general->pack_start(show_hibernate_, Gtk::PACK_SHRINK);
-  general->pack_start(show_switch_user_, Gtk::PACK_SHRINK);
-  session_page->pack_start(*make_frame(_("Logout"), *general), Gtk::PACK_SHRINK);
+  // Checkboxes in the shared control column, like the other pages.
+  FormGrid general;
+  for (Gtk::CheckButton* check :
+       {&prompt_, &save_, &chooser_, &show_suspend_, &show_hibernate_, &show_switch_user_}) {
+    general.add_control(*check);
+  }
+  session_page->pack_start(*make_frame(_("Logout"), general.grid()), Gtk::PACK_SHRINK);
 
   class NameColumns : public Gtk::TreeModel::ColumnRecord {
    public:
@@ -235,26 +234,24 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
   saved->pack_start(*clear, Gtk::PACK_SHRINK);
   session_page->pack_start(*make_frame(_("Saved sessions"), *saved), Gtk::PACK_SHRINK);
 
-  auto* advanced = make_vbox(6);
+  FormGrid advanced;
   // GNOME and KDE toggles stay hidden unless those desktops are installed.
   // LCOS does not ship them, so an installed system does not show the toggles.
   // gnome-keyring-daemon ships without GNOME. The toggle is for a GNOME session.
   const bool gnome = command_exists("/usr/bin/gnome-session");
   const bool kde = command_exists("/usr/bin/startplasma-x11") || command_exists("/usr/bin/startkde");
   if (gnome) {
-    advanced->pack_start(gnome_, Gtk::PACK_SHRINK);
+    advanced.add_control(gnome_);
   }
   if (kde) {
-    advanced->pack_start(kde_, Gtk::PACK_SHRINK);
+    advanced.add_control(kde_);
   }
-  advanced->pack_start(tcp_, Gtk::PACK_SHRINK);
+  advanced.add_control(tcp_);
   if (!gnome && !kde) {
-    auto* note = make_label(
-        _("GNOME and KDE startup services are not installed, so those options are left out."));
-    note->set_line_wrap(true);
-    advanced->pack_start(*note, Gtk::PACK_SHRINK);
+    advanced.add_control(
+        *make_note(_("GNOME and KDE startup services are not installed, so those options are left out.")));
   }
-  session_page->pack_start(*make_frame(_("Advanced"), *advanced), Gtk::PACK_SHRINK);
+  session_page->pack_start(*make_frame(_("Advanced"), advanced.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*session_page), "Session");
   pack_start(notebook_, Gtk::PACK_EXPAND_WIDGET);
 
