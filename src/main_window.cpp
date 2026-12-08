@@ -404,6 +404,9 @@ MainWindow::MainWindow(XfconfStore& store)
   infobar_reveal_.set_reveal_child(false);
   column->set_hexpand(true);
   column->set_halign(Gtk::ALIGN_FILL);
+  // One gap under the page rule for every page, whether it starts with a
+  // card or a section bar (Desktop used to sit 8 px lower than the rest).
+  stack_.set_margin_top(kCardSpacing);
   column->pack_start(stack_, Gtk::PACK_EXPAND_WIDGET);
   column->pack_start(infobar_reveal_, Gtk::PACK_SHRINK);
   body->pack_start(*column, Gtk::PACK_EXPAND_WIDGET);
@@ -1023,6 +1026,7 @@ void MainWindow::select_nav(int index) {
   load_icons();
   item.page->on_page_shown();
   item.page->align_labels();
+  normalize_card_spacing(*item.page);
   guard_scroll_tree(*item.page);
   if (!suppress_save_ && dump_dir_.empty()) {
     remember_page(item.id);

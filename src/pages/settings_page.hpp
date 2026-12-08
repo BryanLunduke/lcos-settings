@@ -75,15 +75,12 @@ inline void SettingsPage::align_widget(Gtk::Widget& widget) {
       int span = 1;
       gtk_container_child_get(GTK_CONTAINER(grid->gobj()), child.gobj(), "left-attach", &column,
                               "width", &span, nullptr);
-      // Notes added across both columns are not captions.
-      if (column == 0 && span == 1) {
+      // Notes added across both columns are not captions. Only form
+      // captions join the shared column: a fact name on Overview or a
+      // device detail on Power keeps its own natural width, and a long
+      // stream name can no longer widen every page's caption column.
+      if (column == 0 && span == 1 && child.get_data("lcos-form-caption") != nullptr) {
         if (auto* label = dynamic_cast<Gtk::Label*>(&child)) {
-          if (label->get_text().find('\n') == Glib::ustring::npos) {
-            label->set_line_wrap(true);
-            label->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
-            label->set_width_chars(22);
-            label->set_max_width_chars(22);
-          }
           label->set_xalign(0);
           label_group_->add_widget(*label);
         }

@@ -53,7 +53,7 @@ void install_css() {
       "  border: 1px solid alpha(@theme_fg_color, 0.12);"
       "  border-radius: 8px;"
       "  padding: 8px 14px 10px 8px;"
-      "  margin-top: 8px;"
+      "  margin-top: 0;"
       "}"
       "box.lcos-group label.lcos-group-title { margin-left: 4px; }"
       "label.lcos-badge {"
@@ -84,6 +84,9 @@ void install_css() {
       "button.lcos-row-action label { color: @theme_fg_color; }"
       "button.lcos-row-action:disabled label { color: alpha(@theme_fg_color, 0.4); }"
       "button.lcos-row-more { padding: 0 7px; }"
+      // UI clean-up 12/7: Connect and Disconnect, Pair, Options… share a
+      // minimum width so a column of row buttons lines up.
+      "button.lcos-row-action:not(.lcos-row-more) { min-width: 64px; }"
       "button.lcos-mute { padding: 2px 4px; min-width: 0; min-height: 0; }"
       "label.lcos-code { font-size: 26px; font-weight: 700; letter-spacing: 2px; color: @theme_fg_color; }"
       "expander.lcos-more title label { color: @theme_fg_color; }"
@@ -123,6 +126,9 @@ void install_css() {
       "  background-color: @theme_base_color; color: alpha(@theme_fg_color, 0.45); }"
       ".lcos-volume label { min-width: 3.2em; margin-left: 8px; }"
       "scale.lcos-scale label { margin-left: 10px; min-width: 3em; }"
+      // UI clean-up 12/7: every form slider gives its value the same width,
+      // so the troughs on one card end at the same x.
+      "scale.lcos-form-scale value { min-width: 3.6em; }"
       // TEST-PASS L13/L14: one value width for every sound slider and the
       // input level, so their troughs are the same length.
       "scale.lcos-sound-scale value { min-width: 6.5em; margin-left: 8px; }"
@@ -134,6 +140,11 @@ void install_css() {
       // TEST-PASS L43: the theme paints every disabled widget's background
       // grey; on a slider that is a band across the whole row.
       "scale:disabled { background-color: transparent; background-image: none; }"
+      // The same for a disabled checkbox or radio: no grey band across the
+      // card behind "Keep urgent windows blinking repeatedly".
+      "checkbutton:disabled, radiobutton:disabled { background-color: transparent; background-image: none; }"
+      // A gutter between an entry's leading icon and its text (Language).
+      "entry image.left { margin-right: 6px; }"
       "entry.lcos-search image { color: @theme_fg_color; }"
       // A gutter between the magnifier and "Search settings".
       "entry.lcos-search { padding-left: 6px; }"
