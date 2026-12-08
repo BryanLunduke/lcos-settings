@@ -32,7 +32,10 @@ Gtk::Image* small_icon(const char* name, const char* fallback = nullptr) {
 }
 
 // Icon, a dim kind ("Wired"), the connection name, and one state pill.
-Gtk::Box* link_row(const char* icon, const char* caption, Gtk::Label** title, Gtk::Label** pill) {
+// The names share one width, so the pills of both rows start at the same x
+// even when one row has no connection name.
+Gtk::Box* link_row(const char* icon, const char* caption, Gtk::Label** title, Gtk::Label** pill,
+                   const Glib::RefPtr<Gtk::SizeGroup>& names) {
   auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 10));
   row->set_margin_top(2);
   row->set_margin_bottom(2);
@@ -42,6 +45,7 @@ Gtk::Box* link_row(const char* icon, const char* caption, Gtk::Label** title, Gt
   *title = make_label("—");
   (*title)->get_style_context()->add_class("lcos-strong");
   (*title)->set_ellipsize(Pango::ELLIPSIZE_END);
+  names->add_widget(**title);
   *pill = make_pill({"—", PillTone::Neutral});
   row->pack_start(*small_icon(icon), Gtk::PACK_SHRINK);
   row->pack_start(*kind, Gtk::PACK_SHRINK);
@@ -90,8 +94,10 @@ NetworkPage::NetworkPage()
   page->pack_start(*banner, Gtk::PACK_SHRINK);
   page->set_margin_bottom(16);
   auto* links = make_vbox(4);
-  links->pack_start(*link_row("network-wired", "Wired", &wired_, &wired_pill_), Gtk::PACK_SHRINK);
-  links->pack_start(*link_row("network-wireless", "Wi-Fi", &wifi_, &wifi_pill_), Gtk::PACK_SHRINK);
+  auto link_names = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
+  links->pack_start(*link_row("network-wired", "Wired", &wired_, &wired_pill_, link_names), Gtk::PACK_SHRINK);
+  links->pack_start(*link_row("network-wireless", "Wi-Fi", &wifi_, &wifi_pill_, link_names),
+                    Gtk::PACK_SHRINK);
   page->pack_start(*make_frame(_("Status"), *links), Gtk::PACK_SHRINK);
 
   // Each row carries its own Connect or Disconnect; double-click still joins.

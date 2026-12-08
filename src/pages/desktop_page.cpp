@@ -198,7 +198,6 @@ void DesktopPage::thumb_loop(const std::shared_ptr<WallpaperThumbs>& box) {
 DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
     : store_(store), randr_(randr) {
   begin_mnemonic_page();
-  notebook_.set_margin_top(10);
   pack_start(notebook_, Gtk::PACK_EXPAND_WIDGET);
   thumbs_ = std::make_shared<WallpaperThumbs>();
   thumbs_->page = this;
@@ -261,22 +260,13 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   swatches->pack_start(color1_, Gtk::PACK_SHRINK);
   swatches->pack_start(color2_, Gtk::PACK_SHRINK);
   color2_.set_no_show_all(true);
-  FormGrid look(108);
-  look.set_label_width(100);
-  auto narrow = [](Gtk::Label* label) {
-    if (label == nullptr) {
-      return;
-    }
-    label->set_size_request(84, -1);
-    label->set_width_chars(11);
-    label->set_max_width_chars(12);
-    label->set_line_wrap(false);
-  };
-  narrow(look.add(_("Fit"), style_));
-  narrow(look.add(_("Colors"), color_style_));
-  narrow(look.add(_("Background"), *swatches));
+  // The wallpaper settings use the shared caption column, like every
+  // other page, instead of a narrower one of their own.
+  FormGrid look;
+  look.add(_("Fit"), style_);
+  look.add(_("Colors"), color_style_);
+  look.add(_("Background"), *swatches);
   monitor_caption_ = look.add(_("Monitor"), monitor_);
-  narrow(monitor_caption_);
   settings->pack_start(look.grid(), Gtk::PACK_SHRINK);
 
   cycle_.set_label(_("Change the background on a timer"));
@@ -291,18 +281,18 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   cycle_timer_.set_range(1, 999);
   cycle_timer_.set_increments(1, 10);
   cycle_timer_.set_digits(0);
-  FormGrid cycle_form(108);
-  cycle_form.set_label_width(100);
+  FormGrid cycle_form;
   cycle_form.add_control(cycle_);
-  narrow(cycle_form.add(_("Every"), cycle_period_));
-  narrow(cycle_form.add(_("Amount"), cycle_timer_));
+  cycle_form.add(_("Every"), cycle_period_);
+  cycle_form.add(_("Amount"), cycle_timer_);
   cycle_form.add_control(cycle_random_);
   // TEST-PASS M16: the picture gallery comes right after the look
   // settings; the slideshow card follows it.
   auto* slideshow = make_frame(_("Slideshow"), cycle_form.grid());
   top->pack_start(*preview_col, Gtk::PACK_SHRINK);
   top->pack_start(*settings, Gtk::PACK_SHRINK);
-  page_box->pack_start(*top, Gtk::PACK_SHRINK);
+  // The preview and its settings sit in one card, like the other pages.
+  page_box->pack_start(*make_frame(_("Wallpaper"), *top), Gtk::PACK_SHRINK);
   // The shared 24-character cap is the maximum. These sit in the narrow
   // wallpaper column, so the requested width is a little under that cap.
   auto tighten = [](Gtk::ComboBox& combo) {
@@ -324,8 +314,12 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   cap_combo_width(folder_combo_);
   add_picture_.set_label(_("Add Picture…"));
   add_picture_.set_halign(Gtk::ALIGN_START);
-  right->pack_start(folder_combo_, Gtk::PACK_SHRINK);
-  right->pack_start(add_picture_, Gtk::PACK_SHRINK);
+  add_picture_.set_valign(Gtk::ALIGN_CENTER);
+  // The folder and Add Picture share one row above the gallery.
+  auto* source_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+  source_row->pack_start(folder_combo_, Gtk::PACK_SHRINK);
+  source_row->pack_start(add_picture_, Gtk::PACK_SHRINK);
+  right->pack_start(*source_row, Gtk::PACK_SHRINK);
   images_.set_selection_mode(Gtk::SELECTION_SINGLE);
   images_.set_homogeneous(true);
   images_.set_row_spacing(8);
@@ -347,7 +341,7 @@ DesktopPage::DesktopPage(XfconfStore& store, XrandrBackend& randr)
   image_scroll->add(images_);
   image_scroll->set_min_content_height(230);
   right->pack_start(*image_scroll, Gtk::PACK_EXPAND_WIDGET);
-  page_box->pack_start(*right, Gtk::PACK_EXPAND_WIDGET);
+  page_box->pack_start(*make_frame(_("Pictures"), *right), Gtk::PACK_SHRINK);
   page_box->pack_start(*slideshow, Gtk::PACK_SHRINK);
   images_.signal_size_allocate().connect([this](Gtk::Allocation& allocation) {
     if (allocation.get_width() < 80) {
@@ -835,10 +829,17 @@ void DesktopPage::scan_folder() {
     const auto slash = path.find_last_of('/');
     const std::string filename = slash == std::string::npos ? path : path.substr(slash + 1);
     auto* name = make_label(wallpaper_display_name(path));
-    name->set_ellipsize(Pango::ELLIPSIZE_MIDDLE);
+    // Two centred lines before an ellipsis, so a long file name is
+    // readable instead of cut in the middle after a few letters.
+    name->set_line_wrap(true);
+    name->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+    name->set_lines(2);
+    name->set_ellipsize(Pango::ELLIPSIZE_END);
     name->set_justify(Gtk::JUSTIFY_CENTER);
+    name->set_xalign(0.5);
     name->set_hexpand(false);
     name->set_halign(Gtk::ALIGN_CENTER);
+    name->set_width_chars(14);
     name->set_max_width_chars(16);
     name->set_tooltip_text(filename);
     name->get_style_context()->add_class("lcos-thumb-name");
@@ -1406,7 +1407,9 @@ void DesktopPage::build_icons() {
   file_icons_->pack_start(show_device_removable_, Gtk::PACK_SHRINK);
   file_icons_->pack_start(show_network_, Gtk::PACK_SHRINK);
   file_icons_->pack_start(show_unknown_, Gtk::PACK_SHRINK);
-  page->pack_start(*make_frame(_("File and launcher icons"), *file_icons_), Gtk::PACK_SHRINK);
+  FormGrid file_form;
+  file_form.add_control(*file_icons_);
+  page->pack_start(*make_frame(_("File and launcher icons"), file_form.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*page), "Icons");
 
   icon_style_.signal_changed().connect([this] {
@@ -1574,27 +1577,33 @@ void DesktopPage::build_menus() {
 
   auto* page = make_vbox(8);
   page->set_border_width(0);
-  page->pack_start(menu_show_, Gtk::PACK_SHRINK);
+  // Two cards with the checkboxes in the shared control column; options
+  // that depend on the box above them step in by the nested indent.
   menu_options_ = make_vbox(6);
   menu_options_->pack_start(menu_icons_, Gtk::PACK_SHRINK);
-  menu_options_->set_margin_start(18);
-  page->pack_start(*menu_options_, Gtk::PACK_SHRINK);
-  page->pack_start(winlist_show_, Gtk::PACK_SHRINK);
+  menu_options_->set_margin_start(kNestedIndent);
+  FormGrid desktop_menu;
+  desktop_menu.add_control(menu_show_);
+  desktop_menu.add_control(*menu_options_);
+  page->pack_start(*make_frame(_("Desktop menu"), desktop_menu.grid()), Gtk::PACK_SHRINK);
   winlist_options_ = make_vbox(6);
-  winlist_options_->set_margin_start(18);
+  winlist_options_->set_margin_start(kNestedIndent);
   winlist_options_->pack_start(winlist_icons_, Gtk::PACK_SHRINK);
   winlist_options_->pack_start(winlist_all_, Gtk::PACK_SHRINK);
   winlist_options_->pack_start(winlist_sticky_, Gtk::PACK_SHRINK);
   winlist_options_->pack_start(winlist_urgent_, Gtk::PACK_SHRINK);
   winlist_options_->pack_start(winlist_names_, Gtk::PACK_SHRINK);
   winlist_name_options_ = make_vbox(6);
-  winlist_name_options_->set_margin_start(18);
+  winlist_name_options_->set_margin_start(kNestedIndent);
   winlist_name_options_->pack_start(winlist_submenus_, Gtk::PACK_SHRINK);
   winlist_options_->pack_start(*winlist_name_options_, Gtk::PACK_SHRINK);
   // LCOS stays on one workspace, so add and remove are not offered.
   winlist_add_.set_no_show_all(true);
   winlist_add_.hide();
-  page->pack_start(*winlist_options_, Gtk::PACK_SHRINK);
+  FormGrid window_menu;
+  window_menu.add_control(winlist_show_);
+  window_menu.add_control(*winlist_options_);
+  page->pack_start(*make_frame(_("Window list menu"), window_menu.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*page), "Menus");
 
   menu_show_.signal_toggled().connect([this] {

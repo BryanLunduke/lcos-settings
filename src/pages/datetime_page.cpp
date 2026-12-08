@@ -111,10 +111,14 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   zone_box->pack_start(*set_zone, Gtk::PACK_SHRINK);
   scroll_page->pack_start(*make_frame(_("Time zone"), *zone_box), Gtk::PACK_SHRINK);
 
-  auto* set_box = make_vbox(6);
-  set_box->pack_start(ntp_, Gtk::PACK_SHRINK);
-  set_box->pack_start(calendar_, Gtk::PACK_SHRINK);
-  FormGrid clock_form(80);
+  // The switch, the date, the time fields, and Set share the caption and
+  // control columns of the other pages.
+  auto* set_box = make_vbox(8);
+  FormGrid date_form;
+  date_form.add_control(ntp_);
+  date_form.add(_("Date"), calendar_)->set_valign(Gtk::ALIGN_START);
+  set_box->pack_start(date_form.grid(), Gtk::PACK_SHRINK);
+  FormGrid clock_form;
   clock_form.add(_("Hour"), hour_);
   clock_form.add(_("Minute"), minute_);
   clock_form.add(_("Second"), second_);
@@ -123,20 +127,21 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   auto* set_button = Gtk::manage(new Gtk::Button("Set date and time"));
   set_button->set_halign(Gtk::ALIGN_START);
   set_time_ = set_button;
-  set_box->pack_start(*set_button, Gtk::PACK_SHRINK);
+  FormGrid set_form;
+  set_form.add_control(*set_button);
   // TEST-PASS L44: wraps inside the card and says what it means for you.
   auto* ntp_note = make_note(
       _("Automatic time keeps the clock right over the internet. Turn it off to set the date and time by hand."));
-  set_box->pack_start(*ntp_note, Gtk::PACK_SHRINK);
+  set_form.add_full(*ntp_note);
+  set_box->pack_start(set_form.grid(), Gtk::PACK_SHRINK);
   scroll_page->pack_start(*make_frame(_("Date and time"), *set_box), Gtk::PACK_SHRINK);
 
-  auto* format_box = make_vbox(6);
-  format_box->pack_start(hour24_, Gtk::PACK_SHRINK);
-  format_box->pack_start(hour12_, Gtk::PACK_SHRINK);
-  clock_note_ = make_label("");
-  clock_note_->set_line_wrap(true);
-  format_box->pack_start(*clock_note_, Gtk::PACK_SHRINK);
-  scroll_page->pack_start(*make_frame(_("Panel clock"), *format_box), Gtk::PACK_SHRINK);
+  FormGrid format_form;
+  format_form.add_control(hour24_);
+  format_form.add_control(hour12_);
+  clock_note_ = make_note("");
+  format_form.add_control(*clock_note_);
+  scroll_page->pack_start(*make_frame(_("Panel clock"), format_form.grid()), Gtk::PACK_SHRINK);
   pack_start(*make_page_scroll(*scroll_page), Gtk::PACK_EXPAND_WIDGET);
 
   search_.signal_changed().connect([this] { show_zones(); });

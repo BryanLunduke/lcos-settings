@@ -92,7 +92,8 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
   auto* reset = Gtk::manage(new Gtk::Button("Reset to defaults"));
   reset->set_halign(Gtk::ALIGN_START);
   reset->set_tooltip_text(_("Put this device's pointer settings back to the defaults"));
-  device_form.add_full(*reset);
+  // In the control column, like the buttons inside other forms.
+  device_form.add_control(*reset);
   reset->signal_clicked().connect([this] {
     const PointerDevice* device = current();
     if (device == nullptr || device->xfconf_name.empty()) {

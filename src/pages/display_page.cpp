@@ -263,7 +263,8 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
     });
   });
 
-  arrange_.set_margin_top(18);
+  // The page column already leaves kCardSpacing under the page rule.
+  arrange_.set_margin_top(0);
   arrange_.set_size_request(-1, 196);
   arrange_.set_hexpand(true);
   arrange_.get_style_context()->add_class("lcos-arrange");
@@ -277,7 +278,7 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   right->pack_start(arrange_, Gtk::PACK_SHRINK);
 
   auto* arrange_tools = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
-  arrange_tools->set_margin_top(12);
+  arrange_tools->set_margin_top(0);
   auto* hint = make_label(_("Drag the displays to match how they sit on your desk."));
   hint->set_hexpand(true);
   hint->set_ellipsize(Pango::ELLIPSIZE_END);
@@ -311,18 +312,15 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
 
   auto* selected_group = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
   selected_group->get_style_context()->add_class("lcos-group");
-  selected_group->set_margin_top(18);
+  selected_group->set_margin_top(0);
   auto* head = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 10));
   output_heading_ = Gtk::manage(new Gtk::Label("Display"));
   output_heading_->set_halign(Gtk::ALIGN_START);
   output_heading_->set_ellipsize(Pango::ELLIPSIZE_END);
   output_heading_->get_style_context()->add_class("lcos-group-title");
-  auto* rule = Gtk::manage(new Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL));
-  rule->get_style_context()->add_class("lcos-rule");
-  rule->set_hexpand(true);
-  rule->set_valign(Gtk::ALIGN_CENTER);
+  // Title only, like every other card (make_frame): the card's own border
+  // is the boundary, so the old rule beside the title is gone.
   head->pack_start(*output_heading_, Gtk::PACK_SHRINK);
-  head->pack_start(*rule, Gtk::PACK_EXPAND_WIDGET);
   selected_group->pack_start(*head, Gtk::PACK_SHRINK);
 
   FormGrid form;
@@ -373,7 +371,9 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   scale_popover_->add(*pop);
   custom_scale_->signal_clicked().connect([this] { scale_popover_->popup(); });
   scale_row->pack_start(*linked, Gtk::PACK_SHRINK);
-  scale_row->pack_end(*custom_scale_, Gtk::PACK_SHRINK);
+  // Custom… follows the presets instead of sitting at the far edge.
+  custom_scale_->set_valign(Gtk::ALIGN_START);
+  scale_row->pack_start(*custom_scale_, Gtk::PACK_SHRINK);
   form.add(_("Scale"), *scale_row);
   form.add(_("Rotation"), rotation_);
   form.add(_("Reflection"), reflection_);
@@ -385,9 +385,11 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   y_pos_.set_digits(0);
   form.add(_("Position X"), x_pos_);
   form.add(_("Position Y"), y_pos_);
+  // The same insets make_frame() gives every other card body.
   form.grid().set_margin_start(12);
-  form.grid().set_margin_end(8);
-  form.grid().set_margin_top(12);
+  form.grid().set_margin_end(6);
+  form.grid().set_margin_top(8);
+  form.grid().set_margin_bottom(4);
   selected_group->pack_start(form.grid(), Gtk::PACK_SHRINK);
   right->pack_start(*selected_group, Gtk::PACK_SHRINK);
 

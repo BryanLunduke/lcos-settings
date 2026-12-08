@@ -57,9 +57,32 @@
 namespace lcos {
 
 // One caption column for every page, so the controls start at the same x.
-constexpr int kFormLabelWidth = 188;
+// A longer caption wraps inside this width instead of widening the column.
+constexpr int kFormLabelWidth = 200;
 constexpr int kDialogMargin = 12;
 constexpr int kDialogSpacing = 8;
+// Shared page rhythm: the gap between cards, between the page rule and the
+// first card or section bar, and between a section bar and its first card.
+constexpr int kCardSpacing = 12;
+// Narrowest combo, so an empty or one-word combo matches the others.
+constexpr int kComboMinWidth = 160;
+// Nested options (a checkbox that depends on the one above) step in by this.
+constexpr int kNestedIndent = 24;
+
+// A form caption. Its width is the caption column, never more: a long
+// caption wraps, so it cannot push every control on the page to the right
+// (the shared size group used to grow with the widest caption seen so far).
+class CaptionLabel : public Gtk::Label {
+ public:
+  explicit CaptionLabel(const Glib::ustring& text) : Gtk::Label(text) {}
+
+ protected:
+  void get_preferred_width_vfunc(int& minimum_width, int& natural_width) const override {
+    Gtk::Label::get_preferred_width_vfunc(minimum_width, natural_width);
+    minimum_width = std::min(minimum_width, kFormLabelWidth);
+    natural_width = std::min(std::max(natural_width, minimum_width), kFormLabelWidth);
+  }
+};
 
 inline Gtk::Label* make_label(const Glib::ustring& text) {
   auto* label = Gtk::manage(new Gtk::Label(text));
@@ -437,6 +460,9 @@ inline void prepare_dialog(Gtk::Dialog& dialog) {
 }
 
 inline void configure_scale(Gtk::Scale& scale) {
+  // One value width for form sliders, so "20", "500", and "1200" all end
+  // their troughs at the same x.
+  scale.get_style_context()->add_class("lcos-form-scale");
   scale.set_value_pos(Gtk::POS_RIGHT);
   scale.set_hexpand(true);
   scale.set_halign(Gtk::ALIGN_FILL);
@@ -446,6 +472,14 @@ inline void configure_scale(Gtk::Scale& scale) {
 // to the window edge. The popup matches the button.
 inline void cap_combo_width(Gtk::ComboBox& combo) {
   combo.set_can_focus(true);
+  // An empty combo (no input device yet) is as wide as a short one instead
+  // of shrinking to its arrow.
+  int request_w = 0;
+  int request_h = 0;
+  combo.get_size_request(request_w, request_h);
+  if (request_w < kComboMinWidth) {
+    combo.set_size_request(kComboMinWidth, request_h);
+  }
   combo.set_hexpand(false);
   combo.set_halign(Gtk::ALIGN_START);
   combo.set_valign(Gtk::ALIGN_CENTER);
@@ -480,16 +514,30 @@ inline void fit_tree_view(Gtk::TreeView& view) {
     if (column == nullptr) {
       continue;
     }
-    column->set_resizable(true);
-    column->set_expand(true);
-    column->set_sizing(Gtk::TREE_VIEW_COLUMN_FIXED);
-    column->set_min_width(48);
-    column->set_fixed_width(120);
+    bool has_text = false;
     for (auto* cell : column->get_cells()) {
       if (auto* text = dynamic_cast<Gtk::CellRendererText*>(cell)) {
         text->property_ellipsize() = Pango::ELLIPSIZE_END;
+        has_text = true;
       }
     }
+    column->set_sizing(Gtk::TREE_VIEW_COLUMN_FIXED);
+    if (!has_text) {
+      // A checkbox or icon column stays narrow, so the text columns get
+      // the room instead of a wide empty column with a centred tick.
+      column->set_resizable(false);
+      column->set_expand(false);
+      column->set_min_width(28);
+      // A width the page already chose (the 28 px icon column) is kept;
+      // otherwise the header word ("On") and a checkbox fit in 44 px.
+      const int chosen = column->get_fixed_width();
+      column->set_fixed_width(chosen > 0 ? std::min(chosen, 48) : 44);
+      continue;
+    }
+    column->set_resizable(true);
+    column->set_expand(true);
+    column->set_min_width(48);
+    column->set_fixed_width(120);
   }
 }
 
@@ -524,7 +572,7 @@ class SectionNotebook : public Gtk::Box {
   SectionNotebook() : Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0) {
     bar_.get_style_context()->add_class("lcos-sections");
     bar_.set_halign(Gtk::ALIGN_START);
-    bar_.set_margin_bottom(10);
+    bar_.set_margin_bottom(kCardSpacing);
     stack_.set_vexpand(true);
     stack_.set_hexpand(true);
     pack_start(bar_, Gtk::PACK_SHRINK);
@@ -736,7 +784,9 @@ inline void guard_scroll_tree(Gtk::Widget& widget) {
 inline Gtk::Box* make_frame(const Glib::ustring& title, Gtk::Widget& child) {
   auto* frame = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
   frame->get_style_context()->add_class("lcos-group");
-  frame->set_margin_top(4);
+  // No margin of its own: normalize_card_spacing() gives every column of
+  // cards the same kCardSpacing gap.
+  frame->set_margin_top(0);
   auto* head = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 10));
   auto* label = Gtk::manage(new Gtk::Label(title));
   label->set_halign(Gtk::ALIGN_START);
@@ -751,6 +801,27 @@ inline Gtk::Box* make_frame(const Glib::ustring& title, Gtk::Widget& child) {
   frame->pack_start(*head, Gtk::PACK_SHRINK);
   frame->pack_start(child, Gtk::PACK_SHRINK);
   return frame;
+}
+
+// Every vertical box that holds cards uses the same gap between them, so the
+// rhythm does not depend on which helper or page built the column.
+inline void normalize_card_spacing(Gtk::Widget& widget) {
+  if (auto* box = dynamic_cast<Gtk::Box*>(&widget)) {
+    if (box->get_orientation() == Gtk::ORIENTATION_VERTICAL) {
+      bool holds_card = false;
+      box->foreach ([&](Gtk::Widget& child) {
+        if (child.get_style_context()->has_class("lcos-group")) {
+          holds_card = true;
+        }
+      });
+      if (holds_card) {
+        box->set_spacing(kCardSpacing);
+      }
+    }
+  }
+  if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+    container->foreach ([](Gtk::Widget& child) { normalize_card_spacing(child); });
+  }
 }
 
 // A small rounded status badge ("Connected", "Default", "Paused") in the
@@ -964,7 +1035,9 @@ class FormGrid {
 
   Gtk::Label* add(const Glib::ustring& caption, Gtk::Widget& widget) {
     const Glib::ustring marked = mnemonic_label(caption);
-    auto* label = Gtk::manage(new Gtk::Label(marked));
+    auto* label = Gtk::manage(new CaptionLabel(marked));
+    // Marks the caption for SettingsPage::align_labels().
+    label->set_data("lcos-form-caption", label->gobj());
     label->set_halign(Gtk::ALIGN_START);
     label->set_valign(Gtk::ALIGN_CENTER);
     label->set_xalign(0);
@@ -973,16 +1046,12 @@ class FormGrid {
     }
     label->set_mnemonic_widget(widget);
     label->set_size_request(label_width_, -1);
-    // A caption with an explicit line break keeps a parenthetical on its
-    // own line instead of wrapping in the middle of the phrase.
-    if (caption.find('\n') != Glib::ustring::npos) {
-      label->set_line_wrap(false);
-    } else {
-      label->set_line_wrap(true);
-      label->set_line_wrap_mode(Pango::WRAP_WORD);
-      label->set_width_chars(22);
-      label->set_max_width_chars(22);
-    }
+    // Every caption wraps inside the shared column. An explicit line break
+    // still keeps a parenthetical on its own line.
+    label->set_line_wrap(true);
+    label->set_line_wrap_mode(Pango::WRAP_WORD_CHAR);
+    label->set_width_chars(22);
+    label->set_max_width_chars(30);
     // Combos, scales, and text entries use the control column. A box is
     // filled so a scale or field packed inside it can still grow. Spins
     // and colour buttons stay at their natural width.
@@ -1037,13 +1106,17 @@ class FormGrid {
 
   void add_full(Gtk::Widget& widget) {
     widget.set_hexpand(true);
+    // A note inside a form starts at the caption edge, like the captions.
+    if (widget.get_style_context()->has_class("lcos-note")) {
+      widget.set_margin_start(0);
+    }
     guard_scroll_unless_focused(widget);
     grid_->attach(widget, 0, row_, 2, 1);
     ++row_;
   }
 
   // Checkbox or button aligned with the control column, not the labels.
-  // The spacer keeps the caption column at 188 px even when this grid has
+  // The spacer keeps the caption column at kFormLabelWidth even when this grid has
   // no captions, so a checkbox-only group lines up with the other pages.
   void add_control(Gtk::Widget& widget) {
     auto* spacer = Gtk::manage(new Gtk::Box());
@@ -1053,6 +1126,11 @@ class FormGrid {
     grid_->attach(*spacer, 0, row_, 1, 1);
     widget.set_hexpand(true);
     widget.set_halign(Gtk::ALIGN_START);
+    if (widget.get_style_context()->has_class("lcos-note")) {
+      // A note about a checkbox-only group starts under the checkbox.
+      widget.set_margin_start(0);
+      widget.set_halign(Gtk::ALIGN_FILL);
+    }
     if (auto* check = dynamic_cast<Gtk::CheckButton*>(&widget)) {
       // A long sentence must wrap inside the card. The natural width of an
       // unwrapped checkbox is what cuts the right border off a narrow page.

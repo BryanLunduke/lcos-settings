@@ -260,7 +260,8 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
       form.add(_("When laptop lid is closed"), *lid_action);
     }
     form.add(_("Power profile"), *profile);
-    page->pack_start(form.grid(), Gtk::PACK_SHRINK);
+    // In a card, like the rest of the page, instead of loose on the tab.
+    page->pack_start(*make_frame(_("Sleep and power"), form.grid()), Gtk::PACK_SHRINK);
     const char* inactive_key = on_battery ? "inactivity-on-battery" : "inactivity-on-ac";
     const char* mode_key =
         on_battery ? "inactivity-sleep-mode-on-battery" : "inactivity-sleep-mode-on-ac";
@@ -312,7 +313,10 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   auto* lock = Gtk::manage(new Gtk::CheckButton("Lock the screen when the computer sleeps"));
   lock->set_tooltip_text(_("The screen is locked when the computer goes to sleep or hibernates."));
   auto* saver_box = make_vbox(8);
-  saver_box->pack_start(*lock, Gtk::PACK_SHRINK);
+  // The two switches sit in the control column, over Start after.
+  FormGrid saver_switches;
+  saver_switches.add_control(*lock);
+  saver_box->pack_start(saver_switches.grid(), Gtk::PACK_SHRINK);
   auto* saver_on = Gtk::manage(new Gtk::CheckButton("Turn the screen saver on"));
   auto* saver_delay = Gtk::manage(new Gtk::SpinButton());
   saver_delay->set_range(1, 240);
@@ -322,7 +326,7 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   set_accessible_name(*saver_delay, "Start the screen saver after");
   auto* saver_lock = Gtk::manage(new Gtk::CheckButton("Lock the screen with the saver"));
   // On its own at the start of the card, like the Lock checkbox above it.
-  saver_box->pack_start(*saver_on, Gtk::PACK_SHRINK);
+  saver_switches.add_control(*saver_on);
   // Everything below only matters while the saver is on, so it is hidden,
   // not just greyed out, while the saver is off.
   auto* saver_details = make_vbox(8);
@@ -478,23 +482,21 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     }
     store_.set_int(kSaver, "/lock/saver-activation/delay", std::max(0, lock_delay->get_value_as_int()));
   });
-  auto* logind = make_vbox(6);
+  FormGrid logind;
   auto* handle_power = Gtk::manage(new Gtk::CheckButton("Let the system handle the _power key", true));
   auto* handle_suspend = Gtk::manage(new Gtk::CheckButton("Let the system handle the _sleep key", true));
   auto* handle_hibernate =
       Gtk::manage(new Gtk::CheckButton("Let the system handle the _hibernate key", true));
   auto* handle_lid = Gtk::manage(new Gtk::CheckButton("Let the system handle closing the _lid", true));
-  logind->pack_start(*handle_power, Gtk::PACK_SHRINK);
-  logind->pack_start(*handle_suspend, Gtk::PACK_SHRINK);
-  logind->pack_start(*handle_hibernate, Gtk::PACK_SHRINK);
-  logind->pack_start(*handle_lid, Gtk::PACK_SHRINK);
-  auto* logind_note = make_label(
+  logind.add_control(*handle_power);
+  logind.add_control(*handle_suspend);
+  logind.add_control(*handle_hibernate);
+  logind.add_control(*handle_lid);
+  // A note like the other cards' notes, not body text.
+  logind.add_control(*make_note(
       "Leave these off so the settings on this page decide what the keys and the lid do. Turn one on only if "
-      "the login system (elogind) should handle it instead.");
-  logind_note->set_line_wrap(true);
-  logind_note->set_max_width_chars(70);
-  logind->pack_start(*logind_note, Gtk::PACK_SHRINK);
-  system->pack_start(*make_frame(_("Power keys and lid"), *logind), Gtk::PACK_SHRINK);
+      "the login system (elogind) should handle it instead."));
+  system->pack_start(*make_frame(_("Power keys and lid"), logind.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*scrolled(*system), "System");
 
   auto make_display = [&](bool on_battery, Gtk::SpinButton*& blank_out, Gtk::SpinButton*& off_out) {
@@ -540,16 +542,16 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
   display->set_border_width(0);
   auto* presentation = Gtk::manage(new Gtk::CheckButton("_Presentation mode", true));
   presentation->set_tooltip_text(_("Keeps the display awake and stops inactivity actions while you present."));
-  display->pack_start(*presentation, Gtk::PACK_SHRINK);
   auto* dpms_enabled = Gtk::manage(new Gtk::CheckButton("Enable display _power management", true));
-  display->pack_start(*dpms_enabled, Gtk::PACK_SHRINK);
-  auto* mode_row = make_vbox(8);
+  // The switches and the blanking mode share one card and the shared
+  // caption and control columns.
   FormGrid mode_form(220);
+  mode_form.add_control(*presentation);
+  mode_form.add_control(*dpms_enabled);
   auto* sleep_mode = Gtk::manage(new Gtk::ComboBoxText());
   fill_power_choices(*sleep_mode, PowerChoiceKind::Dpms, caps);
   mode_form.add(_("_Blanking mode"), *sleep_mode);
-  mode_row->pack_start(mode_form.grid(), Gtk::PACK_SHRINK);
-  display->pack_start(*mode_row, Gtk::PACK_SHRINK);
+  display->pack_start(*make_frame(_("Display"), mode_form.grid()), Gtk::PACK_SHRINK);
   auto* display_stack = Gtk::manage(new Gtk::Stack());
   auto* display_switcher = Gtk::manage(new Gtk::StackSwitcher());
   display_switcher->set_stack(*display_stack);

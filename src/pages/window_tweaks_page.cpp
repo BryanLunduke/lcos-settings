@@ -23,15 +23,6 @@ void prepare_opacity(Gtk::Scale& scale) {
   scale.get_style_context()->add_class("lcos-scale");
 }
 
-void widen_caption(Gtk::Label* caption) {
-  if (caption == nullptr) {
-    return;
-  }
-  caption->set_line_wrap(false);
-  caption->set_width_chars(36);
-  caption->set_max_width_chars(40);
-  caption->set_size_request(248, -1);
-}
 
 }  // namespace
 
@@ -99,12 +90,13 @@ WindowTweaksPage::WindowTweaksPage(XfconfStore& store)
   auto* cycling = make_vbox(8);
   cycling->set_border_width(0);
   // TEST-PASS L43: each tab groups its options in cards like other pages.
+  // The checkboxes sit in the shared control column, as on Window Manager.
   auto checks_card = [](const Glib::ustring& title, std::initializer_list<Gtk::CheckButton*> checks) {
-    auto* box = make_vbox(6);
+    FormGrid form;
     for (Gtk::CheckButton* check : checks) {
-      box->pack_start(*check, Gtk::PACK_SHRINK);
+      form.add_control(*check);
     }
-    return make_frame(title, *box);
+    return make_frame(title, form.grid());
   };
   cycling->pack_start(*checks_card(_("Switching windows (Alt+Tab)"),
                                    {&cycle_minimum_, &cycle_minimized_, &cycle_hidden_, &cycle_draw_frame_,
@@ -112,27 +104,33 @@ WindowTweaksPage::WindowTweaksPage(XfconfStore& store)
                       Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*cycling), "Cycling");
 
+  // A caption with its choices in the control column, like Focus model.
+  auto radio_choices = [](std::initializer_list<Gtk::RadioButton*> radios) {
+    auto* box = make_vbox(6);
+    for (Gtk::RadioButton* radio : radios) {
+      box->pack_start(*radio, Gtk::PACK_SHRINK);
+    }
+    return box;
+  };
+
   auto* focus = make_vbox(8);
   focus->set_border_width(0);
   focus->pack_start(*checks_card(_("New windows"), {&prevent_stealing_, &focus_hint_}), Gtk::PACK_SHRINK);
-  auto* raised = make_vbox(4);
-  raised->pack_start(*make_label(_("When a window raises itself")), Gtk::PACK_SHRINK);
-  raised->pack_start(activate_bring_, Gtk::PACK_SHRINK);
-  raised->pack_start(activate_switch_, Gtk::PACK_SHRINK);
-  raised->pack_start(activate_none_, Gtk::PACK_SHRINK);
-  focus->pack_start(*make_frame(_("Raised windows"), *raised), Gtk::PACK_SHRINK);
+  FormGrid raised;
+  auto* raised_choices = radio_choices({&activate_bring_, &activate_switch_, &activate_none_});
+  raised_choices->set_hexpand(false);
+  raised.add(_("When a window raises itself"), *raised_choices)->set_valign(Gtk::ALIGN_START);
+  focus->pack_start(*make_frame(_("Raised windows"), raised.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*focus), "Focus");
 
   auto* access = make_vbox(8);
   access->set_border_width(0);
-  FormGrid grab(240);
+  FormGrid grab;
   grab.add(_("Key used to grab and move windows"), easy_click_);
-  auto* moving = make_vbox(6);
-  moving->pack_start(grab.grid(), Gtk::PACK_SHRINK);
   for (Gtk::CheckButton* check : {&raise_any_, &tile_on_move_, &snap_resist_, &rollup_}) {
-    moving->pack_start(*check, Gtk::PACK_SHRINK);
+    grab.add_control(*check);
   }
-  access->pack_start(*make_frame(_("Moving windows"), *moving), Gtk::PACK_SHRINK);
+  access->pack_start(*make_frame(_("Moving windows"), grab.grid()), Gtk::PACK_SHRINK);
   access->pack_start(*checks_card(_("Maximized windows"), {&borderless_, &titleless_}), Gtk::PACK_SHRINK);
   access->pack_start(*checks_card(_("Windows that need attention"), {&urgent_blink_, &urgent_repeat_}),
                      Gtk::PACK_SHRINK);
@@ -140,32 +138,30 @@ WindowTweaksPage::WindowTweaksPage(XfconfStore& store)
 
   auto* placement = make_vbox(8);
   placement->set_border_width(0);
-  FormGrid ratio(260);
-  widen_caption(ratio.add(_("Minimum size for smart placement"), placement_ratio_));
-  auto* where = make_vbox(4);
-  where->pack_start(ratio.grid(), Gtk::PACK_SHRINK);
-  where->pack_start(*make_label(_("By default, place windows")), Gtk::PACK_SHRINK);
-  where->pack_start(place_center_, Gtk::PACK_SHRINK);
-  where->pack_start(place_mouse_, Gtk::PACK_SHRINK);
-  placement->pack_start(*make_frame(_("New windows"), *where), Gtk::PACK_SHRINK);
+  FormGrid ratio;
+  ratio.add(_("Minimum size for smart placement"), placement_ratio_);
+  auto* where_choices = radio_choices({&place_center_, &place_mouse_});
+  where_choices->set_hexpand(false);
+  ratio.add(_("By default, place windows"), *where_choices)->set_valign(Gtk::ALIGN_START);
+  placement->pack_start(*make_frame(_("New windows"), ratio.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*placement), "Placement");
 
   auto* compositor = make_vbox(8);
   compositor->set_border_width(0);
-  auto* effects = make_vbox(6);
-  effects->pack_start(compositing_, Gtk::PACK_SHRINK);
-  compositor->pack_start(*make_frame(_("Compositor"), *effects), Gtk::PACK_SHRINK);
+  FormGrid effects;
+  effects.add_control(compositing_);
+  compositor->pack_start(*make_frame(_("Compositor"), effects.grid()), Gtk::PACK_SHRINK);
   compositor_options_ = make_vbox(8);
   compositor_options_->pack_start(*checks_card(_("Effects"), {&unredirect_, &cycle_preview_, &popup_shadow_,
                                                            &dock_shadow_, &frame_shadow_}),
                                   Gtk::PACK_SHRINK);
   compositor_options_->pack_start(*checks_card(_("Zoom"), {&zoom_desktop_, &zoom_pointer_}), Gtk::PACK_SHRINK);
-  FormGrid opacity(240);
-  widen_caption(opacity.add(_("Opacity of window decorations"), frame_opacity_));
-  widen_caption(opacity.add(_("Opacity of inactive windows"), inactive_opacity_));
-  widen_caption(opacity.add(_("Opacity of windows during move"), move_opacity_));
-  widen_caption(opacity.add(_("Opacity of windows during resize"), resize_opacity_));
-  widen_caption(opacity.add(_("Opacity of popup windows"), popup_opacity_));
+  FormGrid opacity;
+  opacity.add(_("Opacity of window decorations"), frame_opacity_);
+  opacity.add(_("Opacity of inactive windows"), inactive_opacity_);
+  opacity.add(_("Opacity of windows during move"), move_opacity_);
+  opacity.add(_("Opacity of windows during resize"), resize_opacity_);
+  opacity.add(_("Opacity of popup windows"), popup_opacity_);
   compositor_options_->pack_start(*make_frame(_("Opacity"), opacity.grid()), Gtk::PACK_SHRINK);
   compositor->pack_start(*compositor_options_, Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*compositor), "Compositor");

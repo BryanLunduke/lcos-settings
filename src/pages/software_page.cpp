@@ -192,12 +192,10 @@ SoftwarePage::SoftwarePage() {
   form.add(_("Mail reader"), mail_);
   form.add(_("File manager"), files_);
   form.add(_("Terminal emulator"), terminal_);
+  // A note inside the card, styled like the notes on the other pages.
+  form.add_full(*make_note(
+      _("These programs open web links, email addresses, folders, and terminal windows for every application.")));
   utilities->pack_start(*make_frame(_("Utilities"), form.grid()), Gtk::PACK_SHRINK);
-  auto* note = make_label(
-      _("These programs open web links, email addresses, folders, and terminal windows for every application."));
-  note->set_line_wrap(true);
-  note->set_max_width_chars(72);
-  utilities->pack_start(*note, Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*utilities), "Utilities");
 
   auto* others = make_vbox(8);
@@ -244,8 +242,9 @@ SoftwarePage::SoftwarePage() {
   mime_view_.set_tooltip_column(4);
   fit_tree_view(mime_view_);
   mime_view_.set_headers_visible(true);
-  mime_view_.get_column(0)->set_expand(true);
+  // The text columns share the width; the icon column stays 28 px.
   mime_view_.get_column(1)->set_expand(true);
+  mime_view_.get_column(2)->set_expand(true);
   auto* list_scroll = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*list_scroll);
   list_scroll->set_shadow_type(Gtk::SHADOW_IN);

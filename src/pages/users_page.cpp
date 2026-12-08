@@ -189,7 +189,6 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   auto* page = make_vbox(0);
   page->set_border_width(0);
   auto* columns = Gtk::manage(new Gtk::FlowBox());
-  columns->set_margin_top(18);
   columns->set_selection_mode(Gtk::SELECTION_NONE);
   columns->set_homogeneous(false);
   columns->set_min_children_per_line(1);
@@ -221,10 +220,9 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   auto* add = Gtk::manage(new Gtk::Button("Add User…"));
   remove_button_ = Gtk::manage(new Gtk::Button("Remove User"));
   remove_button_->get_style_context()->add_class("lcos-danger");
-  add->set_hexpand(true);
-  remove_button_->set_hexpand(true);
-  tools->pack_start(*add, Gtk::PACK_EXPAND_WIDGET);
-  tools->pack_start(*remove_button_, Gtk::PACK_EXPAND_WIDGET);
+  // Buttons at their own width, like every other list on the pages.
+  tools->pack_start(*add, Gtk::PACK_SHRINK);
+  tools->pack_start(*remove_button_, Gtk::PACK_SHRINK);
   list_col->pack_start(*tools, Gtk::PACK_SHRINK);
   auto* list_hint = make_label(_("You can't remove yourself or the last administrator."));
   list_hint->set_line_wrap(true);
@@ -251,7 +249,9 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   picture_button_ = Gtk::manage(new Gtk::Button("Change picture…"));
   picture_button_->set_relief(Gtk::RELIEF_NONE);
   picture_button_->set_halign(Gtk::ALIGN_START);
-  picture_button_->get_style_context()->add_class("lcos-link");
+  // The same quiet link as Rename… on Overview, so its text lines up
+  // with the name above it instead of sitting in a button's padding.
+  picture_button_->get_style_context()->add_class("lcos-link-button");
   hero_text->pack_start(*heading_name_, Gtk::PACK_SHRINK);
   hero_text->pack_start(*heading_meta_, Gtk::PACK_SHRINK);
   hero_text->pack_start(*picture_button_, Gtk::PACK_SHRINK);
@@ -282,7 +282,9 @@ UsersPage::UsersPage(PrivSession& session, Gtk::Window& parent) : session_(sessi
   dots->get_style_context()->add_class("lcos-dim");
   auto* change_pw = Gtk::manage(new Gtk::Button("Change…"));
   password_row->pack_start(*dots, Gtk::PACK_SHRINK);
-  password_row->pack_end(*change_pw, Gtk::PACK_SHRINK);
+  // Next to what it changes, not across the card.
+  change_pw->set_valign(Gtk::ALIGN_CENTER);
+  password_row->pack_start(*change_pw, Gtk::PACK_SHRINK);
   form.add(_("Password"), *password_row);
   account->pack_start(form.grid(), Gtk::PACK_SHRINK);
   detail->pack_start(*make_frame(_("Account"), *account), Gtk::PACK_SHRINK);

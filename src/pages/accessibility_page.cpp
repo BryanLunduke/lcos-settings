@@ -49,12 +49,13 @@ AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
   technologies->set_border_width(0);
   // TEST-PASS L47: a card like the other tabs, and pointers to the
   // related settings on other pages instead of a near-empty page.
-  auto* readers = make_vbox(6);
-  readers->pack_start(assistive_, Gtk::PACK_SHRINK);
-  readers->pack_start(*make_note(_("Screen readers and magnifiers start the next time you log in.")),
-                      Gtk::PACK_SHRINK);
-  technologies->pack_start(*make_frame(_("Screen readers and magnifiers"), *readers), Gtk::PACK_SHRINK);
-  auto* related = make_vbox(6);
+  FormGrid readers;
+  readers.add_control(assistive_);
+  readers.add_control(*make_note(_("Screen readers and magnifiers start the next time you log in.")));
+  technologies->pack_start(*make_frame(_("Screen readers and magnifiers"), readers.grid()), Gtk::PACK_SHRINK);
+  // The shortcuts share one width and sit in the control column.
+  FormGrid related;
+  auto same_width = Gtk::SizeGroup::create(Gtk::SIZE_GROUP_HORIZONTAL);
   struct Link {
     const char* label;
     const char* page;
@@ -76,18 +77,23 @@ AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
         window->show_page(page);
       }
     });
-    related->pack_start(*button, Gtk::PACK_SHRINK);
+    same_width->add_widget(*button);
+    related.add_control(*button);
   }
-  technologies->pack_start(*make_frame(_("Related settings"), *related), Gtk::PACK_SHRINK);
+  technologies->pack_start(*make_frame(_("Related settings"), related.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*technologies), "Assistive Technologies");
 
   auto* keyboard = make_vbox(8);
   keyboard->set_border_width(0);
-  auto* sticky_box = make_vbox(6);
-  sticky_box->pack_start(sticky_, Gtk::PACK_SHRINK);
-  sticky_box->pack_start(sticky_lock_, Gtk::PACK_SHRINK);
-  sticky_box->pack_start(sticky_two_, Gtk::PACK_SHRINK);
-  keyboard->pack_start(*make_frame(_("Sticky keys"), *sticky_box), Gtk::PACK_SHRINK);
+  // Sticky keys matches Slow keys and Bounce keys: the switch in the
+  // control column and its options stepped in under it.
+  FormGrid sticky_form;
+  sticky_form.add_control(sticky_);
+  sticky_form.add_control(sticky_lock_);
+  sticky_form.add_control(sticky_two_);
+  sticky_lock_.set_margin_start(kNestedIndent);
+  sticky_two_.set_margin_start(kNestedIndent);
+  keyboard->pack_start(*make_frame(_("Sticky keys"), sticky_form.grid()), Gtk::PACK_SHRINK);
   FormGrid slow_form(180);
   slow_form.add_control(slow_);
   slow_form.add(_("Acceptance delay (ms)"), slow_delay_);
@@ -100,9 +106,6 @@ AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
 
   auto* mouse = make_vbox(8);
   mouse->set_border_width(0);
-  auto* mouse_note = make_label(_("The pointer can be moved with the numeric keypad."));
-  mouse_note->set_line_wrap(true);
-  mouse->pack_start(*mouse_note, Gtk::PACK_SHRINK);
   FormGrid mouse_form(200);
   mouse_form.add_control(mouse_keys_);
   mouse_form.add(_("Acceleration delay (ms)"), mouse_delay_);
@@ -110,12 +113,14 @@ AccessibilityPage::AccessibilityPage(XfconfStore& store) : store_(store) {
   mouse_form.add(_("Acceleration time (ms)"), mouse_time_);
   mouse_form.add(_("Maximum speed (pixels/sec)"), mouse_speed_);
   mouse_form.add(_("Acceleration profile"), mouse_curve_);
+  // The explanations are notes inside their cards, like the other pages.
+  mouse_form.add_full(*make_note(_("The pointer can be moved with the numeric keypad.")));
   mouse->pack_start(*make_frame(_("Mouse emulation"), mouse_form.grid()), Gtk::PACK_SHRINK);
-  auto* find_note = make_label(
-      _("Shows where the pointer is. This is the Find Cursor option from the accessibility dialog."));
-  find_note->set_line_wrap(true);
-  mouse->pack_start(*find_note, Gtk::PACK_SHRINK);
-  mouse->pack_start(find_cursor_, Gtk::PACK_SHRINK);
+  FormGrid find_form;
+  find_form.add_control(find_cursor_);
+  find_form.add_control(*make_note(
+      _("Shows where the pointer is. This is the Find Cursor option from the accessibility dialog.")));
+  mouse->pack_start(*make_frame(_("Find the pointer"), find_form.grid()), Gtk::PACK_SHRINK);
   notebook_.append_page(*make_page_scroll(*mouse), "Mouse");
 
   assistive_.signal_toggled().connect([this] {
