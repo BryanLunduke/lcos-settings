@@ -2,7 +2,7 @@
 
 show_app_icon=true
 active_text_color=#FFFFFF
-inactive_text_color=#939393
+inactive_text_color=#b4b9be
 title_shadow_active=frame
 title_shadow_inactive=false
 button_layout=O|HMC

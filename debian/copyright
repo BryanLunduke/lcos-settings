@@ -23,14 +23,15 @@ Copyright: The gtk2-engines authors
  2026 The Lunduke Journal
 License: LGPL-2.1+
 Comment: The GTK 2 style is the Clearlooks-Phenix gtkrc, which comes from
- the gtk2-engines package. The LCOS palette and the blue check marks were
- added on top of it.
+ the gtk2-engines package. The LCOS palette and the steel grey check marks
+ were added on top of it.
 
 Files: data/themes/LCOS Clearlooks Dark/xfwm4/*
 Copyright: Casey Kirsle
 License: GPL-2+
-Comment: The Clearlooks xfwm4 window border theme, unchanged. Dark style
- keeps the standard LCOS window borders.
+Comment: The Clearlooks xfwm4 window border theme, recolored for LCOS:
+ the title bars and buttons use a steel grey, with the same gradients and
+ button shapes.
 
 License: GPL-3.0-or-later
  This program is free software: you can redistribute it and/or modify

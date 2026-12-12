@@ -265,8 +265,8 @@ colorswatch:selected:hover {
 	border-color: @color_swatch_hover_border_color;
 }
 
-colorchooser #add-color-button:hover,
-colorchooser #add-color-button:selected:hover {
+colorchooser #939ea8-color-button:hover,
+colorchooser #939ea8-color-button:selected:hover {
 }
 
 .color-active-badge,
@@ -764,7 +764,7 @@ button,
 spinbutton button,
 combobox button.combo,
 .titlebar .titlebutton:hover,
-colorchooser #add-color-button {
+colorchooser #939ea8-color-button {
 	background-image: -gtk-gradient (linear,
 	                  left top,
 	                  left bottom,
@@ -836,7 +836,7 @@ toolbar .raised button:hover,
 toolbar combobox button.combo:hover,
 toolbar.primary-toolbar button:hover,
 toolbar.primary-toolbar combobox button.combo:hover,
-colorchooser #add-color-button:hover {
+colorchooser #939ea8-color-button:hover {
 	background-color: transparent;
 	background-image: linear-gradient(to bottom,
 	                  @button_hover_gradient_a 50%,

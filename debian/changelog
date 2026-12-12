@@ -3,10 +3,15 @@ lcos-settings (1.1.0-8) unstable; urgency=medium
   * Dark style now looks like LCOS. LCOS Clearlooks Dark is the standard
     Clearlooks-Phenix theme recolored dark, for GTK 3 and GTK 2, instead of a
     separate flat theme: the same buttons, tabs, scrollbars and gradients,
-    a charcoal window, darker entries and troughs, blue check marks and
-    radio dots, and readable disabled text. Turning Dark style on keeps the
-    standard LCOS window borders. The theme name is unchanged, so Dark style
-    and its pairing with the window borders work as before.
+    a charcoal window, darker entries and troughs, and readable disabled
+    text. The highlight color is a steel grey (#7d8a96) instead of the LCOS
+    blue, for selections, check marks and radio dots, progress and scale
+    fills, switches and focused widgets. Dark style has its own window
+    borders: the standard Clearlooks title bars and buttons, recolored to
+    the same steel grey, active a bit stronger than inactive. The result is
+    close to the LCOS default, but darker and less colorful. The theme name
+    is unchanged, so Dark style and its pairing with the window borders work
+    as before.
   * The GTK 3 images (check boxes, radio buttons, scale sliders and borders)
     are installed with the theme. debian/copyright lists Clearlooks-Phenix
     (GPL-3+) and the other upstream parts.

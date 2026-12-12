@@ -3,7 +3,7 @@
 # Palette changes for LCOS 2026. See debian/copyright.
 # Please keep this gtkrc in sync with the other ones from Clearlooks based themes.
 
-gtk-color-scheme = "base_color:#252729\nfg_color:#e4e4e2\ntooltip_fg_color:#000000\nselected_bg_color:#86abd9\nselected_fg_color:#ffffff\ntext_color:#e4e4e2\nbg_color:#3a3d40\ntooltip_bg_color:#f5f5b5\nlink_color:#8fb4e3\nvisited_link_color:#b79ae0"
+gtk-color-scheme = "base_color:#252729\nfg_color:#e4e4e2\ntooltip_fg_color:#000000\nselected_bg_color:#7d8a96\nselected_fg_color:#ffffff\ntext_color:#e4e4e2\nbg_color:#3a3d40\ntooltip_bg_color:#f5f5b5\nlink_color:#8fb4e3\nvisited_link_color:#b79ae0"
 
 style "default" {
 	xthickness = 1
@@ -408,9 +408,9 @@ include "applications.rc"
 # LCOS Dark: blue check marks and radio dots.
 style "lcos-dark-check" {
 	text[NORMAL]      = "#8fb4e3"
-	text[PRELIGHT]    = "#b7d0f0"
+	text[PRELIGHT]    = "#a5aeb6"
 	text[ACTIVE]      = "#8fb4e3"
-	text[INSENSITIVE] = "#5c6c80"
+	text[INSENSITIVE] = "#404850"
 }
 widget_class "*<GtkCheckButton>" style "lcos-dark-check"
 widget_class "*<GtkRadioButton>" style "lcos-dark-check"

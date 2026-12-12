@@ -2,9 +2,9 @@
 static char *bottom_inactive[] = {
 /* columns rows colors chars-per-pixel */
 "4 4 3 1 ",
-"  c #EDECEB",
-". c #D2D0CE",
-"X c #85827E",
+"  c #333333",
+". c #333333",
+"X c #141414",
 /* pixels */
 "    ",
 "    ",

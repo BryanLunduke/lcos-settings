@@ -2,10 +2,10 @@
 static char *bottom_left_active[] = {
 /* columns rows colors chars-per-pixel */
 "4 4 4 1 ",
-"  c #6D6A68",
-". c #EDECEB",
-"X c gray100",
-"o c #D2D0CE",
+"  c #141414",
+". c #393939",
+"X c #393939",
+"o c #393939",
 /* pixels */
 " X..",
 " X..",

@@ -70,11 +70,15 @@ dpkg-buildpackage -us -uc -b
 The dark style **LCOS Clearlooks Dark** is installed by this package to
 `/usr/share/themes/LCOS Clearlooks Dark` (GTK 3 with its `img/` folder, GTK 2,
 and the xfwm4 window borders). It is the standard LCOS look, Clearlooks-Phenix,
-recolored dark: the same shapes, gradients and LCOS blue, with a charcoal
-window, darker entries and troughs, and blue check marks. The palette is the
+recolored dark: the same shapes and gradients, with a charcoal window,
+darker entries and troughs. The LCOS blue highlight is replaced by a steel
+grey (#7d8a96), including selections, check marks, radio dots, progress and
+scale fills, so Dark style is close to the LCOS default but darker and less
+colorful. The palette is the
 color block at the top of `gtk-3.0/gtk.css` (and the matching color strings in
 `gtk-2.0/gtkrc` and `gtk-3.0/settings.ini`). The window borders are the
-standard Clearlooks borders. Clearlooks-Phenix is GPL-3+; see
+standard Clearlooks borders with the title bars and buttons recolored to the
+same steel grey (active a bit stronger than inactive). Clearlooks-Phenix is GPL-3+; see
 `debian/copyright`. Turning Dark style on selects that GTK style and the
 matching window borders together. Turning it off puts back the previous style
 and borders. The live image can ship the same directory from

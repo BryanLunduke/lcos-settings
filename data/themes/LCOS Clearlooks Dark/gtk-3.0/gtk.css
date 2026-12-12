@@ -14,7 +14,7 @@
 @define-color theme_bg_color #3a3d40;
 @define-color theme_fg_color #e4e4e2;
 
-@define-color theme_selected_bg_color #86abd9;
+@define-color theme_selected_bg_color #7d8a96;
 @define-color theme_selected_fg_color #ffffff;
 
 @define-color theme_tooltip_bg_color #f5f5b5;
@@ -40,7 +40,7 @@
 /* Core colors are only used in the current file, as bases for other
    color declarations. */
 
-@define-color core_color_a #a4c2e8; /* Core color for blue widgets in Clearlooks-Phenix. */
+@define-color core_color_a #96a0aa; /* Core color for blue widgets in Clearlooks-Phenix. */
 @define-color core_color_b #3a3d40; /* Core color for gray widgets in Clearlooks-Phenix. */
 
 /********************************************
