@@ -6,7 +6,9 @@ lcos-settings (1.1.0-8) unstable; urgency=medium
     a charcoal window, darker entries and troughs, and readable disabled
     text. The highlight color is a steel grey (#7d8a96) instead of the LCOS
     blue, for selections, check marks and radio dots, progress and scale
-    fills, switches and focused widgets. Dark style has its own window
+    fills, switches and focused widgets. The switches and combo boxes that
+    Command Center draws itself use the steel grey too when Dark style is
+    on, and keep the LCOS blue in light style. Dark style has its own window
     borders: the standard Clearlooks title bars and buttons, recolored to
     the same steel grey, active a bit stronger than inactive. The result is
     close to the LCOS default, but darker and less colorful. The theme name
