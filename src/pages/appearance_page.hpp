@@ -72,6 +72,7 @@ class AppearancePage : public SettingsPage {
   Gtk::Button* font_size_buttons_[4] = {};
   std::vector<ThemeEntry> gtk_themes_;
   std::vector<ThemeEntry> icon_themes_;
+  void remember_light_themes();
   std::string light_theme_;
   std::string light_xfwm_;
   Gtk::Dialog* fonts_dialog_ = nullptr;

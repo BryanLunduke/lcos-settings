@@ -19,6 +19,12 @@ lcos-settings (1.1.0-8) unstable; urgency=medium
     (GPL-3+) and the other upstream parts.
   * Removed the script that drew the old dark window borders.
     LCOS 1.1 Beta only.
+  * Turning Dark style off restores the LCOS borders (Clearlooks) and the
+    LCOS style (Clearlooks-Phenix) even when Command Center is started while
+    Dark style is already on, for example after logging in again. Before, the
+    window borders went back to xfwm4 "Default". The light themes in use
+    before Dark style was turned on are saved in
+    ~/.config/lcos-settings/dark-style.ini.
 
  -- Lunduke Journal <bryan@lunduke.com>  Sat, 12 Dec 2026 13:15:00 -0600
 
