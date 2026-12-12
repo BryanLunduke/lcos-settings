@@ -11,6 +11,7 @@
 #include <gtkmm/window.h>
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/stackswitcher.h>
+#include <gtkmm/settings.h>
 #include <gtkmm/switch.h>
 #include <gtkmm/treeview.h>
 #include <gtkmm/viewport.h>
@@ -34,6 +35,27 @@ void free_switch_paint(gpointer data) {
     g_source_remove(paint->timer);
   }
   delete paint;
+}
+
+// Dark style: Command Center draws its switches and combo boxes itself, so
+// the colours below are fixed. In a dark GTK style (Dark style, LCOS
+// Clearlooks Dark) the blue accents use the dark theme's steel grey
+// highlight instead. Light styles keep the original colours exactly.
+bool style_is_dark(Gtk::Widget& widget) {
+  Glib::ustring theme;
+  if (auto settings = Gtk::Settings::get_default()) {
+    theme = settings->property_gtk_theme_name().get_value();
+  }
+  Glib::ustring lower = theme.lowercase();
+  if (lower.find("dark") != Glib::ustring::npos) {
+    return true;
+  }
+  Gdk::RGBA bg;
+  if (widget.get_style_context()->lookup_color("theme_bg_color", bg)) {
+    const double lum = 0.299 * bg.get_red() + 0.587 * bg.get_green() + 0.114 * bg.get_blue();
+    return lum < 0.5;
+  }
+  return false;
 }
 
 void rounded_rect(const Cairo::RefPtr<Cairo::Context>& cr, double x, double y, double w, double h,
@@ -74,13 +96,17 @@ bool widget_focused(Gtk::Widget& widget) {
 }
 
 void stroke_focus_ring(const Cairo::RefPtr<Cairo::Context>& cr, double x, double y, double w,
-                       double h, double radius) {
+                       double h, double radius, bool dark = false) {
   rounded_rect(cr, x, y, w, h, radius);
   cr->set_source_rgba(1, 1, 1, 0.9);
   cr->set_line_width(3.0);
   cr->stroke();
   rounded_rect(cr, x + 1.2, y + 1.2, w - 2.4, h - 2.4, std::max(1.0, radius - 1.2));
-  cr->set_source_rgb(0.22, 0.40, 0.62);
+  if (dark) {
+    cr->set_source_rgb(0x5e / 255.0, 0x68 / 255.0, 0x70 / 255.0);
+  } else {
+    cr->set_source_rgb(0.22, 0.40, 0.62);
+  }
   cr->set_line_width(2.0);
   cr->stroke();
 }
@@ -111,14 +137,24 @@ bool draw_switch(Gtk::Switch& sw, const Cairo::RefPtr<Cairo::Context>& cr) {
   const double off_r = 217.0 / 255.0;
   const double off_g = 214.0 / 255.0;
   const double off_b = 210.0 / 255.0;
-  const double on_r = 126.0 / 255.0;
-  const double on_g = 163.0 / 255.0;
-  const double on_b = 212.0 / 255.0;
+  const bool dark = style_is_dark(sw);
+  // On: LCOS blue #7ea3d4, or the steel grey highlight #7d8a96 in dark style.
+  const double on_r = (dark ? 125.0 : 126.0) / 255.0;
+  const double on_g = (dark ? 138.0 : 163.0) / 255.0;
+  const double on_b = (dark ? 150.0 : 212.0) / 255.0;
   cr->set_source_rgb(off_r + (on_r - off_r) * t, off_g + (on_g - off_g) * t,
                      off_b + (on_b - off_b) * t);
   cr->fill_preserve();
-  cr->set_source_rgb(t > 0.5 ? 82.0 / 255.0 : 143.0 / 255.0, t > 0.5 ? 121.0 / 255.0 : 138.0 / 255.0,
-                     t > 0.5 ? 173.0 / 255.0 : 132.0 / 255.0);
+  if (dark) {
+    // On border: steel grey darkened to 75%, like the blue border was.
+    cr->set_source_rgb(t > 0.5 ? 94.0 / 255.0 : 143.0 / 255.0,
+                       t > 0.5 ? 104.0 / 255.0 : 138.0 / 255.0,
+                       t > 0.5 ? 112.0 / 255.0 : 132.0 / 255.0);
+  } else {
+    cr->set_source_rgb(t > 0.5 ? 82.0 / 255.0 : 143.0 / 255.0,
+                       t > 0.5 ? 121.0 / 255.0 : 138.0 / 255.0,
+                       t > 0.5 ? 173.0 / 255.0 : 132.0 / 255.0);
+  }
   cr->set_line_width(1);
   cr->stroke();
 
@@ -145,7 +181,7 @@ bool draw_switch(Gtk::Switch& sw, const Cairo::RefPtr<Cairo::Context>& cr) {
       cr->set_line_width(1.2);
       cr->stroke();
     } else {
-      stroke_focus_ring(cr, 1.0, 1.0, width - 2.0, height - 2.0, track_r);
+      stroke_focus_ring(cr, 1.0, 1.0, width - 2.0, height - 2.0, track_r, dark);
     }
   }
   if (!enabled) {
@@ -202,6 +238,7 @@ void install_switch(Gtk::Switch& sw) {
   sw.set_data("lcos-switch-paint", paint, free_switch_paint);
   sw.set_size_request(46, 22);
   sw.signal_state_flags_changed().connect([&sw](Gtk::StateFlags) { sw.queue_draw(); });
+  sw.signal_style_updated().connect([&sw] { sw.queue_draw(); });
   sw.property_active().signal_changed().connect([&sw] { animate_switch(sw); });
   sw.signal_draw().connect(
       [&sw](const Cairo::RefPtr<Cairo::Context>& cr) { return draw_switch(sw, cr); }, false);
@@ -241,8 +278,13 @@ bool draw_combo(Gtk::ComboBox& combo, const Cairo::RefPtr<Cairo::Context>& cr) {
                            mix(base.get_blue(), fg.get_blue(), dim + 0.06));
   cr->set_source(fill);
   cr->fill_preserve();
+  const bool dark = style_is_dark(combo);
   if (focused) {
-    cr->set_source_rgb(0.22, 0.40, 0.62);
+    if (dark) {
+      cr->set_source_rgb(0x5e / 255.0, 0x68 / 255.0, 0x70 / 255.0);
+    } else {
+      cr->set_source_rgb(0.22, 0.40, 0.62);
+    }
     cr->set_line_width(2.4);
   } else {
     cr->set_source_rgb(155.0 / 255.0, 150.0 / 255.0, 143.0 / 255.0);
@@ -250,7 +292,7 @@ bool draw_combo(Gtk::ComboBox& combo, const Cairo::RefPtr<Cairo::Context>& cr) {
   }
   cr->stroke();
   if (focused) {
-    stroke_focus_ring(cr, 2.0, 2.0, width - 4.0, height - 4.0, 3.0);
+    stroke_focus_ring(cr, 2.0, 2.0, width - 4.0, height - 4.0, 3.0, dark);
   }
 
   const double chevron_x = width - 16;

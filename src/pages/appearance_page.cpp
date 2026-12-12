@@ -5,6 +5,7 @@
 
 #include "logic/font_spec.hpp"
 #include "logic/helper_status.hpp"
+#include "logic/dark_style.hpp"
 #include "logic/themes.hpp"
 #include "ui_util.hpp"
 
@@ -472,6 +473,17 @@ void AppearancePage::fill_themes(Gtk::ComboBoxText& combo,
   }
 }
 
+void AppearancePage::remember_light_themes() {
+  LightThemes saved = load_light_themes(dark_style_memory_path());
+  if (!light_theme_.empty() && !name_is_dark(light_theme_)) {
+    saved.gtk = light_theme_;
+  }
+  if (!light_xfwm_.empty() && light_xfwm_ != "LCOS Clearlooks Dark") {
+    saved.xfwm = light_xfwm_;
+  }
+  save_light_themes(dark_style_memory_path(), saved);
+}
+
 void AppearancePage::pair_clearlooks_border() {
   const std::string gtk = gtk_theme_.get_active_id();
   const std::string xfwm = xfwm_theme_.get_active_id();
@@ -479,6 +491,7 @@ void AppearancePage::pair_clearlooks_border() {
   if (dark) {
     if (!xfwm.empty() && xfwm != "LCOS Clearlooks Dark") {
       light_xfwm_ = xfwm;
+      remember_light_themes();
     }
     if (xfwm == "LCOS Clearlooks Dark") {
       return;
@@ -501,10 +514,10 @@ void AppearancePage::pair_clearlooks_border() {
     }
     return;
   }
-  std::string back = light_xfwm_;
-  if (back.empty() || back == "LCOS Clearlooks Dark") {
-    back = "Default";
+  if (light_xfwm_.empty()) {
+    light_xfwm_ = load_light_themes(dark_style_memory_path()).xfwm;
   }
+  const std::string back = restore_light_xfwm_theme(light_xfwm_);
   xfwm_theme_.set_active_id(back);
   if (xfwm_theme_.get_active_id() != back) {
     xfwm_theme_.set_active(0);
@@ -570,8 +583,14 @@ void AppearancePage::load() {
   const int scale = store_.get_int("xsettings", "/Gdk/WindowScalingFactor", 1);
   window_scale_.set_active_id(scale >= 2 ? "2" : "1");
   shown_font_size_ = parse_font_spec(font_.get_font_name()).size;
+  const LightThemes saved = load_light_themes(dark_style_memory_path());
   if (gtk != "LCOS Clearlooks Dark" && !xfwm.empty() && xfwm != "LCOS Clearlooks Dark") {
     light_xfwm_ = xfwm;
+  } else if (gtk == "LCOS Clearlooks Dark") {
+    // Started while Dark style is already on: the light themes from before
+    // are only known from the saved file.
+    light_xfwm_ = saved.xfwm;
+    light_theme_ = saved.gtk;
   }
   pair_clearlooks_border();
   rebuild_cards();
@@ -611,6 +630,7 @@ void AppearancePage::set_dark_style(bool on) {
     const std::string current = gtk_theme_.get_active_id();
     if (!name_is_dark(current)) {
       light_theme_ = current;
+      remember_light_themes();
     }
     std::string chosen;
     for (const auto& theme : gtk_themes_) {
@@ -640,8 +660,17 @@ void AppearancePage::set_dark_style(bool on) {
       gtk_theme_.set_active_id(chosen);
     }
   } else {
-    std::string back = light_theme_;
-    if (back.empty() || back == "Clearlooks" || name_is_dark(back)) {
+    if (light_theme_.empty()) {
+      light_theme_ = load_light_themes(dark_style_memory_path()).gtk;
+    }
+    std::string back = restore_light_gtk_theme(light_theme_);
+    bool have_back = false;
+    for (const auto& theme : gtk_themes_) {
+      if (theme.id == back) {
+        have_back = true;
+      }
+    }
+    if (!have_back) {
       back.clear();
       for (const auto& theme : gtk_themes_) {
         if (theme.id == "Clearlooks-Phenix") {

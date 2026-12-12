@@ -1,13 +1,14 @@
 /* XPM */
-static char * bottom_left_active_xpm[] = {
-"6 6 3 1",
-"f c #2c3a4d",
-"e c #1a2430",
-"  c None",
-"efffff",
-"efffff",
-"efffff",
-"efffff",
-"  ffff",
-" eeeee"
+static char *bottom_left_active[] = {
+/* columns rows colors chars-per-pixel */
+"4 4 4 1 ",
+"  c #141414",
+". c #393939",
+"X c #393939",
+"o c #393939",
+/* pixels */
+" X..",
+" X..",
+" Xoo",
+"    "
 };

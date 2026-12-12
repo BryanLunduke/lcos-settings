@@ -7,10 +7,31 @@ Copyright: 2026 The Lunduke Journal
 License: GPL-3.0-or-later
 
 Files: data/themes/LCOS Clearlooks Dark/*
-Copyright: 2026 The Lunduke Journal
-License: GPL-3.0-or-later
-Comment: Original dark Clearlooks-style theme written for LCOS.
- Not copied from Clearlooks-Phenix or another third-party theme.
+Copyright: 2011-2014, 2025 Jean-Philippe Fleury
+ 2013-2014 Andrew Shadura
+ 2026 The Lunduke Journal
+License: GPL-3+
+Comment: A dark recolor of the Clearlooks-Phenix theme
+ (https://github.com/jpfleury/clearlooks-phenix), the same theme LCOS ships
+ as its standard look. The palette, the GTK 3 images and the border drawings
+ were darkened for LCOS; the structure is Clearlooks-Phenix.
+
+Files: data/themes/LCOS Clearlooks Dark/gtk-2.0/*
+Copyright: The gtk2-engines authors
+ 2011-2014, 2025 Jean-Philippe Fleury
+ 2013-2014 Andrew Shadura
+ 2026 The Lunduke Journal
+License: LGPL-2.1+
+Comment: The GTK 2 style is the Clearlooks-Phenix gtkrc, which comes from
+ the gtk2-engines package. The LCOS palette and the steel grey check marks
+ were added on top of it.
+
+Files: data/themes/LCOS Clearlooks Dark/xfwm4/*
+Copyright: Casey Kirsle
+License: GPL-2+
+Comment: The Clearlooks xfwm4 window border theme, recolored for LCOS:
+ the title bars and buttons use a steel grey, with the same gradients and
+ button shapes.
 
 License: GPL-3.0-or-later
  This program is free software: you can redistribute it and/or modify
@@ -20,3 +41,30 @@ License: GPL-3.0-or-later
  .
  On Debian systems, the full text of the GNU General Public License
  version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ On Debian systems, the full text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ On Debian systems, the full text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+License: LGPL-2.1+
+ This library is free software; you can redistribute it and/or
+ modify it under the terms of the GNU Lesser General Public
+ License as published by the Free Software Foundation; either
+ version 2.1 of the License, or (at your option) any later version.
+ .
+ On Debian systems, the full text of the GNU Lesser General Public
+ License version 2.1 can be found in /usr/share/common-licenses/LGPL-2.1.
