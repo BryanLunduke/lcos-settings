@@ -68,13 +68,20 @@ dpkg-buildpackage -us -uc -b
 `packaging/build-deb.sh` runs that and copies the `.deb` into `packaging/debs/`.
 
 The dark style **LCOS Clearlooks Dark** is installed by this package to
-`/usr/share/themes/LCOS Clearlooks Dark` (GTK 3, GTK 2, and an xfwm4 window
-border theme). It is an original theme. Turning Dark style on selects that
-GTK style and the matching window borders together. Turning it off puts back
-the previous style and borders. The live image can ship the same directory
-from lcos-live/branding; Command Center lists it as soon as that directory is
-on the theme path. If branding replaces the directory, it needs the `xfwm4`
-subdirectory as well, or title bars stay on the previous border theme.
+`/usr/share/themes/LCOS Clearlooks Dark` (GTK 3 with its `img/` folder, GTK 2,
+and the xfwm4 window borders). It is the standard LCOS look, Clearlooks-Phenix,
+recolored dark: the same shapes, gradients and LCOS blue, with a charcoal
+window, darker entries and troughs, and blue check marks. The palette is the
+color block at the top of `gtk-3.0/gtk.css` (and the matching color strings in
+`gtk-2.0/gtkrc` and `gtk-3.0/settings.ini`). The window borders are the
+standard Clearlooks borders. Clearlooks-Phenix is GPL-3+; see
+`debian/copyright`. Turning Dark style on selects that GTK style and the
+matching window borders together. Turning it off puts back the previous style
+and borders. The live image can ship the same directory from
+lcos-live/branding; Command Center lists it as soon as that directory is on
+the theme path. If branding replaces the directory, it needs the `xfwm4`
+subdirectory and the `gtk-3.0/img` folder as well, or title bars and check
+boxes fall back to the previous look.
 
 Runtime pieces LCOS already ships: an X11 session (XLibre), `xfconfd`
 on the session bus, `xfsettingsd` (so the values take effect), and PulseAudio.
