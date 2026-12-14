@@ -137,6 +137,7 @@ class TerminalPage : public SettingsPage {
   Gtk::SpinButton size_;
   Gtk::Label* size_note_ = nullptr;
   Gtk::Button* size_reset_ = nullptr;
+  bool size_clearing_ = false;
   Choice cursor_;
   Gtk::Switch blink_;
 

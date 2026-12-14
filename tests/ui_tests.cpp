@@ -672,6 +672,17 @@ void test_page_fit(lcos::MainWindow& window, int scale) {
     int natural = 0;
     page.get_preferred_width(minimum, natural);
     const int room = page.get_allocated_width();
+    // The page's own minimum has to fit between the sidebar and the window's
+    // right edge. A page that needs more makes the window grow past the
+    // screen (the Terminal page did at scale 2 on 1920x1440). Pages keep a
+    // 20 px margin on the right, so that is left free too.
+    int page_x = 0;
+    int page_y = 0;
+    page.translate_coordinates(window, 0, 0, page_x, page_y);
+    if (page_x + minimum + 20 > window_w + 2) {
+      expect(false, id + " needs " + std::to_string(minimum) + " px from x=" + std::to_string(page_x) +
+                        ", wider than the " + std::to_string(window_w) + " px window");
+    }
     if (natural > room + 2) {
       expect(false, id + " natural width " + std::to_string(natural) + " exceeds the " +
                         std::to_string(room) + " px page");
@@ -1531,6 +1542,47 @@ void test_terminal_page(lcos::MainWindow& window) {
   expect(text.find("# mine") != std::string::npos && text.find("word-chars=-_") != std::string::npos &&
              text.find("[keep]") != std::string::npos,
          "terminal: other keys, groups or comments lost");
+  // Emptying the Text size box means "the look's size": the key goes, and
+  // the box shows the look's size, not the smallest one (6).
+  g_file_set_contents(path.c_str(),
+                      "# mine\n[terminal]\nprofile=ibm-5151\nfont-px=20\nword-chars=-_\n\n[keep]\nx=1\n", -1,
+                      nullptr);
+  page->set_settings_path(path);
+  flush_ui();
+  auto* size = dynamic_cast<Gtk::SpinButton*>(find_if(*page, [](Gtk::Widget& widget) {
+    return dynamic_cast<Gtk::SpinButton*>(&widget) != nullptr && accessible_name(widget) == "Text size";
+  }));
+  expect(size != nullptr, "terminal: no Text size box");
+  auto read_ini = [&]() {
+    for (int i = 0; i < 60; ++i) {
+      flush_ui();
+      g_usleep(10000);
+    }
+    gchar* contents = nullptr;
+    g_file_get_contents(path.c_str(), &contents, nullptr, nullptr);
+    const std::string out = contents != nullptr ? contents : "";
+    g_free(contents);
+    return out;
+  };
+  if (size != nullptr) {
+    expect(size->get_value_as_int() == 20, "terminal: Text size shows the saved 20");
+    size->set_text("22");
+    size->update();
+    std::string typed = read_ini();
+    expect(typed.find("font-px=22") != std::string::npos, "terminal: a typed size is saved: " + typed);
+    size->set_text("");
+    size->update();
+    const std::string cleared = read_ini();
+    expect(cleared.find("font-px") == std::string::npos, "terminal: an emptied Text size still saved: " + cleared);
+    expect(size->get_value_as_int() != 6 && size->get_value_as_int() > 6,
+           "terminal: an emptied Text size shows " + std::to_string(size->get_value_as_int()));
+    expect(cleared.find("profile=ibm-5151") != std::string::npos && cleared.find("# mine") != std::string::npos &&
+               cleared.find("word-chars=-_") != std::string::npos && cleared.find("[keep]") != std::string::npos,
+           "terminal: emptying Text size lost other keys, groups or comments: " + cleared);
+    size->set_text("  ");
+    size->update();
+    expect(read_ini().find("font-px") == std::string::npos, "terminal: a blank Text size saved a size");
+  }
   g_unlink(path.c_str());
   g_rmdir(dir);
   g_free(dir);
