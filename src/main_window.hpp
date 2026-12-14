@@ -123,6 +123,8 @@ class MainWindow : public Gtk::ApplicationWindow {
   Gtk::ListBox sidebar_;
   Gtk::Stack stack_;
   Gtk::Image heading_icon_;
+  // The shown page's header button, if it has one.
+  Gtk::Box head_action_;
   Gtk::Label heading_;
   Gtk::Label summary_;
   Gtk::Revealer infobar_reveal_;

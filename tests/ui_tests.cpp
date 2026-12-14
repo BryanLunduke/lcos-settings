@@ -11,11 +11,14 @@
 #include "pages/network_page.hpp"
 #include "pages/printer_dialogs.hpp"
 #include "pages/printers_page.hpp"
+#include "pages/terminal_page.hpp"
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
+#include <glib/gstdio.h>
 #include <gtk/gtk.h>
 #include <gtkmm/application.h>
+#include <gtkmm/expander.h>
 #include <gtkmm/label.h>
 
 #include <algorithm>
@@ -132,7 +135,7 @@ bool on_other_page(Gtk::Widget& widget, Gtk::Stack& pages) {
 
 const char* kPages[] = {
     "overview",        "appearance", "desktop",         "window-manager",
-    "window-tweaks",   "notifications", "panel",        "display",
+    "window-tweaks",   "notifications", "panel",        "terminal",     "display",
     "sound",           "printers",   "power",           "keyboard",
     "mouse",           "removable-media", "network",    "bluetooth",
     "date-time",       "language",   "users",           "startup",
@@ -391,6 +394,8 @@ void test_names(lcos::MainWindow& window) {
       {"date-time", "Date"},
       {"default-software", "Search file types"},
       {"panel", "Panel items"},
+      {"terminal", "Monitors"},
+      {"terminal", "Terminal fonts"},
       {"printers", "Printers"},
       {"printers", "Print jobs"},
       {"network", "Network connections"},
@@ -721,7 +726,7 @@ void test_page_fit(lcos::MainWindow& window, int scale) {
       }
     }
   }
-  expect(views == 53, "overflow check covered " + std::to_string(views) + " views, expected 53");
+  expect(views == 54, "overflow check covered " + std::to_string(views) + " views, expected 54");
 }
 
 void test_named_lists(lcos::MainWindow& window) {
@@ -1449,6 +1454,88 @@ void test_polish_rows(lcos::MainWindow& window, int scale) {
   }
 }
 
+// Terminal page: a control change rewrites settings.ini and keeps the rest.
+void test_terminal_page(lcos::MainWindow& window) {
+  window.show_page("terminal");
+  flush_ui();
+  auto* pages = page_stack(window);
+  auto* page = pages != nullptr ? dynamic_cast<lcos::TerminalPage*>(pages->get_visible_child()) : nullptr;
+  expect(page != nullptr, "terminal page did not show");
+  if (page == nullptr) {
+    return;
+  }
+  expect(find_if(window, [](Gtk::Widget& widget) {
+           auto* button = dynamic_cast<Gtk::Button*>(&widget);
+           return button != nullptr && button->get_label() == "Open a Terminal" && widget.get_mapped();
+         }) != nullptr,
+         "terminal: no Open a Terminal button in the header");
+  // The footer says how the page saves, unless another page has edits
+  // waiting (then it counts them, as on every live page).
+  std::string footer;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    if (label != nullptr && widget.get_mapped() && label->get_style_context()->has_class("lcos-faint") &&
+        (label->get_text().find("Saved as you go") != Glib::ustring::npos ||
+         label->get_text().find("unsaved change") != Glib::ustring::npos)) {
+      footer = label->get_text();
+    }
+  });
+  expect(footer == "Saved as you go. New Terminal windows use these settings." ||
+             footer.find("Close asks") != std::string::npos,
+         "terminal: footer sentence is \"" + footer + "\"");
+  Gtk::Button* close = footer_button(window, "Close");
+  expect(close != nullptr && close->get_visible(), "terminal: a live page shows Close");
+  auto* advanced = dynamic_cast<Gtk::Expander*>(find_if(*page, [](Gtk::Widget& widget) {
+    return dynamic_cast<Gtk::Expander*>(&widget) != nullptr;
+  }));
+  expect(advanced != nullptr && !advanced->get_expanded(), "terminal: Advanced starts collapsed");
+
+  gchar* dir = g_dir_make_tmp("lcos-ui-term-XXXXXX", nullptr);
+  const std::string path = std::string(dir) + "/settings.ini";
+  g_file_set_contents(path.c_str(),
+                      "# mine\n[terminal]\nprofile=amber\nfont=IBM 3270\nfont-px=20\nframe=true\n"
+                      "word-chars=-_\n\n[keep]\nx=1\n",
+                      -1, nullptr);
+  page->set_settings_path(path);
+  flush_ui();
+  auto click = [&](const std::string& name) {
+    auto* button = dynamic_cast<Gtk::Button*>(find_if(*page, [&](Gtk::Widget& widget) {
+      return dynamic_cast<Gtk::Button*>(&widget) != nullptr && accessible_name(widget) == name;
+    }));
+    expect(button != nullptr, "terminal: no button named " + name);
+    if (button != nullptr) {
+      button->clicked();
+      flush_ui();
+    }
+  };
+  click("IBM 5151 (green MDA)");
+  click("Monitor case: Monitor default");
+  click("Monitor's font");
+  click("Use the look's own text size");
+  click("History: 20,000");
+  click("Effects strength Off · 0 %");
+  for (int i = 0; i < 60; ++i) {
+    flush_ui();
+    g_usleep(10000);
+  }
+  gchar* data = nullptr;
+  g_file_get_contents(path.c_str(), &data, nullptr, nullptr);
+  const std::string text = data != nullptr ? data : "";
+  g_free(data);
+  expect(text.find("profile=ibm-5151") != std::string::npos, "terminal: profile not written: " + text);
+  expect(text.find("font=") == std::string::npos, "terminal: font not removed");
+  expect(text.find("font-px") == std::string::npos, "terminal: font-px not removed");
+  expect(text.find("frame=") == std::string::npos, "terminal: frame not removed");
+  expect(text.find("scrollback-lines=20000") != std::string::npos, "terminal: history not written");
+  expect(text.find("effects-intensity=0") != std::string::npos, "terminal: strength not written");
+  expect(text.find("# mine") != std::string::npos && text.find("word-chars=-_") != std::string::npos &&
+             text.find("[keep]") != std::string::npos,
+         "terminal: other keys, groups or comments lost");
+  g_unlink(path.c_str());
+  g_rmdir(dir);
+  g_free(dir);
+}
+
 void test_polish_dialogs(lcos::MainWindow& window) {
   using namespace lcos;
   {
@@ -1674,6 +1761,7 @@ int run_checks(int scale) {
   test_polish_saver(*window);
   test_wallpaper_numbered_key(*window);
   test_pass2_shell(*window);
+  test_terminal_page(*window);
   test_advanced_buttons();
   window.reset();
   store.reset_untracked("xfce4-desktop", m15_key, false);

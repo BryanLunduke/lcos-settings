@@ -15,6 +15,7 @@
 #include "pages/network_page.hpp"
 #include "pages/notifications_page.hpp"
 #include "pages/panel_page.hpp"
+#include "pages/terminal_page.hpp"
 #include "pages/printers_page.hpp"
 #include "pages/overview_page.hpp"
 #include "pages/power_page.hpp"
@@ -256,6 +257,7 @@ MainWindow::MainWindow(XfconfStore& store)
   auto* network = Gtk::manage(new NetworkPage());
   auto* bluetooth = Gtk::manage(new BluetoothPage());
   auto* panel = Gtk::manage(new PanelPage(store_));
+  auto* terminal = Gtk::manage(new TerminalPage());
   auto* overview = Gtk::manage(new OverviewPage(
       *appearance, *sound, *users, pulse_, privileged_,
       [this](const std::string& id) { show_page(id); },
@@ -269,6 +271,7 @@ MainWindow::MainWindow(XfconfStore& store)
       {"window-tweaks", _("Window Manager Tweaks"), "preferences-system", "compositor cycling focus accessibility zoom placement tweaks", "Look and Feel", PrivKind::Off, tweaks},
       {"notifications", _("Notifications"), "preferences-system-notifications", "notify theme position log applications timeout per-application", "Look and Feel", PrivKind::Off, notifications},
       {"panel", _("Panel"), "org.xfce.panel", "xfce panel position size autohide length opacity plugins", "Look and Feel", PrivKind::Off, panel},
+      {"terminal", _("Terminal"), "org.lunduke.LundukeTerminal", "lunduke terminal console shell crt retro monitor look profile effects glow scan lines curve bezel case animation font text size cursor blink history scrollback scroll bar menu bar paste bell amber green ibm dec vt220 commodore apple", "Look and Feel", PrivKind::Off, terminal},
       {"display", _("Display"), "preferences-desktop-display", "resolution refresh scale rotation mirror extend monitor primary reflection", "Hardware", PrivKind::Off, display},
       {"sound", _("Sound"), "audio-volume-high", "volume mute output input microphone profile stream recording meter", "Hardware", PrivKind::Off, sound},
       {"printers", _("Printers"), "printer", "cups queue default pause test page jobs add options", "Hardware", PrivKind::Off, printers},
@@ -367,6 +370,8 @@ MainWindow::MainWindow(XfconfStore& store)
   titles->pack_start(summary_, Gtk::PACK_SHRINK);
   head->pack_start(heading_icon_, Gtk::PACK_SHRINK);
   head->pack_start(*titles, Gtk::PACK_EXPAND_WIDGET);
+  head_action_.set_valign(Gtk::ALIGN_CENTER);
+  head->pack_end(head_action_, Gtk::PACK_SHRINK);
   auto* rule = Gtk::manage(new Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL));
   rule->get_style_context()->add_class("lcos-rule");
   auto* page_head = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
@@ -1023,6 +1028,13 @@ void MainWindow::select_nav(int index) {
   if (page_head_ != nullptr) {
     page_head_->set_visible(!overview);
   }
+  for (auto* child : head_action_.get_children()) {
+    head_action_.remove(*child);
+  }
+  if (auto* action = item.page->header_action()) {
+    head_action_.pack_start(*action, Gtk::PACK_SHRINK);
+    action->show_all();
+  }
   load_icons();
   item.page->on_page_shown();
   item.page->align_labels();
@@ -1428,6 +1440,10 @@ void MainWindow::update_apply() {
   apply_.set_sensitive(pending);
   if (!store_.available() && count <= 0 && !overview) {
     status_.set_text(_("Settings service is not available. Changes cannot be saved."));
+  }
+  // Terminal writes its own file, not xfconf, so its sentence stands.
+  if (changes <= 0 && !live_page_status(page_id).empty()) {
+    status_.set_text(live_page_status(page_id));
   }
 
   std::string detail;

@@ -101,6 +101,8 @@ const std::vector<std::pair<std::string, std::string>>& aliases() {
       {"mime", "default-software"},
       {"xfce4-mime-settings", "default-software"},
       {"a11y", "accessibility"},
+      {"lunduke-terminal", "terminal"},
+      {"org.lunduke.lunduketerminal", "terminal"},
       {"xfce4-accessibility-settings", "accessibility"},
   };
   return table;
@@ -116,7 +118,7 @@ bool takes_value(const std::string& option) {
 const std::vector<std::string>& page_ids() {
   static const std::vector<std::string> ids = {
       "overview",      "appearance",      "desktop",   "window-manager", "window-tweaks",
-      "notifications", "panel",           "display",   "sound",          "printers",
+      "notifications", "panel",           "terminal",  "display",   "sound",          "printers",
       "power",         "keyboard",        "mouse",     "removable-media", "network",
       "bluetooth",     "date-time",       "language",  "users",          "startup",
       "default-software", "accessibility",
