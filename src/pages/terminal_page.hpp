@@ -28,7 +28,7 @@
 
 namespace lcos {
 
-class LookPreview;
+class PreviewPicture;
 
 // Look and Feel > Terminal: Lunduke Terminal's [terminal] settings in
 // ~/.config/lunduke-terminal/settings.ini. A live page: every control writes
@@ -94,7 +94,8 @@ class TerminalPage : public SettingsPage {
   void set_profile(const std::string& id);
   void on_file_changed(const Glib::RefPtr<Gio::File>&, const Glib::RefPtr<Gio::File>&, Gio::FileMonitorEvent event);
   std::string current_profile() const;
-  std::string preview_file(const std::string& look, int level) const;
+  std::string preview_file(const std::string& kind, const std::string& look, int level) const;
+  void update_preview();
 
   TerminalSettings settings_;
   std::string path_;
@@ -110,7 +111,7 @@ class TerminalPage : public SettingsPage {
   Gtk::ScrolledWindow* scroll_ = nullptr;
   Gtk::Label* error_note_ = nullptr;
 
-  LookPreview* preview_ = nullptr;
+  PreviewPicture* preview_ = nullptr;
   Gtk::Label* preview_caption_ = nullptr;
   std::vector<LookCard> monitor_cards_;
   Gtk::MenuButton more_button_;
@@ -124,7 +125,7 @@ class TerminalPage : public SettingsPage {
   Gtk::Scale strength_;
   Gtk::Label* strength_value_ = nullptr;
   Gtk::Button* strength_cards_[3] = {nullptr, nullptr, nullptr};
-  Gtk::Image* strength_images_[3] = {nullptr, nullptr, nullptr};
+  PreviewPicture* strength_images_[3] = {nullptr, nullptr, nullptr};
 
   Choice quality_;
   Choice frame_;

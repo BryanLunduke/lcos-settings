@@ -12,6 +12,7 @@
 #include <glibmm/main.h>
 #include <glibmm/markup.h>
 #include <gtkmm/drawingarea.h>
+#include <gtkmm/fixed.h>
 #include <gtkmm/grid.h>
 #include <gtkmm/overlay.h>
 #include <gtkmm/separator.h>
@@ -22,152 +23,7 @@
 
 namespace lcos {
 
-// The main preview: real captures of Lunduke Terminal 1.1.0-4 at effects
-// strength 0, 50 and 100 %, cross-faded for the values between. Nothing is
-// drawn on top except a rounded clip, so the picture is what the Terminal
-// itself painted.
-class LookPreview : public Gtk::DrawingArea {
- public:
-  LookPreview() { get_style_context()->add_class("lcos-term-preview"); }
-
-  void set_images(Glib::RefPtr<Gdk::Pixbuf> off, Glib::RefPtr<Gdk::Pixbuf> half, Glib::RefPtr<Gdk::Pixbuf> full,
-                  const Glib::ustring& placeholder) {
-    levels_[0] = off;
-    levels_[1] = half;
-    levels_[2] = full;
-    placeholder_ = placeholder;
-    blended_.reset();
-    queue_draw();
-  }
-
-  void set_intensity(int value) {
-    value = std::max(0, std::min(100, value));
-    if (value != intensity_) {
-      intensity_ = value;
-      blended_.reset();
-      queue_draw();
-    }
-  }
-
- protected:
-  void get_preferred_width_vfunc(int& minimum, int& natural) const override {
-    minimum = 300;
-    natural = 416;
-  }
-  void get_preferred_height_vfunc(int& minimum, int& natural) const override {
-    minimum = 225;
-    natural = 312;
-  }
-
-  bool on_draw(const Cairo::RefPtr<Cairo::Context>& cr) override {
-    const double w = get_allocated_width();
-    const double h = get_allocated_height();
-    double pw = w;
-    double ph = w * 3.0 / 4.0;
-    if (ph > h) {
-      ph = h;
-      pw = h * 4.0 / 3.0;
-    }
-    const double x = std::floor((w - pw) / 2.0);
-    const double y = std::floor((h - ph) / 2.0);
-    const double r = 6;
-    cr->begin_new_sub_path();
-    cr->arc(x + pw - r, y + r, r, -M_PI / 2, 0);
-    cr->arc(x + pw - r, y + ph - r, r, 0, M_PI / 2);
-    cr->arc(x + r, y + ph - r, r, M_PI / 2, M_PI);
-    cr->arc(x + r, y + r, r, M_PI, 3 * M_PI / 2);
-    cr->close_path();
-    cr->save();
-    cr->clip_preserve();
-    auto picture = current();
-    if (picture) {
-      cr->save();
-      cr->translate(x, y);
-      cr->scale(pw / picture->get_width(), ph / picture->get_height());
-      Gdk::Cairo::set_source_pixbuf(cr, picture, 0, 0);
-      auto pattern = cr->get_source();
-      cairo_pattern_set_filter(pattern->cobj(), CAIRO_FILTER_GOOD);
-      cr->paint();
-      cr->restore();
-    } else {
-      cr->set_source_rgb(0.08, 0.08, 0.09);
-      cr->fill_preserve();
-      auto layout = create_pango_layout(placeholder_);
-      layout->set_width(static_cast<int>((pw - 40) * PANGO_SCALE));
-      layout->set_alignment(Pango::ALIGN_CENTER);
-      layout->set_wrap(Pango::WRAP_WORD_CHAR);
-      int tw = 0;
-      int th = 0;
-      layout->get_pixel_size(tw, th);
-      cr->set_source_rgb(0.78, 0.78, 0.76);
-      cr->move_to(x + 20, y + (ph - th) / 2.0);
-      layout->show_in_cairo_context(cr);
-    }
-    cr->restore();
-    cr->begin_new_sub_path();
-    cr->arc(x + pw - r, y + r, r, -M_PI / 2, 0);
-    cr->arc(x + pw - r, y + ph - r, r, 0, M_PI / 2);
-    cr->arc(x + r, y + ph - r, r, M_PI / 2, M_PI);
-    cr->arc(x + r, y + r, r, M_PI, 3 * M_PI / 2);
-    cr->close_path();
-    const auto fg = get_style_context()->get_color(get_state_flags());
-    cr->set_source_rgba(fg.get_red(), fg.get_green(), fg.get_blue(), 0.25);
-    cr->set_line_width(1);
-    cr->stroke();
-    return true;
-  }
-
- private:
-  Glib::RefPtr<Gdk::Pixbuf> current() {
-    if (!levels_[0] || !levels_[1] || !levels_[2]) {
-      return levels_[2];
-    }
-    if (blended_) {
-      return blended_;
-    }
-    // 0..50 fades Off into Half, 50..100 fades Half into Full.
-    const int lower = intensity_ <= 50 ? 0 : 1;
-    const double t = intensity_ <= 50 ? intensity_ / 50.0 : (intensity_ - 50) / 50.0;
-    auto a = levels_[lower];
-    auto b = levels_[lower + 1];
-    if (t <= 0.001) {
-      blended_ = a;
-    } else if (t >= 0.999) {
-      blended_ = b;
-    } else if (a->get_width() != b->get_width() || a->get_height() != b->get_height()) {
-      blended_ = t < 0.5 ? a : b;
-    } else {
-      blended_ = a->copy();
-      b->composite(blended_, 0, 0, a->get_width(), a->get_height(), 0, 0, 1, 1, Gdk::INTERP_NEAREST,
-                   static_cast<int>(std::lround(t * 255.0)));
-    }
-    return blended_;
-  }
-
-  Glib::RefPtr<Gdk::Pixbuf> levels_[3];
-  Glib::RefPtr<Gdk::Pixbuf> blended_;
-  Glib::ustring placeholder_;
-  int intensity_ = 100;
-};
-
 namespace {
-
-std::string find_preview_dir() {
-  if (const char* env = g_getenv("LCOS_TERMINAL_PREVIEWS")) {
-    return env;
-  }
-  // A launch from the source tree uses the captures next to the code.
-  if (g_file_test("data/terminal-previews/look-amber-100.jpg", G_FILE_TEST_EXISTS)) {
-    return "data/terminal-previews";
-  }
-  if (const char* root = g_getenv("LCOS_SOURCE_ROOT")) {
-    const std::string dir = std::string(root) + "/data/terminal-previews";
-    if (g_file_test((dir + "/look-amber-100.jpg").c_str(), G_FILE_TEST_EXISTS)) {
-      return dir;
-    }
-  }
-  return LCOS_TERMINAL_PREVIEW_DIR;
-}
 
 Glib::RefPtr<Gdk::Pixbuf> load_pixbuf(const std::string& path) {
   if (path.empty() || !g_file_test(path.c_str(), G_FILE_TEST_IS_REGULAR)) {
@@ -180,26 +36,136 @@ Glib::RefPtr<Gdk::Pixbuf> load_pixbuf(const std::string& path) {
   }
 }
 
-// A thumbnail at twice its size behind a scale-2 surface, so it stays sharp
-// at GDK_SCALE=2 and is filtered down at 1.
-Gtk::Image* thumbnail(const std::string& path, int width, int height) {
-  auto* image = Gtk::manage(new Gtk::Image());
-  image->set_size_request(width, height);
-  if (auto pixbuf = load_pixbuf(path)) {
-    auto scaled = pixbuf->scale_simple(width * 2, height * 2, Gdk::INTERP_HYPER);
-    image->set(Gdk::Cairo::create_surface_from_pixbuf(scaled, 2));
+}  // namespace
+
+// A picture shown at its own size, pixel for pixel. Every picture ships twice:
+// NAME.png (or .jpg) at the size it is shown and NAME@2x.png, a second capture of the
+// Terminal at twice the size. The widget picks one by the window's scale
+// factor and puts it on the screen at whole pixels, so nothing is ever
+// resized, filtered or blended. The pictures are screenshots of Lunduke
+// Terminal itself; nothing is drawn on or over them.
+class PreviewPicture : public Gtk::DrawingArea {
+ public:
+  PreviewPicture(int width, int height) : width_(width), height_(height) {
+    set_size_request(width, height);
+    property_scale_factor().signal_changed().connect([this] { queue_draw(); });
   }
-  image->get_style_context()->add_class("lcos-term-thumb");
-  return image;
+
+  // BASE has no extension: BASE.png and BASE@2x.png are looked up. An empty
+  // BASE shows the placeholder text instead.
+  void set_picture(const std::string& base, const Glib::ustring& placeholder = Glib::ustring()) {
+    if (base != base_) {
+      base_ = base;
+      for (int i = 0; i < 2; ++i) {
+        pictures_[i] = Cairo::RefPtr<Cairo::Surface>();
+        loaded_[i] = false;
+      }
+    }
+    placeholder_ = placeholder;
+    queue_draw();
+  }
+
+ protected:
+  bool on_draw(const Cairo::RefPtr<Cairo::Context>& cr) override {
+    const double w = get_allocated_width();
+    const double h = get_allocated_height();
+    int scale = std::max(1, get_scale_factor());
+    Cairo::RefPtr<Cairo::Surface> surface;
+    int logical_w = width_;
+    int logical_h = height_;
+    if (!base_.empty()) {
+      surface = surface_for(scale >= 2 ? 1 : 0, logical_w, logical_h);
+      if (!surface) {
+        surface = surface_for(scale >= 2 ? 0 : 1, logical_w, logical_h);
+      }
+    }
+    if (surface) {
+      const double x = std::floor((w - logical_w) / 2.0);
+      const double y = std::floor((h - logical_h) / 2.0);
+      cr->set_source(surface, x, y);
+      auto pattern = cr->get_source();
+      // A picture is only ever drawn at its own scale; if it is not, repeat the
+      // nearest pixel instead of smearing it.
+      cairo_pattern_set_filter(pattern->cobj(), CAIRO_FILTER_NEAREST);
+      cr->paint();
+      return true;
+    }
+    cr->set_source_rgb(0.10, 0.10, 0.11);
+    cr->paint();
+    if (!placeholder_.empty()) {
+      auto layout = create_pango_layout(placeholder_);
+      layout->set_width(static_cast<int>((w - 16) * PANGO_SCALE));
+      layout->set_alignment(Pango::ALIGN_CENTER);
+      layout->set_wrap(Pango::WRAP_WORD_CHAR);
+      int tw = 0;
+      int th = 0;
+      layout->get_pixel_size(tw, th);
+      cr->set_source_rgb(0.78, 0.78, 0.76);
+      cr->move_to(8, std::max(4.0, (h - th) / 2.0));
+      layout->show_in_cairo_context(cr);
+    }
+    return true;
+  }
+
+ private:
+  // index 0 = NAME.png (scale 1), 1 = NAME@2x.png (scale 2)
+  Cairo::RefPtr<Cairo::Surface> surface_for(int index, int& logical_w, int& logical_h) {
+    if (!loaded_[index]) {
+      loaded_[index] = true;
+      const std::string stem = base_ + (index == 1 ? "@2x" : "");
+      auto pixbuf = load_pixbuf(stem + ".png");
+      if (!pixbuf) {
+        pixbuf = load_pixbuf(stem + ".jpg");
+      }
+      if (pixbuf) {
+        pictures_[index] = Gdk::Cairo::create_surface_from_pixbuf(pixbuf, index == 1 ? 2 : 1);
+        sizes_[index][0] = pixbuf->get_width() / (index == 1 ? 2 : 1);
+        sizes_[index][1] = pixbuf->get_height() / (index == 1 ? 2 : 1);
+      }
+    }
+    if (pictures_[index]) {
+      logical_w = sizes_[index][0];
+      logical_h = sizes_[index][1];
+    }
+    return pictures_[index];
+  }
+
+  int width_;
+  int height_;
+  std::string base_;
+  Glib::ustring placeholder_;
+  Cairo::RefPtr<Cairo::Surface> pictures_[2];
+  bool loaded_[2] = {false, false};
+  int sizes_[2][2] = {{0, 0}, {0, 0}};
+};
+
+namespace {
+
+std::string find_preview_dir() {
+  if (const char* env = g_getenv("LCOS_TERMINAL_PREVIEWS")) {
+    return env;
+  }
+  // A launch from the source tree uses the captures next to the code.
+  if (g_file_test("data/terminal-previews/row-amber.png", G_FILE_TEST_EXISTS) ||
+      g_file_test("data/terminal-previews/row-amber.jpg", G_FILE_TEST_EXISTS)) {
+    return "data/terminal-previews";
+  }
+  if (const char* root = g_getenv("LCOS_SOURCE_ROOT")) {
+    const std::string dir = std::string(root) + "/data/terminal-previews";
+    if (g_file_test((dir + "/row-amber.png").c_str(), G_FILE_TEST_EXISTS) ||
+        g_file_test((dir + "/row-amber.jpg").c_str(), G_FILE_TEST_EXISTS)) {
+      return dir;
+    }
+  }
+  return LCOS_TERMINAL_PREVIEW_DIR;
 }
 
-void set_thumbnail(Gtk::Image& image, const std::string& path, int width, int height) {
-  if (auto pixbuf = load_pixbuf(path)) {
-    auto scaled = pixbuf->scale_simple(width * 2, height * 2, Gdk::INTERP_HYPER);
-    image.set(Gdk::Cairo::create_surface_from_pixbuf(scaled, 2));
-  } else {
-    image.clear();
-  }
+PreviewPicture* thumbnail(const std::string& base, int width, int height) {
+  auto* picture = Gtk::manage(new PreviewPicture(width, height));
+  picture->set_picture(base);
+  picture->set_halign(Gtk::ALIGN_CENTER);
+  picture->set_valign(Gtk::ALIGN_CENTER);
+  return picture;
 }
 
 Gtk::Label* small_label(const Glib::ustring& text, const char* css = "lcos-faint") {
@@ -305,8 +271,16 @@ void TerminalPage::set_settings_path(const std::string& path) {
   load();
 }
 
-std::string TerminalPage::preview_file(const std::string& look, int level) const {
-  return preview_dir_ + "/look-" + look + "-" + std::to_string(level) + ".jpg";
+std::string TerminalPage::preview_file(const std::string& kind, const std::string& look, int level) const {
+  // A level that looks the same as the one below it is not shipped; it uses that one.
+  for (int l = level; l >= 0; l -= 50) {
+    const std::string base = preview_dir_ + "/" + kind + "-" + look + "-" + std::to_string(l);
+    if (g_file_test((base + ".png").c_str(), G_FILE_TEST_IS_REGULAR) ||
+        g_file_test((base + ".jpg").c_str(), G_FILE_TEST_IS_REGULAR)) {
+      return base;
+    }
+  }
+  return preview_dir_ + "/" + kind + "-" + look + "-" + std::to_string(level);
 }
 
 TerminalPage::Choice TerminalPage::make_choice(const Glib::ustring& name,
@@ -397,19 +371,44 @@ Gtk::Widget* TerminalPage::build_monitor_card() {
   auto* top = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 14));
 
   auto* left = make_vbox(6);
-  preview_ = Gtk::manage(new LookPreview());
-  left->set_hexpand(true);
-  left->pack_start(*preview_, Gtk::PACK_EXPAND_WIDGET);
+  preview_ = Gtk::manage(new PreviewPicture(336, 252));
+  // The Terminal's window frame and menu bar are drawn here with GTK around
+  // the capture; the capture itself shows only the Terminal's screen.
+  auto* window = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
+  window->get_style_context()->add_class("lcos-term-window");
+  window->set_halign(Gtk::ALIGN_CENTER);
+  auto* titlebar = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
+  titlebar->get_style_context()->add_class("lcos-term-titlebar");
+  auto* title_text = Gtk::manage(new Gtk::Label("Terminal"));
+  title_text->get_style_context()->add_class("lcos-term-title");
+  titlebar->pack_start(*title_text, Gtk::PACK_EXPAND_WIDGET);
+  for (int i = 0; i < 3; ++i) {
+    auto* button = Gtk::manage(new Gtk::Box());
+    button->get_style_context()->add_class("lcos-term-wbtn");
+    titlebar->pack_end(*button, Gtk::PACK_SHRINK);
+  }
+  auto* menubar = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
+  menubar->get_style_context()->add_class("lcos-term-menubar");
+  for (const char* item : {"File", "Edit", "View", "Terminal", "Help"}) {
+    auto* menu = Gtk::manage(new Gtk::Label(item));
+    menu->get_style_context()->add_class("lcos-term-menu");
+    menubar->pack_start(*menu, Gtk::PACK_SHRINK);
+  }
+  window->pack_start(*titlebar, Gtk::PACK_SHRINK);
+  window->pack_start(*menubar, Gtk::PACK_SHRINK);
+  window->pack_start(*preview_, Gtk::PACK_SHRINK);
+  left->pack_start(*window, Gtk::PACK_SHRINK);
   preview_caption_ = small_label("", "lcos-dim");
   preview_caption_->set_line_wrap(true);
-  preview_caption_->set_max_width_chars(60);
+  preview_caption_->set_max_width_chars(46);
   preview_caption_->set_halign(Gtk::ALIGN_CENTER);
   preview_caption_->set_justify(Gtk::JUSTIFY_CENTER);
   left->pack_start(*preview_caption_, Gtk::PACK_SHRINK);
-  top->pack_start(*left, Gtk::PACK_EXPAND_WIDGET);
+  top->pack_start(*left, Gtk::PACK_SHRINK);
 
   auto* list = make_vbox(6);
-  list->set_size_request(236, -1);
+  list->set_size_request(304, -1);
+  list->set_hexpand(true);
   auto* monitors = make_vbox(6);
   set_accessible_name(*monitors, "Monitors");
   for (const auto& look : terminal_looks()) {
@@ -425,7 +424,7 @@ Gtk::Widget* TerminalPage::build_monitor_card() {
     card.button->set_focus_on_click(false);
     set_accessible_name(*card.button, look.label);
     auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 10));
-    row->pack_start(*thumbnail(preview_file(look.id, 100), 48, 36), Gtk::PACK_SHRINK);
+    row->pack_start(*thumbnail(preview_dir_ + "/row-" + look.id, 72, 54), Gtk::PACK_SHRINK);
     auto* words = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 1));
     words->set_valign(Gtk::ALIGN_CENTER);
     auto* name = make_label(look.name);
@@ -456,9 +455,14 @@ Gtk::Widget* TerminalPage::build_monitor_card() {
   more_button_.set_focus_on_click(false);
   set_accessible_name(more_button_, "More looks");
   auto* more_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 10));
-  auto* stack = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 2));
+  // Three monitors, each overlapping the last; every one is a whole picture.
+  auto* stack = Gtk::manage(new Gtk::Fixed());
+  stack->set_size_request(72 + 2 * 20, 54);
+  stack->set_valign(Gtk::ALIGN_CENTER);
+  int stack_x = 0;
   for (const char* id : {"amber", "green", "paper-white"}) {
-    stack->pack_start(*thumbnail(preview_file(id, 100), 20, 36), Gtk::PACK_SHRINK);
+    stack->put(*thumbnail(preview_dir_ + "/row-" + id, 72, 54), stack_x, 0);
+    stack_x += 20;
   }
   more_row->pack_start(*stack, Gtk::PACK_SHRINK);
   auto* more_words = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 1));
@@ -544,8 +548,8 @@ Gtk::Widget* TerminalPage::build_monitor_card() {
     button->set_focus_on_click(false);
     set_accessible_name(*button, std::string("Effects strength ") + level_names[i]);
     auto* box = make_vbox(4);
-    strength_images_[i] = Gtk::manage(new Gtk::Image());
-    strength_images_[i]->set_size_request(112, 84);
+    strength_images_[i] = Gtk::manage(new PreviewPicture(112, 84));
+    strength_images_[i]->set_halign(Gtk::ALIGN_CENTER);
     box->pack_start(*strength_images_[i], Gtk::PACK_SHRINK);
     auto* caption = small_label(level_names[i]);
     caption->set_halign(Gtk::ALIGN_CENTER);
@@ -560,7 +564,7 @@ Gtk::Widget* TerminalPage::build_monitor_card() {
   strength_.signal_value_changed().connect([this] {
     const int value = static_cast<int>(std::lround(strength_.get_value()));
     strength_value_->set_text(std::to_string(value) + " %");
-    preview_->set_intensity(value);
+    update_preview();
     for (int i = 0; i < 3; ++i) {
       set_selected(*strength_cards_[i], nullptr, value == level_values[i]);
     }
@@ -621,7 +625,7 @@ Gtk::Widget* TerminalPage::build_screen_card() {
   animation_.set_halign(Gtk::ALIGN_START);
   animation_line->pack_start(animation_, Gtk::PACK_SHRINK);
   auto* frames = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 4));
-  const char* steps[] = {"Dot", "Line", "Glow", "Ready"};
+  const char* steps[] = {"Line", "Opens", "Glow", "Ready"};
   for (int i = 0; i < 4; ++i) {
     if (i > 0) {
       auto* arrow = small_label("›");
@@ -629,7 +633,7 @@ Gtk::Widget* TerminalPage::build_screen_card() {
       frames->pack_start(*arrow, Gtk::PACK_SHRINK);
     }
     auto* step = make_vbox(2);
-    step->pack_start(*thumbnail(preview_dir_ + "/warmup-" + std::to_string(i + 1) + ".jpg", 52, 39),
+    step->pack_start(*thumbnail(preview_dir_ + "/warm-" + std::to_string(i + 1), 72, 54),
                      Gtk::PACK_SHRINK);
     auto* name = small_label(steps[i]);
     name->set_halign(Gtk::ALIGN_CENTER);
@@ -770,7 +774,7 @@ Gtk::Widget* TerminalPage::build_text_card() {
     button->set_focus_on_click(false);
     set_accessible_name(*button, std::string("Cursor shape: ") + shape.second);
     auto* box = make_vbox(3);
-    box->pack_start(*thumbnail(preview_dir_ + "/cursor-" + shape.first + ".png", 63, 31), Gtk::PACK_SHRINK);
+    box->pack_start(*thumbnail(preview_dir_ + "/cursor-" + shape.first, 64, 32), Gtk::PACK_SHRINK);
     auto* name = small_label(shape.second, "lcos-dim");
     name->set_halign(Gtk::ALIGN_CENTER);
     box->pack_start(*name, Gtk::PACK_SHRINK);
@@ -1050,7 +1054,7 @@ void TerminalPage::rebuild_more_looks() {
     if (look.id == std::string(kTerminalDefaultLook)) {
       title += " (default)";
     }
-    add_card(look.id, title, preview_file(look.id, 100));
+    add_card(look.id, title, preview_file("card", look.id, 100));
     ++count;
   }
   for (const auto& name : list_terminal_custom_profiles(terminal_profiles_dir())) {
@@ -1066,6 +1070,26 @@ void TerminalPage::rebuild_more_looks() {
   }
   more_flow_.show_all();
   set_pill(*more_pill_, Pill{std::to_string(count) + " more ▾", PillTone::Neutral});
+}
+
+// The big picture and the three strength cards. The strength slider picks the
+// nearest captured level (0, 50 or 100 %); pictures are never blended.
+void TerminalPage::update_preview() {
+  const std::string profile = current_profile();
+  const TerminalLook* look = find_terminal_look(profile);
+  const int value = static_cast<int>(std::lround(strength_.get_value()));
+  const int snapped = value < 25 ? 0 : (value < 75 ? 50 : 100);
+  if (look != nullptr) {
+    preview_->set_picture(preview_file("big", look->id, snapped),
+                          "No preview pictures are installed. Open a Terminal to see this look.");
+  } else {
+    preview_->set_picture("", "Custom look “" + terminal_custom_name(profile) +
+                                  "”. There is no preview picture for it; Open a Terminal to see it.");
+  }
+  for (int i = 0; i < 3; ++i) {
+    const int level = i == 0 ? 0 : (i == 1 ? 50 : 100);
+    strength_images_[i]->set_picture(look != nullptr ? preview_file("card", look->id, level) : std::string());
+  }
 }
 
 std::string TerminalPage::current_profile() const {
@@ -1238,30 +1262,12 @@ void TerminalPage::refresh_look() {
     more_detail_->set_text("Amber, Green, Paper white, Plain, Modern…");
   }
 
-  // Preview: the look's own captures, faded by the strength slider.
-  if (look != nullptr) {
-    preview_->set_images(load_pixbuf(preview_file(look->id, 0)), load_pixbuf(preview_file(look->id, 50)),
-                         load_pixbuf(preview_file(look->id, 100)),
-                         "No preview pictures are installed. Open a Terminal to see this look.");
-  } else {
-    preview_->set_images({}, {}, {}, "Custom look “" + custom + "”. There is no preview picture for it; "
-                                     "Open a Terminal to see it.");
-  }
-  preview_->set_intensity(static_cast<int>(std::lround(strength_.get_value())));
-  for (int i = 0; i < 3; ++i) {
-    const int level = i == 0 ? 0 : (i == 1 ? 50 : 100);
-    if (look != nullptr) {
-      set_thumbnail(*strength_images_[i], preview_dir_ + "/corner-" + look->id + "-" + std::to_string(level) + ".jpg",
-                    112, 84);
-    } else {
-      strength_images_[i]->clear();
-    }
-  }
+  update_preview();
 
   const std::string font = settings_.get_string("font", "");
   const long long px = settings_.get_int("font-px", 0);
   const bool frame_set = settings_.has("frame");
-  Glib::ustring caption = "Live preview · ";
+  Glib::ustring caption = "Preview · ";
   if (look != nullptr) {
     caption += Glib::ustring(look->label) + " · " + std::to_string(look->cols) + " × " + std::to_string(look->rows) +
                " · " + (font.empty() ? look->font : font) + " font";
