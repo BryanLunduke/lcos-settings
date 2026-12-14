@@ -1,3 +1,35 @@
+lcos-settings (1.1.0-9) unstable; urgency=medium
+
+  * New Terminal page under Look and Feel, after Panel. It sets up Lunduke
+    Terminal: pick one of the five monitor looks (IBM 5151, IBM 5153, DEC
+    VT220, Commodore 1702, Apple ][) or any other built-in or custom look,
+    the effects strength, animation quality, monitor case and power-on
+    animation, the font, text size and cursor, history, scroll bar, menu
+    bar, paste confirmation, what happens when a program ends, and the
+    bell. Rendering, frame rates, the CPU limit, login shell, start folder
+    and word characters are under Advanced, which starts collapsed.
+  * The previews are real screenshots of Lunduke Terminal 1.1.0-4, shipped
+    in /usr/share/lcos-settings/terminal-previews (about 3 MB). Each one
+    is captured at the exact size it is shown and again at twice that size
+    for HiDPI screens, so the page never scales, filters or blends them.
+    The big preview shows the Terminal's window frame and menu bar, drawn
+    by GTK, around the capture and switches between the captures at 0, 50
+    and 100 % as the strength slider moves; Off, Half and Full show a
+    small real window of the look at those levels. The small pictures show
+    a few large lines of text instead of a shrunken screen.
+  * The page writes the [terminal] group of
+    ~/.config/lunduke-terminal/settings.ini as each control changes, in one
+    atomic replace. Other keys, groups and comments are kept. "Monitor
+    default", "Monitor's font" and the look's own text size remove frame,
+    font and font-px so the look decides. A settings file that cannot be
+    read is never overwritten; the page says so instead. Changes the
+    Terminal's own Settings window saves show up while the page is open.
+  * The footer reads "Saved as you go. New Terminal windows use these
+    settings." with Close, and the page header has an Open a Terminal
+    button. lcos-settings --page=terminal opens the page.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Sun, 13 Dec 2026 21:15:00 -0600
+
 lcos-settings (1.1.0-8) unstable; urgency=medium
 
   * Dark style now looks like LCOS. LCOS Clearlooks Dark is the standard

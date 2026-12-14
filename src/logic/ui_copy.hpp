@@ -67,6 +67,9 @@ bool parse_minutes_text(const std::string& text, const char* zero_word, int* min
 // does) whenever nothing on any page is pending.
 bool page_is_live(const std::string& page_id);
 bool footer_close_only(int pending_changes, const std::string& page_id);
+// A live page's own footer sentence while nothing is pending, in place of
+// "Changes on this page take effect right away." Empty for the shared one.
+std::string live_page_status(const std::string& page_id);
 
 // --page=PAGE/SECTION: a card title matches when its letters and digits
 // start with the section's, ignoring case ("wifi" opens "Wi-Fi").

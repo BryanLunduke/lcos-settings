@@ -52,6 +52,7 @@ const TileSpec kTiles[] = {
     {"window-tweaks", "Window Manager Tweaks", "preferences-system", "Look and Feel"},
     {"notifications", "Notifications", "preferences-system-notifications", "Look and Feel"},
     {"panel", "Panel", "org.xfce.panel", "Look and Feel"},
+    {"terminal", "Terminal", "org.lunduke.LundukeTerminal", "Look and Feel"},
     {"display", "Display", "preferences-desktop-display", "Hardware"},
     {"sound", "Sound", "audio-volume-high", "Hardware"},
     {"printers", "Printers", "printer", "Hardware"},

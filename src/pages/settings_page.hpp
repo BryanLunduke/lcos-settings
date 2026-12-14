@@ -9,6 +9,7 @@
 #include <gtkmm/grid.h>
 #include <gtkmm/label.h>
 #include <gtkmm/sizegroup.h>
+#include <gtkmm/widget.h>
 #include <sigc++/signal.h>
 
 namespace lcos {
@@ -28,6 +29,9 @@ class SettingsPage : public Gtk::Box {
   // Files outside xfconf (helpers.rc, mimeapps.list) restore themselves here.
   virtual void revert_page() {}
   virtual void on_page_shown() {}
+  // A button for the right end of the page header ("Open a Terminal"). The
+  // page owns it; the window only packs it while the page is shown.
+  virtual Gtk::Widget* header_action() { return nullptr; }
   // How many edits on this page are still local (not yet written).
   virtual int unsaved_count() const { return has_pending() ? 1 : 0; }
   // One line naming the edit, for the yellow info bar. Empty when there is none.

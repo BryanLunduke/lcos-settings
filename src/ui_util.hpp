@@ -431,6 +431,8 @@ inline void legacy_icon_candidates(const std::string& name, std::vector<std::str
   out.push_back(name);
   if (name == "org.xfce.panel" || name == "preferences-desktop-apps" || name == "panel") {
     out.emplace_back("preferences-desktop");
+  } else if (name == "org.lunduke.LundukeTerminal") {
+    out.emplace_back("utilities-terminal");
   } else if (name == "input-mouse") {
     out.emplace_back("preferences-desktop-peripherals");
   } else if (name == "preferences-other") {

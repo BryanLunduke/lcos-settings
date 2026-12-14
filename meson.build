@@ -34,6 +34,12 @@ subdir('po')
 
 lcos_inc = include_directories('src')
 
+# Real Lunduke Terminal captures for the Terminal page previews.
+add_project_arguments(
+  '-DLCOS_TERMINAL_PREVIEW_DIR="' + (get_option('prefix') / get_option('datadir') / 'lcos-settings' / 'terminal-previews') + '"',
+  language: 'cpp',
+)
+
 logic_lib = static_library(
   'lcos_logic',
   files(
@@ -63,6 +69,7 @@ logic_lib = static_library(
     'src/logic/network_model.cpp',
     'src/logic/page_ids.cpp',
     'src/logic/ui_copy.cpp',
+    'src/logic/terminal_settings.cpp',
   ),
   include_directories: lcos_inc,
   dependencies: glib_dep,
@@ -107,6 +114,7 @@ page_sources = files(
   'src/pages/printer_dialogs.cpp',
   'src/pages/bluetooth_page.cpp',
   'src/pages/panel_page.cpp',
+  'src/pages/terminal_page.cpp',
   'src/main_window.cpp',
   'src/application.cpp',
   'src/bt_agent_app.cpp',
@@ -141,6 +149,7 @@ logic_tests = executable(
   files('tests/logic_tests.cpp', 'tests/logic_tests_11.cpp', 'tests/logic_tests_polish.cpp',
         'tests/logic_tests_review.cpp',
         'tests/logic_tests_dark_style.cpp',
+        'tests/logic_tests_terminal.cpp',
         'src/backends/nm_build.cpp'),
   link_with: logic_lib,
   include_directories: lcos_inc,
@@ -255,6 +264,14 @@ configure_file(
   install: true,
   install_dir: get_option('libexecdir'),
   install_mode: 'rwxr-xr-x',
+)
+
+# Terminal page previews: screenshots of Lunduke Terminal 1.1.0-4 (see
+# data/terminal-previews/src/README.md for how they were captured).
+install_subdir(
+  'data/terminal-previews',
+  install_dir: join_paths(get_option('datadir'), 'lcos-settings'),
+  exclude_directories: ['src'],
 )
 
 app_icon_sizes = ['16', '22', '24', '32', '48', '64', '96', '128', '256', '512']

@@ -250,8 +250,16 @@ bool parse_minutes_text(const std::string& text, const char* zero_word, int* min
 bool page_is_live(const std::string& page_id) {
   // Date and Time and Language apply through their own Set buttons at
   // once, so they are live pages too (TEST-PASS L44).
+  // Terminal writes Lunduke Terminal's settings.ini as each control changes.
   return page_id == "network" || page_id == "printers" || page_id == "bluetooth" || page_id == "sound" ||
-         page_id == "date-time" || page_id == "language";
+         page_id == "date-time" || page_id == "language" || page_id == "terminal";
+}
+
+std::string live_page_status(const std::string& page_id) {
+  if (page_id == "terminal") {
+    return "Saved as you go. New Terminal windows use these settings.";
+  }
+  return {};
 }
 
 // Live pages always show Close (TEST-PASS M1): their own pending edits use

@@ -1288,6 +1288,8 @@ int run_review_logic_tests();
 
 int run_dark_style_logic_tests();
 
+int run_terminal_logic_tests();
+
 int main() {
   test_backdrop_power_mime();
   test_names();
@@ -1307,6 +1309,7 @@ int main() {
   failures += run_polish_logic_tests();
   failures += run_review_logic_tests();
   failures += run_dark_style_logic_tests();
+  failures += run_terminal_logic_tests();
   if (failures != 0) {
     std::cerr << failures << " logic check(s) failed\n";
     return 1;

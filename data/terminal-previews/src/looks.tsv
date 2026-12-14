@@ -1,0 +1,22 @@
+# id  bigfont bigframe bigtext  cardfont cardframe cardtext  rowfont rowframe rowtext   (frame "-" = the look has no bezel)
+# Text names are files made by capture-previews.sh: W11, W8 and N8 are 11 and 8 lines (wide and narrow), C4..C1 are 4..1 lines.
+# The glass of a bezel look is about half of its window, so the small pictures of those carry only a line or two.
+amber	20	-	W8	12	-	C4	12	-	C2
+green	20	-	W8	12	-	C4	12	-	C2
+green-scanlines	20	-	W8	12	-	C4	12	-	C2
+vintage	20	-	W8	12	-	C4	12	-	C2
+futuristic	20	-	W8	12	-	C4	12	-	C2
+paper-white	20	-	W8	12	-	C4	12	-	C2
+ibm-3278	20	-	W8	12	-	C4	12	-	C2
+ibm-dos	16	-	W11	16	-	C3	16	-	C2
+pixel-8bit	16	-	W11	16	-	C3	16	-	C2
+pixel-hires-mono	16	-	W11	16	-	C3	16	-	C2
+pixel-16bit	16	-	W11	16	-	C3	16	-	C2
+pixel-40col	16	-	N8	8	-	C3	8	-	C2
+ibm-5151	16	28	W8	16	9	C2	16	6	C1
+ibm-5153	16	28	W8	16	9	C2	16	6	C1
+dec-vt220	16	28	W8	12	9	C2	12	6	C1
+commodore-1702	16	28	N8	8	9	C3	8	6	C1
+apple-ii	16	28	N8	8	9	C3	8	6	C1
+modern	20	-	W8	12	-	C3	12	-	C2
+plain	16	-	W11	12	-	C3	12	-	C2
