@@ -368,7 +368,18 @@ void TerminalPage::add_row(Gtk::Grid& grid, int& row, const Glib::ustring& capti
 Gtk::Widget* TerminalPage::build_monitor_card() {
   auto* body = make_vbox(12);
 
-  auto* top = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 14));
+  // The preview and the list of monitors sit side by side when the page is
+  // wide enough, and stack when it is not (a 960 px wide window at scale 2
+  // or a small screen). The pictures keep their exact size either way, so
+  // only the layout changes and nothing is ever scaled.
+  auto* top = Gtk::manage(new Gtk::FlowBox());
+  top->set_selection_mode(Gtk::SELECTION_NONE);
+  top->set_homogeneous(false);
+  top->set_min_children_per_line(1);
+  top->set_max_children_per_line(2);
+  top->set_column_spacing(14);
+  top->set_row_spacing(12);
+  set_accessible_name(*top, "Monitor preview and list");
 
   auto* left = make_vbox(6);
   preview_ = Gtk::manage(new PreviewPicture(336, 252));
@@ -404,7 +415,9 @@ Gtk::Widget* TerminalPage::build_monitor_card() {
   preview_caption_->set_halign(Gtk::ALIGN_CENTER);
   preview_caption_->set_justify(Gtk::JUSTIFY_CENTER);
   left->pack_start(*preview_caption_, Gtk::PACK_SHRINK);
-  top->pack_start(*left, Gtk::PACK_SHRINK);
+  left->set_halign(Gtk::ALIGN_CENTER);
+  left->set_valign(Gtk::ALIGN_START);
+  top->add(*left);
 
   auto* list = make_vbox(6);
   list->set_size_request(304, -1);
@@ -497,7 +510,14 @@ Gtk::Widget* TerminalPage::build_monitor_card() {
   popover_scroll->show_all();
   more_button_.set_popover(more_popover_);
   list->pack_start(more_button_, Gtk::PACK_SHRINK);
-  top->pack_start(*list, Gtk::PACK_SHRINK);
+  list->set_valign(Gtk::ALIGN_START);
+  top->add(*list);
+  // The two halves are not tab stops of their own.
+  for (int i = 0; i < 2; ++i) {
+    if (auto* child = top->get_child_at_index(i)) {
+      child->set_can_focus(false);
+    }
+  }
   body->pack_start(*top, Gtk::PACK_SHRINK);
 
   // Effects strength: slider, then the same corner at Off, Half and Full.
@@ -755,8 +775,30 @@ Gtk::Widget* TerminalPage::build_text_card() {
   size_line->pack_start(*size_reset_, Gtk::PACK_SHRINK);
   add_row(*grid, row, _("Text size"), _("In pixels. The monitor look sets its own size."), *size_line);
   name_control(size_, "Text size");
+  // An emptied box means "use the look's size", the same as the link above,
+  // so the key is removed instead of being clamped to the smallest size.
+  size_.signal_input().connect([this](double* new_value) -> int {
+    std::string text = size_.get_text();
+    text.erase(0, text.find_first_not_of(" \t\r\n"));
+    text.erase(text.find_last_not_of(" \t\r\n") + 1);
+    if (!text.empty() || freeze_ > 0) {
+      return 0;
+    }
+    *new_value = size_.get_value();
+    if (settings_.has("font-px")) {
+      size_clearing_ = true;
+      settings_.remove("font-px");
+      save_now();
+      // The box shows the look's own size again once this input is done.
+      Glib::signal_idle().connect_once([this] {
+        size_clearing_ = false;
+        refresh_look();
+      });
+    }
+    return 1;
+  });
   size_.signal_value_changed().connect([this] {
-    if (freeze_ == 0) {
+    if (freeze_ == 0 && !size_clearing_) {
       settings_.set_int("font-px", size_.get_value_as_int());
       save_soon();
       size_reset_->show();

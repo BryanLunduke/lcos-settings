@@ -1,3 +1,26 @@
+lcos-settings (1.1.0-10) unstable; urgency=medium
+
+  * Needs Lunduke Terminal 1.1.0-4 or newer (new Depends). The Terminal page
+    offers the monitor looks of 1.1.0-4 (IBM 5151, IBM 5153, DEC VT220,
+    Commodore 1702, Apple ][). Lunduke Terminal 1.1.0-3 does not know them
+    and opens amber with "unknown profile 'ibm-5151', using amber" in its
+    log, so the two packages are now installed together.
+  * Terminal page, Text size: emptying the box (select all, Backspace, Tab
+    or Enter) now removes font-px from settings.ini, the same as the "Use
+    the look's size" link, and the box shows the look's own size again. It
+    used to save font-px=6, the smallest size, and the Terminal then opened
+    with tiny text. A typed number is saved as before.
+  * Terminal page fits a 1920x1440 screen at scale 2. Its page was about
+    45 px too wide for the 960 px such a window has, so the window grew past
+    the screen edge and cut off Open a Terminal and Close. The big preview
+    and the list of monitors now sit side by side only when there is room
+    and stack (preview, then list) when there is not; on a wide window
+    nothing changes. The preview pictures are the same exact-size captures,
+    drawn pixel for pixel, never scaled. The ui test now measures every
+    page's minimum width against the window at scale 2.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Mon, 14 Dec 2026 02:00:00 -0600
+
 lcos-settings (1.1.0-9) unstable; urgency=medium
 
   * New Terminal page under Look and Feel, after Panel. It sets up Lunduke
