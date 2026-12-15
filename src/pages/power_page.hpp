@@ -26,10 +26,11 @@ class PowerPage : public SettingsPage {
  public:
   PowerPage(XfconfStore& store, XrandrBackend& randr);
 
-  Glib::ustring title() const override { return "Power"; }
-  Glib::ustring summary() const override {
-    return "Buttons, sleep, and the lock screen.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Power";
+  static constexpr const char* kSummary = "Buttons, sleep, and the lock screen.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void reload_from_store() override;
   int screenshot_count() const override { return 4; }
   void prepare_screenshot(int index) override;

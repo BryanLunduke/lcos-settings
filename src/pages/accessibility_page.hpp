@@ -17,10 +17,11 @@ class AccessibilityPage : public SettingsPage {
  public:
   explicit AccessibilityPage(XfconfStore& store);
 
-  Glib::ustring title() const override { return "Accessibility"; }
-  Glib::ustring summary() const override {
-    return "Assistive technologies and keyboard helpers.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Accessibility";
+  static constexpr const char* kSummary = "Assistive technologies and keyboard helpers.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void on_page_shown() override;
   void reload_from_store() override { load(); }
   int screenshot_count() const override { return 3; }

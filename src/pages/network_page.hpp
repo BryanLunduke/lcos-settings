@@ -24,10 +24,11 @@ class NetworkPage : public SettingsPage {
  public:
   NetworkPage();
   ~NetworkPage() override;
-  Glib::ustring title() const override { return "Network"; }
-  Glib::ustring summary() const override {
-    return "Wi-Fi, wired, and saved connections.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Network";
+  static constexpr const char* kSummary = "Wi-Fi, wired, and saved connections.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   bool has_pending() const override { return form_dirty_ || !baseline_.empty(); }
   bool commit_pending() override;
   void revert_page() override;

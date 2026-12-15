@@ -17,10 +17,11 @@ class MediaPage : public SettingsPage {
  public:
   explicit MediaPage(XfconfStore& store);
 
-  Glib::ustring title() const override { return "Removable Drives and Media"; }
-  Glib::ustring summary() const override {
-    return "What happens when you plug something in.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Removable Drives and Media";
+  static constexpr const char* kSummary = "What happens when you plug something in.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void reload_from_store() override;
   int screenshot_count() const override { return 5; }
   void prepare_screenshot(int index) override;

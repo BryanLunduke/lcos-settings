@@ -145,6 +145,13 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   pack_start(*make_page_scroll(*scroll_page), Gtk::PACK_EXPAND_WIDGET);
 
   search_.signal_changed().connect([this] { show_zones(); });
+  zones_view_.signal_map().connect([this] {
+    if (!pending_scroll_.empty()) {
+      const Gtk::TreeModel::Path path = pending_scroll_;
+      pending_scroll_ = Gtk::TreeModel::Path();
+      zones_view_.scroll_to_row(path, 0.5);
+    }
+  });
   auto apply_selected = [this] {
     auto iter = zones_view_.get_selection()->get_selected();
     if (!iter) {
@@ -204,27 +211,38 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
 
   load_zones();
   load_clock();
-  // Disconnected in the destructor. Leaving it connected updates the clock
-  // label after the window has been deleted on OK, Cancel, or close.
-  clock_timer_ = Glib::signal_timeout().connect(
-      [this]() {
-        const std::time_t now = std::time(nullptr);
-        const std::tm local = *std::localtime(&now);
-        char pretty[128];
-        std::strftime(pretty, sizeof(pretty), "%A", &local);
-        const std::string weekday = pretty;
-        std::strftime(pretty, sizeof(pretty), "%B", &local);
-        const std::string month = pretty;
-        std::strftime(pretty, sizeof(pretty), "%H:%M:%S", &local);
-        const std::string clock = pretty;
-        const std::string line = weekday + " " + std::to_string(local.tm_mday) + " " + month + " " +
-                                 std::to_string(local.tm_year + 1900) + ", " + clock;
-        if (now_ != nullptr) {
-          now_->set_text(line);
-        }
-        return true;
-      },
-      1000);
+  // The clock ticks only while the page is on screen. It used to tick for
+  // the whole session, and setting a hidden label every second kept the
+  // window relaying out. Disconnected in the destructor as well: leaving it
+  // connected updates the clock label after the window has been deleted.
+  now_->signal_map().connect([this] {
+    tick_clock();
+    clock_timer_.disconnect();
+    clock_timer_ = Glib::signal_timeout().connect(
+        [this]() {
+          tick_clock();
+          return true;
+        },
+        1000);
+  });
+  now_->signal_unmap().connect([this] { clock_timer_.disconnect(); });
+}
+
+void DateTimePage::tick_clock() {
+  const std::time_t now = std::time(nullptr);
+  const std::tm local = *std::localtime(&now);
+  char pretty[128];
+  std::strftime(pretty, sizeof(pretty), "%A", &local);
+  const std::string weekday = pretty;
+  std::strftime(pretty, sizeof(pretty), "%B", &local);
+  const std::string month = pretty;
+  std::strftime(pretty, sizeof(pretty), "%H:%M:%S", &local);
+  const std::string clock = pretty;
+  const std::string line = weekday + " " + std::to_string(local.tm_mday) + " " + month + " " +
+                           std::to_string(local.tm_year + 1900) + ", " + clock;
+  if (now_ != nullptr) {
+    now_->set_text(line);
+  }
 }
 
 DateTimePage::~DateTimePage() {
@@ -281,6 +299,7 @@ void DateTimePage::load_zones() {
                               [](const std::string& zone) { return !timezone_listed(zone); }),
                zones_.end());
   std::sort(zones_.begin(), zones_.end());
+  zones_listed_ = false;
   show_zones();
 }
 
@@ -292,8 +311,29 @@ void DateTimePage::show_zones() {
   for (char& c : needle) {
     c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   }
-  zone_store_->clear();
   Gtk::TreeModel::iterator selected;
+  // Same list as last time (the page is shown, then shown again from an
+  // idle): keep the rows and only move the selection. Refilling about 600
+  // rows twice on every visit was most of this page's switch time.
+  if (zones_listed_ && query == listed_query_) {
+    for (auto row : zone_store_->children()) {
+      const Glib::ustring name = (*row)[zone_columns_.name];
+      if (name == current || (name == "UTC" && current == "Etc/UTC")) {
+        selected = row;
+        break;
+      }
+    }
+    if (selected) {
+      zones_view_.get_selection()->select(selected);
+      scroll_to_zone(selected);
+    } else {
+      zones_view_.get_selection()->unselect_all();
+    }
+    return;
+  }
+  zone_store_->clear();
+  zones_listed_ = true;
+  listed_query_ = query;
   for (const auto& zone : zones_) {
     std::string folded = zone;
     for (char& c : folded) {
@@ -310,9 +350,21 @@ void DateTimePage::show_zones() {
   }
   if (selected) {
     zones_view_.get_selection()->select(selected);
-    const Gtk::TreeModel::Path path = zone_store_->get_path(selected);
-    zones_view_.scroll_to_row(path, 0.5);
+    scroll_to_zone(selected);
   }
+}
+
+// A scroll asked for while the list is hidden waits until it is shown. A
+// pending scroll in a hidden GtkTreeView kept the window repainting about 20
+// times a second for the rest of the session.
+void DateTimePage::scroll_to_zone(const Gtk::TreeModel::iterator& row) {
+  const Gtk::TreeModel::Path path = zone_store_->get_path(row);
+  if (!zones_view_.get_mapped()) {
+    pending_scroll_ = path;
+    return;
+  }
+  pending_scroll_ = Gtk::TreeModel::Path();
+  zones_view_.scroll_to_row(path, 0.5);
 }
 
 void DateTimePage::load_clock() {

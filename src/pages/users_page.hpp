@@ -24,10 +24,11 @@ class UsersPage : public SettingsPage {
  public:
   UsersPage(PrivSession& session, Gtk::Window& parent);
 
-  Glib::ustring title() const override { return "Users"; }
-  Glib::ustring summary() const override {
-    return "Accounts, passwords, pictures, and automatic login.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Users";
+  static constexpr const char* kSummary = "Accounts, passwords, pictures, and automatic login.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   bool has_pending() const override { return !staged_names_.empty(); }
   int unsaved_count() const override { return static_cast<int>(staged_names_.size()); }
   std::string pending_detail() const override;

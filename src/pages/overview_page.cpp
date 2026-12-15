@@ -79,8 +79,7 @@ Glib::RefPtr<Gdk::Pixbuf> load_themed_icon(const char* name, int size) {
     if (theme_name[0] == '\0') {
       theme = Gtk::IconTheme::get_default();
     } else {
-      theme = Gtk::IconTheme::create();
-      theme->set_custom_theme(theme_name);
+      theme = custom_icon_theme(theme_name);
     }
     if (!theme) {
       continue;

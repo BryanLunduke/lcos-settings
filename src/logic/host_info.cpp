@@ -14,6 +14,8 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <future>
+#include <mutex>
 #include <sstream>
 
 namespace lcos {
@@ -396,35 +398,23 @@ std::string system_info_report(const HostFacts& facts) {
   return out.str();
 }
 
-HostFacts read_host_facts() {
-  HostFacts facts;
-  const OsIdentity os = parse_os_release(read_file("/etc/os-release"));
-  facts.lcos = os_identity_is_lcos(os);
-  facts.kicker = os.kicker;
-  facts.version_line = os.version_line.empty() ? "Unknown system" : os.version_line;
-  facts.version_detail = os.version_detail.empty() ? facts.version_line : os.version_detail;
-  facts.kernel = trim_copy(read_file("/proc/sys/kernel/osrelease"));
+namespace {
+
+struct SlowFacts {
+  std::string xserver;
+  std::string graphics;
+};
+
+SlowFacts compute_slow_facts() {
+  SlowFacts slow;
   const char* version_commands[] = {"Xorg -version 2>&1", "/usr/lib/xorg/Xorg -version 2>&1",
                                     "/usr/bin/Xorg -version 2>&1", "xdpyinfo 2>&1"};
   for (const char* command : version_commands) {
-    facts.xserver = xlibre_version_label(command_output(command));
-    if (!facts.xserver.empty()) {
+    slow.xserver = xlibre_version_label(command_output(command));
+    if (!slow.xserver.empty()) {
       break;
     }
   }
-  facts.uptime = read_uptime_label();
-
-  char host[256] = {};
-  if (gethostname(host, sizeof(host) - 1) == 0 && host[0] != '\0') {
-    facts.hostname = host;
-  }
-
-  const ProcessorInfo cpu = parse_cpuinfo(read_file("/proc/cpuinfo"));
-  facts.processor = cpu.label.empty() ? "Unavailable" : cpu.label;
-
-  const long long kib = meminfo_total_kib(read_file("/proc/meminfo"));
-  facts.memory = kib > 0 ? format_gigabytes(kib * 1024) : "Unavailable";
-
   std::string pci_ids = read_file("/usr/share/misc/pci.ids");
   if (pci_ids.empty()) {
     pci_ids = read_file("/usr/share/hwdata/pci.ids");
@@ -472,8 +462,61 @@ HostFacts read_host_facts() {
       graphics += label;
     }
   }
-  facts.graphics = graphics.empty() ? "Unavailable" : graphics;
+  slow.graphics = graphics.empty() ? "Unavailable" : graphics;
+  return slow;
+}
 
+std::mutex& slow_mutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+std::shared_future<SlowFacts>& slow_facts() {
+  static std::shared_future<SlowFacts> facts;
+  return facts;
+}
+
+}  // namespace
+
+void prefetch_host_facts() {
+  std::lock_guard<std::mutex> lock(slow_mutex());
+  if (!slow_facts().valid()) {
+    slow_facts() = std::async(std::launch::async, compute_slow_facts).share();
+  }
+}
+
+HostFacts read_host_facts() {
+  HostFacts facts;
+  const OsIdentity os = parse_os_release(read_file("/etc/os-release"));
+  facts.lcos = os_identity_is_lcos(os);
+  facts.kicker = os.kicker;
+  facts.version_line = os.version_line.empty() ? "Unknown system" : os.version_line;
+  facts.version_detail = os.version_detail.empty() ? facts.version_line : os.version_detail;
+  facts.kernel = trim_copy(read_file("/proc/sys/kernel/osrelease"));
+  facts.uptime = read_uptime_label();
+
+  char host[256] = {};
+  if (gethostname(host, sizeof(host) - 1) == 0 && host[0] != '\0') {
+    facts.hostname = host;
+  }
+
+  const ProcessorInfo cpu = parse_cpuinfo(read_file("/proc/cpuinfo"));
+  facts.processor = cpu.label.empty() ? "Unavailable" : cpu.label;
+
+  const long long kib = meminfo_total_kib(read_file("/proc/meminfo"));
+  facts.memory = kib > 0 ? format_gigabytes(kib * 1024) : "Unavailable";
+
+  // The X server and graphics lines do not change while the session runs.
+  // They cost an Xorg -version run (up to four commands when it is not on
+  // the PATH) and a read of the whole pci.ids file, and Overview asked for
+  // them on every visit. They are worked out once, on a worker thread that
+  // starts with the window (prefetch_host_facts).
+  prefetch_host_facts();
+  const SlowFacts slow = slow_facts().get();
+  facts.xserver = slow.xserver;
+  facts.graphics = slow.graphics;
+
+  std::error_code error;
   unsigned long long disk_bytes = 0;
   const fs::path block("/sys/block");
   if (fs::is_directory(block, error)) {

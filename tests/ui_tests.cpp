@@ -20,6 +20,9 @@
 #include <gtkmm/application.h>
 #include <gtkmm/expander.h>
 #include <gtkmm/label.h>
+#include <gtkmm/listboxrow.h>
+#include <gtkmm/settings.h>
+#include <gtkmm/stack.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -140,6 +143,109 @@ const char* kPages[] = {
     "mouse",           "removable-media", "network",    "bluetooth",
     "date-time",       "language",   "users",           "startup",
     "default-software", "accessibility"};
+
+
+// Pages are built the first time they are opened (performance pass). One
+// that was never opened does not exist yet; once opened it is complete: the
+// visible stack child under its id, its title in the header, its controls
+// shown, and the sidebar search still finds pages that were never built.
+void test_lazy_pages(lcos::MainWindow& window) {
+  Gtk::Stack* pages = page_stack(window);
+  expect(pages != nullptr, "the page stack exists");
+  if (pages == nullptr) {
+    return;
+  }
+  // The window opens on the saved page, which an earlier run may have left
+  // on Terminal or Keyboard; those are then built at start by design.
+  const std::string start = pages->get_visible_child_name();
+  const bool check_terminal = start != "terminal";
+  const bool check_keyboard = start != "keyboard";
+  expect(window.page_built("overview"), "Overview is built at start");
+  expect(!check_terminal || !window.page_built("terminal"), "Terminal is built before it is opened");
+  expect(!check_keyboard || !window.page_built("keyboard"), "Keyboard is built before it is opened");
+  for (const char* id : kPages) {
+    expect(pages->get_child_by_name(id) != nullptr, std::string("no stack child for ") + id);
+  }
+  auto row_visible = [&](const char* title) {
+    Gtk::Widget* row = find_if(window, [&](Gtk::Widget& widget) {
+      return dynamic_cast<Gtk::ListBoxRow*>(&widget) != nullptr && accessible_name(widget) == title;
+    });
+    return row != nullptr && row->get_visible();
+  };
+  auto* search = dynamic_cast<Gtk::Entry*>(find_if(window, [](Gtk::Widget& widget) {
+    return dynamic_cast<Gtk::Entry*>(&widget) != nullptr &&
+           widget.get_style_context()->has_class("lcos-search");
+  }));
+  expect(search != nullptr, "the sidebar search exists");
+  if (search != nullptr) {
+    // "behaves" is only in the Terminal page's own summary.
+    search->set_text("behaves");
+    // GtkSearchEntry debounces search-changed; wait for the filter to run.
+    for (int i = 0; i < 40 && row_visible("Keyboard"); ++i) {
+      flush_ui();
+      g_usleep(10 * 1000);
+    }
+    flush_ui();
+    expect(row_visible("Terminal"), "search by summary misses the unbuilt Terminal page");
+    expect(!row_visible("Keyboard"), "search by summary shows Keyboard for \"behaves\"");
+    expect(!check_terminal || !window.page_built("terminal"), "searching built the Terminal page");
+    search->set_text("");
+    for (int i = 0; i < 40 && !row_visible("Keyboard"); ++i) {
+      flush_ui();
+      g_usleep(10 * 1000);
+    }
+    flush_ui();
+  }
+  window.show_page("keyboard");
+  flush_ui();
+  expect(window.page_built("keyboard"), "Keyboard is not built after it is opened");
+  expect(pages->get_visible_child_name() == "keyboard", "Keyboard is not the visible page");
+  bool titled = false;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    if (label != nullptr && label->get_style_context()->has_class("lcos-title") && label->get_mapped() &&
+        label->get_text() == "Keyboard") {
+      titled = true;
+    }
+  });
+  expect(titled, "the header does not say Keyboard after the first visit");
+  auto* page = dynamic_cast<lcos::SettingsPage*>(pages->get_visible_child());
+  expect(page != nullptr && page->get_mapped(), "the Keyboard page is not the stack's visible child");
+  int controls = 0;
+  if (page != nullptr) {
+    walk(*page, [&](Gtk::Widget& widget) {
+      controls += widget.get_mapped() && widget.get_can_focus() ? 1 : 0;
+    });
+  }
+  expect(controls > 3, "the first visit to Keyboard shows no controls");
+  window.show_page("overview");
+  flush_ui();
+  expect(!check_terminal || !window.page_built("terminal"), "Terminal was built without being opened");
+}
+
+// The header and page fade in together on a switch, and nothing animates
+// when gtk-enable-animations is off.
+void test_page_fade(lcos::MainWindow& window) {
+  auto settings = Gtk::Settings::get_default();
+  const bool saved = settings->property_gtk_enable_animations().get_value();
+  settings->property_gtk_enable_animations() = false;
+  window.show_page("mouse");
+  expect(window.content_opacity() == 1.0, "the page faded with animations off");
+  flush_ui();
+  expect(window.content_opacity() == 1.0, "the page is not fully shown with animations off");
+  settings->property_gtk_enable_animations() = true;
+  window.show_page("power");
+  expect(window.content_opacity() < 1.0, "no fade on a page switch with animations on");
+  for (int i = 0; i < 6 && window.content_opacity() < 1.0; ++i) {
+    flush_ui();
+    g_usleep(60 * 1000);
+  }
+  flush_ui();
+  expect(window.content_opacity() == 1.0, "the page fade did not finish");
+  settings->property_gtk_enable_animations() = saved;
+  window.show_page("overview");
+  flush_ui();
+}
 
 void test_focus(lcos::MainWindow& window) {
   Gtk::ScrolledWindow* launch_scroll = nullptr;
@@ -1796,6 +1902,8 @@ int run_checks(int scale) {
   flush_ui();
   std::cout << "ui scale " << scale << " window " << window->get_allocated_width() << "x"
             << window->get_allocated_height() << "\n";
+  test_lazy_pages(*window);
+  test_page_fade(*window);
   test_focus(*window);
   test_mnemonics(*window);
   test_names(*window);

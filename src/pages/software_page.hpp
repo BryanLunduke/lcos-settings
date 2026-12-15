@@ -20,10 +20,12 @@ class SoftwarePage : public SettingsPage {
  public:
   SoftwarePage();
 
-  Glib::ustring title() const override { return "Default Software"; }
-  Glib::ustring summary() const override {
-    return "Preferred helpers, and the default application for each file type.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Default Software";
+  static constexpr const char* kSummary =
+      "Preferred helpers, and the default application for each file type.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void revert_page() override;
   int screenshot_count() const override { return 2; }
   void prepare_screenshot(int index) override;

@@ -28,8 +28,11 @@ class BluetoothPage : public SettingsPage {
  public:
   BluetoothPage();
   ~BluetoothPage() override;
-  Glib::ustring title() const override { return "Bluetooth"; }
-  Glib::ustring summary() const override { return "Turn Bluetooth on, pair devices, and send files."; }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Bluetooth";
+  static constexpr const char* kSummary = "Turn Bluetooth on, pair devices, and send files.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   // A live page: changes take effect at once, nothing is pending.
   void on_page_shown() override;
   void refresh_soon();

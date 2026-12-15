@@ -26,6 +26,7 @@
 #include "pages/window_page.hpp"
 #include "pages/window_tweaks_page.hpp"
 #include "i18n.hpp"
+#include "logic/host_info.hpp"
 #include "logic/page_ids.hpp"
 #include "logic/window_fit.hpp"
 #include "ui_util.hpp"
@@ -36,6 +37,7 @@
 #include <functional>
 #include <gdk/gdkx.h>
 #include <gdkmm/display.h>
+#include <gdkmm/frameclock.h>
 #include <gdkmm/general.h>
 #include <gdkmm/pixbuf.h>
 #include <glibmm/markup.h>
@@ -215,7 +217,7 @@ Glib::RefPtr<Gdk::Pixbuf> load_named_icon(const std::string& name, int size, int
 
 }  // namespace
 
-MainWindow::MainWindow(XfconfStore& store)
+MainWindow::MainWindow(XfconfStore& store, const std::string& first_page)
     : store_(store),
       randr_(gdk_x11_display_get_xdisplay(gdk_display_get_default())),
       pointers_(gdk_x11_display_get_xdisplay(gdk_display_get_default())),
@@ -236,57 +238,69 @@ MainWindow::MainWindow(XfconfStore& store)
     set_icon_list(icons);
   }
 
-  auto* display = Gtk::manage(new DisplayPage(store_, randr_, *this));
-  auto* desktop = Gtk::manage(new DesktopPage(store_, randr_));
+  // Overview is the usual first page and drives Appearance, Sound, and Users
+  // from its quick settings, so those four are built now. Every other page is
+  // built the first time it is opened (ensure_page). Building all 23 at start
+  // was about a third of the start-up time and most of the memory.
+  // Xorg -version and pci.ids for Overview, on a worker while pages are built.
+  prefetch_host_facts();
   auto* appearance = Gtk::manage(new AppearancePage(store_));
-  auto* windows = Gtk::manage(new WindowPage(store_, *this));
-  auto* tweaks = Gtk::manage(new WindowTweaksPage(store_));
-  auto* keyboard = Gtk::manage(new KeyboardPage(store_, *this));
-  auto* mouse = Gtk::manage(new MousePage(store_, pointers_));
-  auto* accessibility = Gtk::manage(new AccessibilityPage(store_));
-  auto* power = Gtk::manage(new PowerPage(store_, randr_));
-  auto* notifications = Gtk::manage(new NotificationsPage(store_, *this));
-  auto* media = Gtk::manage(new MediaPage(store_));
   auto* sound = Gtk::manage(new SoundPage(store_, pulse_));
-  auto* datetime = Gtk::manage(new DateTimePage(store_, privileged_, *this));
-  auto* language = Gtk::manage(new LanguagePage(privileged_, *this));
   auto* users = Gtk::manage(new UsersPage(privileged_, *this));
-  auto* startup = Gtk::manage(new StartupPage(store_, privileged_, *this));
-  auto* software = Gtk::manage(new SoftwarePage());
-  auto* printers = Gtk::manage(new PrintersPage());
-  auto* network = Gtk::manage(new NetworkPage());
-  auto* bluetooth = Gtk::manage(new BluetoothPage());
-  auto* panel = Gtk::manage(new PanelPage(store_));
-  auto* terminal = Gtk::manage(new TerminalPage());
   auto* overview = Gtk::manage(new OverviewPage(
       *appearance, *sound, *users, pulse_, privileged_,
       [this](const std::string& id) { show_page(id); },
       [this](const std::string& id) { mark_page(id); }));
+  auto built = [](SettingsPage* page) { return [page]() -> SettingsPage* { return page; }; };
+  using P = SettingsPage*;
 
   nav_ = {
-      {"overview", _("Overview"), "computer", "system version hostname memory processor graphics storage kernel uptime resolution xlibre quick settings dark style volume network bluetooth printer panel settings editor", "", PrivKind::Off, overview},
-      {"appearance", _("Appearance"), "preferences-desktop-theme", "style theme icons font size text bigger smaller dark light dpi antialias hinting toolbar scaling", "Look and Feel", PrivKind::Off, appearance},
-      {"desktop", _("Desktop"), "preferences-desktop-wallpaper", "wallpaper background picture image slideshow icons menus", "Look and Feel", PrivKind::Off, desktop},
-      {"window-manager", _("Window Manager"), "preferences-system-windows", "focus shortcuts title bar button layout theme placement", "Look and Feel", PrivKind::Off, windows},
-      {"window-tweaks", _("Window Manager Tweaks"), "preferences-system", "compositor cycling focus accessibility zoom placement tweaks", "Look and Feel", PrivKind::Off, tweaks},
-      {"notifications", _("Notifications"), "preferences-system-notifications", "notify theme position log applications timeout per-application", "Look and Feel", PrivKind::Off, notifications},
-      {"panel", _("Panel"), "org.xfce.panel", "xfce panel position size autohide length opacity plugins", "Look and Feel", PrivKind::Off, panel},
-      {"terminal", _("Terminal"), "org.lunduke.LundukeTerminal", "lunduke terminal console shell crt retro monitor look profile effects glow scan lines curve bezel case animation font text size cursor blink history scrollback scroll bar menu bar paste bell amber green ibm dec vt220 commodore apple", "Look and Feel", PrivKind::Off, terminal},
-      {"display", _("Display"), "preferences-desktop-display", "resolution refresh scale rotation mirror extend monitor primary reflection", "Hardware", PrivKind::Off, display},
-      {"sound", _("Sound"), "audio-volume-high", "volume mute output input microphone profile stream recording meter", "Hardware", PrivKind::Off, sound},
-      {"printers", _("Printers"), "printer", "cups queue default pause test page jobs add options", "Hardware", PrivKind::Off, printers},
-      {"power", _("Power"), "battery", "battery sleep suspend hibernate lid blank brightness lock screensaver screen saver buttons display blanking", "Hardware", PrivKind::Off, power},
-      {"keyboard", _("Keyboard"), "preferences-desktop-keyboard", "layout repeat shortcut model compose", "Hardware", PrivKind::Off, keyboard},
-      {"mouse", _("Mouse"), "input-mouse", "pointer touchpad scrolling cursor speed double click double-click acceleration", "Hardware", PrivKind::Off, mouse},
-      {"removable-media", _("Removable Media"), "drive-removable-media", "usb camera mount cd dvd printer tablet automount autorun multimedia input devices", "Hardware", PrivKind::Off, media},
-      {"network", _("Network"), "network-wired", "wired wifi wi-fi wireless hidden network ssid enterprise vpn ipv4 ipv6 dhcp dns connection password networkmanager saved import", "Network", PrivKind::Off, network},
-      {"bluetooth", _("Bluetooth"), "bluetooth", "adapter pair trust trusted discover bluez device names send files", "Network", PrivKind::Off, bluetooth},
-      {"date-time", _("Date and Time"), "appointment-soon", "clock timezone ntp calendar", "System", PrivKind::System, datetime},
-      {"language", _("Language"), "preferences-desktop-locale", "locale region format language", "System", PrivKind::Locale, language},
-      {"users", _("Users"), "system-users", "account password autologin real name picture administrator", "System", PrivKind::Accounts, users},
-      {"startup", _("Startup"), "system-run", "autostart session login logout suspend hibernate switch user", "System", PrivKind::Off, startup},
-      {"default-software", _("Default Software"), "preferences-other", "browser mail terminal mime utilities", "System", PrivKind::Off, software},
-      {"accessibility", _("Accessibility"), "preferences-desktop-accessibility", "keyboard mouse assistive sticky keys slow keys bounce keys mouse keys", "System", PrivKind::Off, accessibility},
+      {"overview", _("Overview"), "computer", "system version hostname memory processor graphics storage kernel uptime resolution xlibre quick settings dark style volume network bluetooth printer panel settings editor", "", PrivKind::Off, OverviewPage::kTitle, OverviewPage::kSummary,
+       built(overview)},
+      {"appearance", _("Appearance"), "preferences-desktop-theme", "style theme icons font size text bigger smaller dark light dpi antialias hinting toolbar scaling", "Look and Feel", PrivKind::Off, AppearancePage::kTitle, AppearancePage::kSummary,
+       built(appearance)},
+      {"desktop", _("Desktop"), "preferences-desktop-wallpaper", "wallpaper background picture image slideshow icons menus", "Look and Feel", PrivKind::Off, DesktopPage::kTitle, DesktopPage::kSummary,
+       [this]() -> P { return Gtk::manage(new DesktopPage(store_, randr_)); }},
+      {"window-manager", _("Window Manager"), "preferences-system-windows", "focus shortcuts title bar button layout theme placement", "Look and Feel", PrivKind::Off, WindowPage::kTitle, WindowPage::kSummary,
+       [this]() -> P { return Gtk::manage(new WindowPage(store_, *this)); }},
+      {"window-tweaks", _("Window Manager Tweaks"), "preferences-system", "compositor cycling focus accessibility zoom placement tweaks", "Look and Feel", PrivKind::Off, WindowTweaksPage::kTitle, WindowTweaksPage::kSummary,
+       [this]() -> P { return Gtk::manage(new WindowTweaksPage(store_)); }},
+      {"notifications", _("Notifications"), "preferences-system-notifications", "notify theme position log applications timeout per-application", "Look and Feel", PrivKind::Off, NotificationsPage::kTitle, NotificationsPage::kSummary,
+       [this]() -> P { return Gtk::manage(new NotificationsPage(store_, *this)); }},
+      {"panel", _("Panel"), "org.xfce.panel", "xfce panel position size autohide length opacity plugins", "Look and Feel", PrivKind::Off, PanelPage::kTitle, PanelPage::kSummary,
+       [this]() -> P { return Gtk::manage(new PanelPage(store_)); }},
+      {"terminal", _("Terminal"), "org.lunduke.LundukeTerminal", "lunduke terminal console shell crt retro monitor look profile effects glow scan lines curve bezel case animation font text size cursor blink history scrollback scroll bar menu bar paste bell amber green ibm dec vt220 commodore apple", "Look and Feel", PrivKind::Off, TerminalPage::kTitle, TerminalPage::kSummary,
+       []() -> P { return Gtk::manage(new TerminalPage()); }},
+      {"display", _("Display"), "preferences-desktop-display", "resolution refresh scale rotation mirror extend monitor primary reflection", "Hardware", PrivKind::Off, DisplayPage::kTitle, DisplayPage::kSummary,
+       [this]() -> P { return Gtk::manage(new DisplayPage(store_, randr_, *this)); }},
+      {"sound", _("Sound"), "audio-volume-high", "volume mute output input microphone profile stream recording meter", "Hardware", PrivKind::Off, SoundPage::kTitle, SoundPage::kSummary,
+       built(sound)},
+      {"printers", _("Printers"), "printer", "cups queue default pause test page jobs add options", "Hardware", PrivKind::Off, PrintersPage::kTitle, PrintersPage::kSummary,
+       []() -> P { return Gtk::manage(new PrintersPage()); }},
+      {"power", _("Power"), "battery", "battery sleep suspend hibernate lid blank brightness lock screensaver screen saver buttons display blanking", "Hardware", PrivKind::Off, PowerPage::kTitle, PowerPage::kSummary,
+       [this]() -> P { return Gtk::manage(new PowerPage(store_, randr_)); }},
+      {"keyboard", _("Keyboard"), "preferences-desktop-keyboard", "layout repeat shortcut model compose", "Hardware", PrivKind::Off, KeyboardPage::kTitle, KeyboardPage::kSummary,
+       [this]() -> P { return Gtk::manage(new KeyboardPage(store_, *this)); }},
+      {"mouse", _("Mouse"), "input-mouse", "pointer touchpad scrolling cursor speed double click double-click acceleration", "Hardware", PrivKind::Off, MousePage::kTitle, MousePage::kSummary,
+       [this]() -> P { return Gtk::manage(new MousePage(store_, pointers_)); }},
+      {"removable-media", _("Removable Media"), "drive-removable-media", "usb camera mount cd dvd printer tablet automount autorun multimedia input devices", "Hardware", PrivKind::Off, MediaPage::kTitle, MediaPage::kSummary,
+       [this]() -> P { return Gtk::manage(new MediaPage(store_)); }},
+      {"network", _("Network"), "network-wired", "wired wifi wi-fi wireless hidden network ssid enterprise vpn ipv4 ipv6 dhcp dns connection password networkmanager saved import", "Network", PrivKind::Off, NetworkPage::kTitle, NetworkPage::kSummary,
+       []() -> P { return Gtk::manage(new NetworkPage()); }},
+      {"bluetooth", _("Bluetooth"), "bluetooth", "adapter pair trust trusted discover bluez device names send files", "Network", PrivKind::Off, BluetoothPage::kTitle, BluetoothPage::kSummary,
+       []() -> P { return Gtk::manage(new BluetoothPage()); }},
+      {"date-time", _("Date and Time"), "appointment-soon", "clock timezone ntp calendar", "System", PrivKind::System, DateTimePage::kTitle, DateTimePage::kSummary,
+       [this]() -> P { return Gtk::manage(new DateTimePage(store_, privileged_, *this)); }},
+      {"language", _("Language"), "preferences-desktop-locale", "locale region format language", "System", PrivKind::Locale, LanguagePage::kTitle, LanguagePage::kSummary,
+       [this]() -> P { return Gtk::manage(new LanguagePage(privileged_, *this)); }},
+      {"users", _("Users"), "system-users", "account password autologin real name picture administrator", "System", PrivKind::Accounts, UsersPage::kTitle, UsersPage::kSummary,
+       built(users)},
+      {"startup", _("Startup"), "system-run", "autostart session login logout suspend hibernate switch user", "System", PrivKind::Off, StartupPage::kTitle, StartupPage::kSummary,
+       [this]() -> P { return Gtk::manage(new StartupPage(store_, privileged_, *this)); }},
+      {"default-software", _("Default Software"), "preferences-other", "browser mail terminal mime utilities", "System", PrivKind::Off, SoftwarePage::kTitle, SoftwarePage::kSummary,
+       []() -> P { return Gtk::manage(new SoftwarePage()); }},
+      {"accessibility", _("Accessibility"), "preferences-desktop-accessibility", "keyboard mouse assistive sticky keys slow keys bounce keys mouse keys", "System", PrivKind::Off, AccessibilityPage::kTitle, AccessibilityPage::kSummary,
+       [this]() -> P { return Gtk::manage(new AccessibilityPage(store_)); }},
   };
 
   auto* root = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
@@ -345,12 +359,19 @@ MainWindow::MainWindow(XfconfStore& store)
   stack_.set_transition_duration(0);
   stack_.set_homogeneous(false);
   stack_.set_vexpand(true);
-  for (const auto& item : nav_) {
-    stack_.add(*item.page, item.id);
-    item.page->pending_changed.connect(sigc::mem_fun(*this, &MainWindow::update_apply));
+  // Every page has an empty placeholder in the stack from the start, so page
+  // names, routes, and the stack order are the same as before; the page
+  // replaces its placeholder when it is built.
+  for (auto& item : nav_) {
+    item.holder = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
+    stack_.add(*item.holder, item.id);
+  }
+  for (const char* id : {"overview", "appearance", "sound", "users"}) {
+    ensure_page(static_cast<std::size_t>(nav_index(id)));
   }
 
   auto* column = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
+  content_ = column;
   column->set_margin_top(24);
   column->set_margin_bottom(18);
   column->set_margin_start(24);
@@ -485,11 +506,13 @@ MainWindow::MainWindow(XfconfStore& store)
   });
 
   fit_to_screen();
-  const std::string initial = saved_page();
+  const std::string requested = first_page.substr(0, first_page.find('/'));
+  const std::string initial = nav_index(requested) >= 0 ? requested : saved_page();
   int start = nav_index(initial.empty() ? "overview" : initial);
   if (start < 0) {
     start = 0;
   }
+  ensure_page(static_cast<std::size_t>(start));
   show_all();
   // show_all reveals the labels hidden for a narrow screen. Apply that
   // choice again so the icon rail stays collapsed on the first map.
@@ -504,11 +527,38 @@ MainWindow::MainWindow(XfconfStore& store)
   }
   select_nav(start);
   for (const auto& item : nav_) {
-    uniquify_mnemonics(*item.page);
+    if (item.page != nullptr) {
+      uniquify_mnemonics(*item.page);
+    }
   }
+  // Pages built from now on get their mnemonics when they are built,
+  // before their first on_page_shown, as every page but the first did.
+  pages_ready_ = true;
   update_apply();
   load_icons();
   signal_realize().connect(sigc::mem_fun(*this, &MainWindow::load_icons));
+  // Page switches no longer reload every icon, so follow the two things that
+  // used to be picked up that way: a new text colour (Light and Dark) for the
+  // search glyph, and a new icon theme for the sidebar.
+  search_.signal_style_updated().connect([this] {
+    if (search_icon_queued_) {
+      return;
+    }
+    search_icon_queued_ = true;
+    Glib::signal_idle().connect([this] {
+      search_icon_queued_ = false;
+      load_search_icon();
+      return false;
+    });
+  });
+  if (auto theme = Gtk::IconTheme::get_default()) {
+    theme->signal_changed().connect([this] {
+      Glib::signal_idle().connect([this] {
+        load_icons();
+        return false;
+      });
+    });
+  }
   property_scale_factor().signal_changed().connect([this] {
     load_icons();
     fit_to_screen();
@@ -718,7 +768,7 @@ void MainWindow::build_sidebar() {
     line->pack_start(*label, Gtk::PACK_EXPAND_WIDGET);
     line->pack_end(*dot, Gtk::PACK_SHRINK);
     row->add(*line);
-    const Glib::ustring tip = item.page->title();
+    const Glib::ustring tip = item.page_title;
     label->signal_size_allocate().connect([row, label, tip](Gtk::Allocation&) {
       bool ellipsized = false;
       if (auto layout = label->get_layout()) {
@@ -860,6 +910,14 @@ void MainWindow::load_icons() {
       nav_images_[i]->clear();
     }
   }
+  load_search_icon();
+  load_heading_icon();
+}
+
+// The search glyph is recoloured to the theme's text colour, so it is redone
+// when the style changes (Light and Dark) as well as at realize and scale.
+void MainWindow::load_search_icon() {
+  const int scale = std::max(1, get_scale_factor());
   if (auto find = load_named_icon("edit-find", 16, scale)) {
     auto pix = find->copy();
     Gdk::RGBA ink;
@@ -898,6 +956,12 @@ void MainWindow::load_icons() {
       search_.set_icon_from_pixbuf(find, Gtk::ENTRY_ICON_PRIMARY);
     }
   }
+}
+
+// Only the header icon changes on a page switch. Reloading all 23 sidebar
+// icons there cost a theme lookup per row on every click.
+void MainWindow::load_heading_icon() {
+  const int scale = std::max(1, get_scale_factor());
   if (current_index_ >= 0 && current_index_ < static_cast<int>(nav_.size())) {
     if (auto pixbuf = load_named_icon(nav_[static_cast<std::size_t>(current_index_)].icon, 48, scale)) {
       heading_icon_.set(Gdk::Cairo::create_surface_from_pixbuf(pixbuf, scale));
@@ -917,12 +981,48 @@ int MainWindow::nav_index(const std::string& id) const {
 }
 
 void MainWindow::show_connection(const std::string& uuid) {
-  for (auto& item : nav_) {
-    if (auto* network = dynamic_cast<NetworkPage*>(item.page)) {
-      network->select_connection(uuid);
-      return;
-    }
+  const int index = nav_index("network");
+  if (index < 0) {
+    return;
   }
+  if (auto* network = dynamic_cast<NetworkPage*>(ensure_page(static_cast<std::size_t>(index)))) {
+    network->select_connection(uuid);
+  }
+}
+
+SettingsPage* MainWindow::ensure_page(std::size_t index) {
+  if (index >= nav_.size()) {
+    return nullptr;
+  }
+  auto& item = nav_[index];
+  if (item.page != nullptr) {
+    return item.page;
+  }
+  item.page = item.make();
+  item.make = nullptr;
+  // The page takes its placeholder's name and place in the stack, so the
+  // stack holds the pages themselves, as it always did. A placeholder is
+  // never the visible child here: select_nav builds before switching.
+  int position = 0;
+  gtk_container_child_get(GTK_CONTAINER(stack_.gobj()), GTK_WIDGET(item.holder->gobj()), "position",
+                          &position, nullptr);
+  stack_.remove(*item.holder);
+  stack_.add(*item.page, item.id);
+  gtk_container_child_set(GTK_CONTAINER(stack_.gobj()), GTK_WIDGET(item.page->gobj()), "position",
+                          position, nullptr);
+  item.holder = item.page;
+  item.page->pending_changed.connect(sigc::mem_fun(*this, &MainWindow::update_apply));
+  if (pages_ready_) {
+    item.page->show_all();
+    uniquify_mnemonics(*item.page);
+    guard_scroll_tree(*item.page);
+  }
+  return item.page;
+}
+
+bool MainWindow::page_built(const std::string& id) const {
+  const int index = nav_index(id);
+  return index >= 0 && nav_[static_cast<std::size_t>(index)].page != nullptr;
 }
 
 void MainWindow::show_page(const std::string& id) {
@@ -970,7 +1070,7 @@ void MainWindow::show_page(const std::string& id) {
       return false;
     }
     const bool showing = current_index_ == index &&
-                         stack_.get_visible_child() == nav_[static_cast<std::size_t>(index)].page;
+                         stack_.get_visible_child() == nav_[static_cast<std::size_t>(index)].holder;
     const bool row_ok = rows_[static_cast<std::size_t>(index)] == nullptr ||
                         sidebar_.get_selected_row() == rows_[static_cast<std::size_t>(index)];
     if (showing && row_ok) {
@@ -1010,14 +1110,15 @@ void MainWindow::select_nav(int index) {
     return;
   }
   ++nav_depth_;
-  if (current_index_ == index && stack_.get_visible_child() == nav_[static_cast<std::size_t>(index)].page) {
+  if (current_index_ == index && stack_.get_visible_child() == nav_[static_cast<std::size_t>(index)].holder) {
     store_.set_edit_page(nav_[static_cast<std::size_t>(index)].id);
     update_apply();
   } else {
   current_index_ = index;
   auto& item = nav_[static_cast<std::size_t>(index)];
+  ensure_page(static_cast<std::size_t>(index));
   store_.set_edit_page(item.id);
-  stack_.set_visible_child(*item.page);
+  stack_.set_visible_child(*item.holder);
   item.page->queue_draw();
   const bool overview = item.id == "overview";
   heading_.set_text(overview ? "" : item.page->title());
@@ -1035,7 +1136,7 @@ void MainWindow::select_nav(int index) {
     head_action_.pack_start(*action, Gtk::PACK_SHRINK);
     action->show_all();
   }
-  load_icons();
+  load_heading_icon();
   item.page->on_page_shown();
   item.page->align_labels();
   normalize_card_spacing(*item.page);
@@ -1044,6 +1145,7 @@ void MainWindow::select_nav(int index) {
     remember_page(item.id);
   }
   update_apply();
+  start_page_fade();
   }
   --nav_depth_;
   if (queued_page_ >= 0) {
@@ -1055,6 +1157,54 @@ void MainWindow::select_nav(int index) {
         nav_[static_cast<std::size_t>(next)].id + (section.empty() ? std::string() : "/" + section);
     show_page(id);
   }
+}
+
+
+// The new page and its header fade in together over 160 ms, from 35%
+// opacity, so a switch reads as one quick change. The whole content column
+// fades, header included: a stack crossfade left the old page under the new
+// header. Nothing animates when gtk-enable-animations is off, before the
+// window is on screen, or while pages are being dumped.
+void MainWindow::start_page_fade() {
+  constexpr double kFadeFrom = 0.35;
+  if (content_ == nullptr) {
+    return;
+  }
+  if (!animations_enabled() || !dump_dir_.empty() || !content_->get_mapped()) {
+    if (fade_tick_ != 0) {
+      content_->remove_tick_callback(fade_tick_);
+      fade_tick_ = 0;
+    }
+    content_->set_opacity(1.0);
+    return;
+  }
+  // Holding an arrow key down the sidebar keeps the fade that is running
+  // rather than dimming the column again on every row.
+  if (fade_tick_ != 0) {
+    return;
+  }
+  fade_start_ = 0;
+  content_->set_opacity(kFadeFrom);
+  fade_tick_ = content_->add_tick_callback([this](const Glib::RefPtr<Gdk::FrameClock>& clock) {
+    constexpr double kFadeMs = 160.0;
+    const gint64 now = clock->get_frame_time();
+    if (fade_start_ == 0) {
+      fade_start_ = now;
+    }
+    const double t = static_cast<double>(now - fade_start_) / (kFadeMs * 1000.0);
+    if (t >= 1.0 || !animations_enabled()) {
+      content_->set_opacity(1.0);
+      fade_tick_ = 0;
+      return false;
+    }
+    const double eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+    content_->set_opacity(kFadeFrom + (1.0 - kFadeFrom) * eased);
+    return true;
+  });
+}
+
+double MainWindow::content_opacity() const {
+  return content_ != nullptr ? content_->get_opacity() : 1.0;
 }
 
 void MainWindow::apply_filter() {
@@ -1104,8 +1254,8 @@ bool MainWindow::nav_matches(std::size_t i, const Glib::ustring& query) const {
   if (i >= nav_.size()) {
     return false;
   }
-  Glib::ustring hay = Glib::ustring(nav_[i].title + " " + nav_[i].page->title() + " " +
-                                    nav_[i].page->summary() + " " + nav_[i].keywords)
+  Glib::ustring hay = Glib::ustring(nav_[i].title + " " + nav_[i].page_title + " " +
+                                    nav_[i].page_summary + " " + nav_[i].keywords)
                           .lowercase();
   // Every word of the query must appear, in any order (TEST-PASS M9).
   return search_query_matches(hay.raw(), query.raw());
@@ -1331,7 +1481,9 @@ void MainWindow::sync_dirty_from_store() {
 int MainWindow::pending_total() const {
   int count = store_.change_count() + privileged_.open_action_count();
   for (const auto& item : nav_) {
-    count += item.page->unsaved_count();
+    if (item.page != nullptr) {
+      count += item.page->unsaved_count();
+    }
   }
   return count;
 }
@@ -1393,7 +1545,7 @@ void MainWindow::update_apply() {
   int count = 0;
   bool any_local = false;
   for (std::size_t i = 0; i < nav_.size(); ++i) {
-    const int local = nav_[i].page->unsaved_count();
+    const int local = nav_[i].page != nullptr ? nav_[i].page->unsaved_count() : 0;
     const bool marked = page_marked(nav_[i]);
     const bool priv = page_privileged(nav_[i]);
     if (local > 0) {
@@ -1435,7 +1587,7 @@ void MainWindow::update_apply() {
   }
   bool pending = privileged_.dirty() || store_.session_dirty() || count > 0;
   for (const auto& item : nav_) {
-    pending = pending || item.page->has_pending();
+    pending = pending || (item.page != nullptr && item.page->has_pending());
   }
   apply_.set_sensitive(pending);
   if (!store_.available() && count <= 0 && !overview) {
@@ -1449,7 +1601,7 @@ void MainWindow::update_apply() {
   std::string detail;
   bool can_revert = false;
   bool can_apply = false;
-  if (current_index_ >= 0) {
+  if (current_index_ >= 0 && nav_[static_cast<std::size_t>(current_index_)].page != nullptr) {
     auto* page = nav_[static_cast<std::size_t>(current_index_)].page;
     detail = page->pending_detail();
     can_revert = page->has_pending();
@@ -1475,6 +1627,9 @@ void MainWindow::infobar_revert() {
     return;
   }
   auto& item = nav_[static_cast<std::size_t>(current_index_)];
+  if (item.page == nullptr) {
+    return;
+  }
   item.page->discard_pending();
   if (store_.page_dirty(item.id)) {
     store_.revert_page(item.id);
@@ -1489,7 +1644,7 @@ void MainWindow::infobar_apply() {
     return;
   }
   auto& item = nav_[static_cast<std::size_t>(current_index_)];
-  if (item.page->has_pending() && !item.page->commit_pending()) {
+  if (item.page != nullptr && item.page->has_pending() && !item.page->commit_pending()) {
     update_apply();
     return;
   }
@@ -1520,7 +1675,7 @@ void MainWindow::keep_changes(bool close) {
     return;
   }
   for (const auto& item : nav_) {
-    if (item.page->has_pending() && !item.page->commit_pending()) {
+    if (item.page != nullptr && item.page->has_pending() && !item.page->commit_pending()) {
       update_apply();
       return;
     }
@@ -1577,6 +1732,10 @@ void MainWindow::revert_and_close() {
   const bool displays = store_.channel_touched("displays");
   DisplayPage* display = nullptr;
   for (const auto& item : nav_) {
+    // A page that was never opened has nothing to put back.
+    if (item.page == nullptr) {
+      continue;
+    }
     if (display == nullptr) {
       display = dynamic_cast<DisplayPage*>(item.page);
     }
@@ -1620,6 +1779,10 @@ void MainWindow::rollback_live_changes() {
   const bool displays = store_.channel_touched("displays");
   DisplayPage* display = nullptr;
   for (const auto& item : nav_) {
+    // A page that was never opened has nothing to put back.
+    if (item.page == nullptr) {
+      continue;
+    }
     if (display == nullptr) {
       display = dynamic_cast<DisplayPage*>(item.page);
     }
@@ -1638,6 +1801,9 @@ void MainWindow::rollback_live_changes() {
 }
 
 void MainWindow::dump_pages(const std::string& directory) {
+  for (std::size_t i = 0; i < nav_.size(); ++i) {
+    ensure_page(i);
+  }
   dump_dir_ = directory;
   suppress_save_ = true;
   shots_.clear();

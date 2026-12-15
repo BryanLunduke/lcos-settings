@@ -1,3 +1,36 @@
+lcos-settings (1.1.0-11) unstable; urgency=medium
+
+  * Performance pass. Command Center's window appears about three times
+    sooner, page switches draw their first frame about four times sooner
+    (ten times on return visits), and it uses about 50 MB less memory
+    until pages are opened. Nothing looks or behaves differently apart
+    from the fade below.
+  * Pages are built the first time they are opened instead of all at
+    start. Overview, Appearance, Sound and Users (which Overview reads)
+    and the page Command Center opens on are still built at start. The
+    sidebar search still finds every page by its title and summary before
+    it has been opened, and Apply, Revert and the "unsaved changes" prompt
+    only look at pages that exist.
+  * Sidebar and page icons: each icon theme is loaded once and each icon
+    is looked up once, then kept (and dropped again when the icon theme
+    changes). Every icon used to load three icon themes from disk, and
+    every page switch reloaded all 23 sidebar icons; that was most of the
+    time a page switch took.
+  * The X server version and graphics card name for Overview and About
+    are looked up on a background thread while the window opens, once,
+    instead of running Xorg -version and reading pci.ids on the main
+    thread.
+  * Date & Time: the clock only ticks while the page is on screen (it
+    used to redraw every second while hidden), and going back to the page
+    no longer refills the list of 400+ time zones.
+  * Page switches fade the page in over 160 ms. With animations turned
+    off (the gtk-enable-animations setting) nothing fades.
+  * Tests: new ui checks for pages being built on first visit, search
+    finding unopened pages, and the fade following the animations
+    setting; a logic check that the host facts lookup is cached.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Mon, 14 Dec 2026 22:45:00 -0600
+
 lcos-settings (1.1.0-10) unstable; urgency=medium
 
   * Needs Lunduke Terminal 1.1.0-4 or newer (new Depends). The Terminal page

@@ -776,8 +776,7 @@ void AppearancePage::rebuild_cards() {
     row->set_margin_start(8);
     row->set_margin_end(8);
     row->set_halign(Gtk::ALIGN_CENTER);
-    auto legacy = Gtk::IconTheme::create();
-    legacy->set_custom_theme(theme.id);
+    auto legacy = custom_icon_theme(theme.id);
     const char* names[] = {"folder", "text-x-generic", "computer", "image-x-generic",
                            "audio-x-generic"};
     for (const char* name : names) {

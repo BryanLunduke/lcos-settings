@@ -19,10 +19,11 @@ namespace lcos {
 class MousePage : public SettingsPage {
  public:
   MousePage(XfconfStore& store, PointerBackend& pointers);
-  Glib::ustring title() const override { return "Mouse"; }
-  Glib::ustring summary() const override {
-    return "Buttons, pointer speed, touchpad, and the cursor.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Mouse";
+  static constexpr const char* kSummary = "Buttons, pointer speed, touchpad, and the cursor.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
 
  private:
   void reload_from_store() override { reload_devices(); }
