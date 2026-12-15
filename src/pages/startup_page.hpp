@@ -20,10 +20,11 @@ class StartupPage : public SettingsPage {
  public:
   StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& parent);
 
-  Glib::ustring title() const override { return "Startup"; }
-  Glib::ustring summary() const override {
-    return "Programs that start at login, and session options.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Startup";
+  static constexpr const char* kSummary = "Programs that start at login, and session options.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   bool has_pending() const override;
   bool commit_pending() override;
   void revert_page() override;

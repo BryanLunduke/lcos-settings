@@ -29,10 +29,11 @@ class WindowPage : public SettingsPage {
  public:
   WindowPage(XfconfStore& store, Gtk::Window& parent);
 
-  Glib::ustring title() const override { return "Window Manager"; }
-  Glib::ustring summary() const override {
-    return "Focus behavior, window shortcuts, and placement.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Window Manager";
+  static constexpr const char* kSummary = "Focus behavior, window shortcuts, and placement.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void on_page_shown() override;
   void reload_from_store() override { load(); }
   int screenshot_count() const override { return 3; }

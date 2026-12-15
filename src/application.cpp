@@ -314,7 +314,7 @@ void Application::present_requested() {
   if (minimal_ != nullptr) {
     minimal_->hide();
   }
-  auto* window = new MainWindow(store_);
+  auto* window = new MainWindow(store_, page_id_);
   window_ = window;
   add_window(*window);
   window->signal_hide().connect([this, window]() {

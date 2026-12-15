@@ -17,10 +17,12 @@ namespace lcos {
 class KeyboardPage : public SettingsPage {
  public:
   explicit KeyboardPage(XfconfStore& store, Gtk::Window& parent);
-  Glib::ustring title() const override { return "Keyboard"; }
-  Glib::ustring summary() const override {
-    return "Key repeat, keyboard layouts, and application shortcuts.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Keyboard";
+  static constexpr const char* kSummary =
+      "Key repeat, keyboard layouts, and application shortcuts.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void reload_from_store() override {
     load_behavior();
     load_layouts();

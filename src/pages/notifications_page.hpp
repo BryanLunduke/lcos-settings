@@ -24,10 +24,11 @@ class NotificationsPage : public SettingsPage {
  public:
   NotificationsPage(XfconfStore& store, Gtk::Window& parent);
 
-  Glib::ustring title() const override { return "Notifications"; }
-  Glib::ustring summary() const override {
-    return "How and where notifications appear.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Notifications";
+  static constexpr const char* kSummary = "How and where notifications appear.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void on_page_shown() override;
   void reload_from_store() override { on_page_shown(); }
   int screenshot_count() const override { return 4; }

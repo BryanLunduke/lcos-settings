@@ -39,6 +39,8 @@
 #include <unistd.h>
 
 #include <functional>
+#include <map>
+#include <utility>
 #include <set>
 #include <string>
 #include <vector>
@@ -351,16 +353,38 @@ inline Gtk::Label* make_note(const Glib::ustring& text) {
 
 inline void legacy_icon_candidates(const std::string& name, std::vector<std::string>& out);
 
-inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf(const std::string& name, int size) {
+// One GtkIconTheme per custom theme name for the whole process. Each
+// Gtk::IconTheme::create() reads every index.theme on the search path again,
+// and the sidebar alone asked for three of them per icon on every page
+// switch (about 150 ms each time). A shared theme still notices installed
+// or removed icons: GTK rescans its folders when they change.
+inline Glib::RefPtr<Gtk::IconTheme> custom_icon_theme(const std::string& name) {
+  static auto* themes = new std::map<std::string, Glib::RefPtr<Gtk::IconTheme>>();
+  auto found = themes->find(name);
+  if (found != themes->end()) {
+    return found->second;
+  }
+  auto theme = Gtk::IconTheme::create();
+  theme->set_custom_theme(name);
+  (*themes)[name] = theme;
+  return theme;
+}
+
+// Results of load_legacy_pixbuf by name and size. Cleared when any of the
+// themes it reads changes, so a new icon theme or a newly installed icon is
+// picked up exactly as before. Callers copy a pixbuf before editing it.
+inline std::map<std::pair<std::string, int>, Glib::RefPtr<Gdk::Pixbuf>>& legacy_pixbuf_cache() {
+  static auto* cache = new std::map<std::pair<std::string, int>, Glib::RefPtr<Gdk::Pixbuf>>();
+  return *cache;
+}
+
+inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf_uncached(const std::string& name, int size) {
   std::vector<std::string> names;
   legacy_icon_candidates(name, names);
-  auto legacy = Gtk::IconTheme::create();
-  legacy->set_custom_theme("AdwaitaLegacy");
+  auto legacy = custom_icon_theme("AdwaitaLegacy");
   auto fallback = Gtk::IconTheme::get_default();
-  Glib::RefPtr<Gtk::IconTheme> elementary = Gtk::IconTheme::create();
-  elementary->set_custom_theme("elementary-xfce");
-  Glib::RefPtr<Gtk::IconTheme> hicolor = Gtk::IconTheme::create();
-  hicolor->set_custom_theme("hicolor");
+  Glib::RefPtr<Gtk::IconTheme> elementary = custom_icon_theme("elementary-xfce");
+  Glib::RefPtr<Gtk::IconTheme> hicolor = custom_icon_theme("hicolor");
   // Exact name in Adwaita Legacy first. elementary-xfce supplies glyphs that
   // set does not ship, such as bluetooth and the XFCE panel.
   const Glib::RefPtr<Gtk::IconTheme> themes[] = {legacy, elementary, hicolor, fallback};
@@ -392,6 +416,29 @@ inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf(const std::string& name, int
     }
   }
   return {};
+}
+
+inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf(const std::string& name, int size) {
+  static bool watching = false;
+  if (!watching) {
+    watching = true;
+    auto forget = [] { legacy_pixbuf_cache().clear(); };
+    for (const char* theme : {"AdwaitaLegacy", "elementary-xfce", "hicolor"}) {
+      custom_icon_theme(theme)->signal_changed().connect(forget);
+    }
+    if (auto fallback = Gtk::IconTheme::get_default()) {
+      fallback->signal_changed().connect(forget);
+    }
+  }
+  auto& cache = legacy_pixbuf_cache();
+  const auto key = std::make_pair(name, size);
+  auto found = cache.find(key);
+  if (found != cache.end()) {
+    return found->second;
+  }
+  auto pixbuf = load_legacy_pixbuf_uncached(name, size);
+  cache[key] = pixbuf;
+  return pixbuf;
 }
 
 // One icon and one line, used when a service is missing or a list is empty.

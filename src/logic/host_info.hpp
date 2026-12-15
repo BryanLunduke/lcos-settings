@@ -72,6 +72,11 @@ std::string system_info_report(const HostFacts& facts);
 // or say they are unavailable. Nothing here is a placeholder model name.
 HostFacts read_host_facts();
 
+// Starts working out the parts of read_host_facts that do not change during
+// a session (X server version, graphics) on a worker thread. read_host_facts
+// calls it too and waits for the result, so calling it early only saves time.
+void prefetch_host_facts();
+
 }  // namespace lcos
 
 #endif

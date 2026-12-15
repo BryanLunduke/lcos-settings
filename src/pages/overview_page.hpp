@@ -28,8 +28,11 @@ class OverviewPage : public SettingsPage {
   OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPage& users, PulseClient& pulse,
                PrivSession& session, const std::function<void(const std::string&)>& open_page,
                const std::function<void(const std::string&)>& mark_page);
-  Glib::ustring title() const override { return "Overview"; }
-  Glib::ustring summary() const override { return ""; }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Overview";
+  static constexpr const char* kSummary = "";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void on_page_shown() override;
   bool discard_pending() override;
 

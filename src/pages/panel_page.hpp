@@ -25,8 +25,11 @@ namespace lcos {
 class PanelPage : public SettingsPage {
  public:
   explicit PanelPage(XfconfStore& store);
-  Glib::ustring title() const override { return "Panel"; }
-  Glib::ustring summary() const override { return "Position, size, and the items on the panel."; }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Panel";
+  static constexpr const char* kSummary = "Position, size, and the items on the panel.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void on_page_shown() override { load(); }
   void reload_from_store() override { load(); }
 

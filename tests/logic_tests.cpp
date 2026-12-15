@@ -1290,6 +1290,20 @@ int run_dark_style_logic_tests();
 
 int run_terminal_logic_tests();
 
+void test_host_facts_cached() {
+  // The X server and graphics lines are worked out once per process (on a
+  // worker thread) and reused; the rest is read fresh on every call.
+  lcos::prefetch_host_facts();
+  lcos::prefetch_host_facts();
+  const lcos::HostFacts first = lcos::read_host_facts();
+  const lcos::HostFacts second = lcos::read_host_facts();
+  EXPECT(first.xserver == second.xserver);
+  EXPECT(first.graphics == second.graphics);
+  EXPECT(!first.graphics.empty());
+  EXPECT(first.kernel == second.kernel);
+  EXPECT(!first.memory.empty() && !first.storage.empty());
+}
+
 int main() {
   test_backdrop_power_mime();
   test_names();
@@ -1305,6 +1319,7 @@ int main() {
   test_review_round();
   test_command_center_pages();
   test_window_fit_and_footer();
+  test_host_facts_cached();
   failures += run_settings_11_logic_tests();
   failures += run_polish_logic_tests();
   failures += run_review_logic_tests();

@@ -27,10 +27,11 @@ class DisplayPage : public SettingsPage {
   DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& parent);
   ~DisplayPage() override;
 
-  Glib::ustring title() const override { return "Display"; }
-  Glib::ustring summary() const override {
-    return "Resolution, arrangement, and scaling.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Display";
+  static constexpr const char* kSummary = "Resolution, arrangement, and scaling.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   bool has_pending() const override { return dirty_; }
   std::string pending_detail() const override;
   bool discard_pending() override;

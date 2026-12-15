@@ -25,10 +25,12 @@ class DateTimePage : public SettingsPage {
   DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window& parent);
   ~DateTimePage() override;
 
-  Glib::ustring title() const override { return "Date and Time"; }
-  Glib::ustring summary() const override {
-    return "Time zone, clock, and whether the time is set automatically.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Date and Time";
+  static constexpr const char* kSummary =
+      "Time zone, clock, and whether the time is set automatically.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void on_page_shown() override;
   void reload_from_store() override { on_page_shown(); }
   bool discard_pending() override;
@@ -42,6 +44,8 @@ class DateTimePage : public SettingsPage {
 
   void load_zones();
   void show_zones();
+  void scroll_to_zone(const Gtk::TreeModel::iterator& row);
+  void tick_clock();
   void load_clock();
   void apply_zone(const std::string& zone);
   void tell(const std::string& message);
@@ -73,6 +77,9 @@ class DateTimePage : public SettingsPage {
   Gtk::RadioButton hour24_;
   Gtk::RadioButton hour12_;
   sigc::connection clock_timer_;
+  bool zones_listed_ = false;
+  std::string listed_query_;
+  Gtk::TreeModel::Path pending_scroll_;
 };
 
 }  // namespace lcos

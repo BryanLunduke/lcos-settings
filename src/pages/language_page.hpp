@@ -19,10 +19,12 @@ class LanguagePage : public SettingsPage {
  public:
   LanguagePage(PrivSession& session, Gtk::Window& parent);
 
-  Glib::ustring title() const override { return "Language"; }
-  Glib::ustring summary() const override {
-    return "Language and the way dates, numbers, and currency are written.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Language";
+  static constexpr const char* kSummary =
+      "Language and the way dates, numbers, and currency are written.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void on_page_shown() override;
   void reload_from_store() override { load(); }
 

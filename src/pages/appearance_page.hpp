@@ -22,10 +22,11 @@ class AppearancePage : public SettingsPage {
  public:
   explicit AppearancePage(XfconfStore& store);
   ~AppearancePage() override;
-  Glib::ustring title() const override { return "Appearance"; }
-  Glib::ustring summary() const override {
-    return "Style, icons, and fonts for windows and applications.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Appearance";
+  static constexpr const char* kSummary = "Style, icons, and fonts for windows and applications.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   bool dark_style_available() const;
   bool dark_style_on() const;
   void set_dark_style(bool on);

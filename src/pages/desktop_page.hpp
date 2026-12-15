@@ -31,10 +31,11 @@ class DesktopPage : public SettingsPage {
   DesktopPage(XfconfStore& store, XrandrBackend& randr);
   ~DesktopPage() override;
 
-  Glib::ustring title() const override { return "Desktop"; }
-  Glib::ustring summary() const override {
-    return "Wallpaper, desktop icons, and desktop menus.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Desktop";
+  static constexpr const char* kSummary = "Wallpaper, desktop icons, and desktop menus.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   void on_page_shown() override;
   int screenshot_count() const override { return 3; }
   void prepare_screenshot(int index) override;

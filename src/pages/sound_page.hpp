@@ -29,10 +29,11 @@ class SoundPage : public SettingsPage {
  public:
   SoundPage(XfconfStore& store, PulseClient& pulse);
   ~SoundPage() override;
-  Glib::ustring title() const override { return "Sound"; }
-  Glib::ustring summary() const override {
-    return "Output, input, and application volume.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Sound";
+  static constexpr const char* kSummary = "Output, input, and application volume.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   bool has_pending() const override { return sound_dirty_; }
   bool commit_pending() override;
   void revert_page() override;

@@ -21,8 +21,11 @@ namespace lcos {
 class PrintersPage : public SettingsPage {
  public:
   PrintersPage();
-  Glib::ustring title() const override { return "Printers"; }
-  Glib::ustring summary() const override { return "Printers, jobs, and a test page."; }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Printers";
+  static constexpr const char* kSummary = "Printers, jobs, and a test page.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   bool has_pending() const override { return dirty_; }
   bool commit_pending() override;
   void revert_page() override;

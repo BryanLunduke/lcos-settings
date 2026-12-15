@@ -38,10 +38,12 @@ class TerminalPage : public SettingsPage {
   TerminalPage();
   ~TerminalPage() override;
 
-  Glib::ustring title() const override { return "Terminal"; }
-  Glib::ustring summary() const override {
-    return "How Lunduke Terminal looks and behaves. New Terminal windows use these settings.";
-  }
+  // Also read by the sidebar and search before the page is built.
+  static constexpr const char* kTitle = "Terminal";
+  static constexpr const char* kSummary =
+      "How Lunduke Terminal looks and behaves. New Terminal windows use these settings.";
+  Glib::ustring title() const override { return kTitle; }
+  Glib::ustring summary() const override { return kSummary; }
   Gtk::Widget* header_action() override { return &open_button_; }
   void on_page_shown() override { load(); }
   void reload_from_store() override { load(); }
