@@ -582,7 +582,7 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
     if (freeze_ > 0) {
       return;
     }
-    appearance_.set_dark_style(dark_.get_active());
+    appearance_.set_dark_style(dark_.get_active(), true);
   });
   autologin_.property_active().signal_changed().connect([this] {
     if (freeze_ > 0) {
@@ -620,6 +620,9 @@ OverviewPage::OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPa
 }
 
 void OverviewPage::on_page_shown() {
+  // Look the X server and graphics card up again in the background when the
+  // last answer is a few minutes old or found nothing (review L4).
+  refresh_host_facts_if_stale(std::chrono::minutes(5));
   refresh_host();
   refresh_quick();
 }
@@ -717,7 +720,12 @@ void OverviewPage::rename_host() {
 
 void OverviewPage::copy_system_info() {
   refresh_host();
-  const std::string text = system_info_report(facts_);
+  // A report needs the real X server and graphics lines: wait for them.
+  HostFacts report = facts_;
+  const HostFacts full = read_host_facts(true);
+  report.xserver = full.xserver;
+  report.graphics = full.graphics;
+  const std::string text = system_info_report(report);
   auto clipboard = Gtk::Clipboard::get();
   if (clipboard) {
     clipboard->set_text(text);
@@ -737,7 +745,30 @@ void OverviewPage::copy_system_info() {
 }
 
 void OverviewPage::refresh_host() {
-  facts_ = read_host_facts();
+  // Never waits for the X server and graphics lookup: the rows say
+  // "Looking up…" (or keep the previous answer) and are filled in when it
+  // is done.
+  bool slow_ready = true;
+  facts_ = read_host_facts(false, &slow_ready);
+  if (!slow_ready) {
+    if (facts_.xserver.empty() && facts_.graphics.empty()) {
+      facts_.xserver = "Looking up…";
+      facts_.graphics = "Looking up…";
+    }
+    if (!host_poll_.connected()) {
+      host_poll_ = Glib::signal_timeout().connect(sigc::track_obj(
+                                                      [this] {
+                                                        if (!host_facts_ready()) {
+                                                          return true;
+                                                        }
+                                                        host_poll_.disconnect();
+                                                        refresh_host();
+                                                        return false;
+                                                      },
+                                                      *this),
+                                                  100);
+    }
+  }
   auto screen = get_screen();
   if (!screen) {
     screen = Gdk::Screen::get_default();

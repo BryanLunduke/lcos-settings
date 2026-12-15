@@ -316,6 +316,13 @@ void DateTimePage::show_zones() {
   // idle): keep the rows and only move the selection. Refilling about 600
   // rows twice on every visit was most of this page's switch time.
   if (zones_listed_ && query == listed_query_) {
+    // The system zone is the one the list last showed: leave the user's
+    // pick (chosen but not set yet) and where the list was scrolled alone
+    // (TEST-PASS L1). Only a new system zone moves the selection.
+    if (current == shown_zone_) {
+      return;
+    }
+    shown_zone_ = current;
     for (auto row : zone_store_->children()) {
       const Glib::ustring name = (*row)[zone_columns_.name];
       if (name == current || (name == "UTC" && current == "Etc/UTC")) {
@@ -334,6 +341,7 @@ void DateTimePage::show_zones() {
   zone_store_->clear();
   zones_listed_ = true;
   listed_query_ = query;
+  shown_zone_ = current;
   for (const auto& zone : zones_) {
     std::string folded = zone;
     for (char& c : folded) {
@@ -463,6 +471,8 @@ void DateTimePage::apply_zone(const std::string& zone) {
   const PrivResult result = session_.run({"set-timezone", zone});
   if (!result.ok) {
     tell(result.error);
+    // Put the selection back on the zone that is really in use.
+    shown_zone_.clear();
     show_zones();
   }
 }

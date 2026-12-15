@@ -45,14 +45,22 @@ class TerminalPage : public SettingsPage {
   Glib::ustring title() const override { return kTitle; }
   Glib::ustring summary() const override { return kSummary; }
   Gtk::Widget* header_action() override { return &open_button_; }
-  void on_page_shown() override { load(); }
+  void on_page_shown() override;
   void reload_from_store() override { load(); }
+  // A change still waiting in the 300 ms save delay is written when the
+  // page is hidden, shown again, reloaded, or before Open a Terminal
+  // (review M2).
+  void on_unmap() override;
   int screenshot_count() const override { return 2; }
   void prepare_screenshot(int index) override;
   std::string screenshot_suffix(int index) const override { return index == 0 ? "top" : "bottom"; }
 
   // Test hooks.
   const std::string& settings_path() const { return path_; }
+  bool save_pending() const { return save_timer_.connected(); }
+  // Lunduke Terminal is only Recommended: without it Open a Terminal is
+  // turned off and says why. The test can point it at another program.
+  void set_terminal_program(const std::string& program);
   void set_settings_path(const std::string& path);
 
  private:
@@ -93,6 +101,9 @@ class TerminalPage : public SettingsPage {
   void refresh_look();
   void save_now();
   void save_soon();
+  void flush_pending_save();
+  void update_open_button();
+  std::string terminal_program_ = "lunduke-terminal";
   void set_profile(const std::string& id);
   void on_file_changed(const Glib::RefPtr<Gio::File>&, const Glib::RefPtr<Gio::File>&, Gio::FileMonitorEvent event);
   std::string current_profile() const;

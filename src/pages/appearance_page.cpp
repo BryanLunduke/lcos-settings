@@ -617,7 +617,7 @@ bool AppearancePage::dark_style_on() const {
   return name_is_dark(gtk_theme_.get_active_id());
 }
 
-void AppearancePage::set_dark_style(bool on) {
+void AppearancePage::set_dark_style(bool on, bool keep) {
   if (on == dark_style_on()) {
     return;
   }
@@ -625,7 +625,11 @@ void AppearancePage::set_dark_style(bool on) {
   // together. Both stay in the visit snapshot. Commiting only ThemeName
   // left Cancel restoring the border and keeping the GTK theme.
   const std::string previous_page = store_.edit_page();
-  store_.set_edit_page("appearance");
+  // Overview's quick settings apply right away, so the theme and border
+  // this writes are kept at once instead of waiting in "1 unsaved change"
+  // (TEST-PASS L5, carried over from cc-110-9 L4). Keys the Appearance
+  // page itself had already changed in this visit stay pending with it.
+  store_.set_edit_page(keep ? kQuickPage : "appearance");
   if (on) {
     const std::string current = gtk_theme_.get_active_id();
     if (!name_is_dark(current)) {
@@ -692,6 +696,9 @@ void AppearancePage::set_dark_style(bool on) {
     }
   }
   store_.set_edit_page(previous_page);
+  if (keep) {
+    store_.drop_page(kQuickPage);
+  }
 }
 
 void AppearancePage::schedule_cards() {

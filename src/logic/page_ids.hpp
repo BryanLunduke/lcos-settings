@@ -36,6 +36,11 @@ CommandLine parse_command_line(const std::vector<std::string>& args);
 // `haystack` (both already lowercase). An empty query matches.
 bool search_query_matches(const std::string& haystack, const std::string& query);
 
+// The tab of a page that best holds what the sidebar search asked for
+// ("sticky" is on Accessibility's Keyboard tab), or "" when no tab stands
+// out. query is lowercase. Search opens "page/tab" with it (TEST-PASS L2).
+std::string search_section(const std::string& page_id, const std::string& query);
+
 }  // namespace lcos
 
 #endif

@@ -2,6 +2,7 @@
 #ifndef LCOS_LOGIC_HOST_INFO_HPP
 #define LCOS_LOGIC_HOST_INFO_HPP
 
+#include <chrono>
 #include <string>
 
 namespace lcos {
@@ -70,12 +71,26 @@ std::string system_info_report(const HostFacts& facts);
 
 // Reads /etc/os-release, /proc, sysfs, and pci.ids. Missing pieces stay empty
 // or say they are unavailable. Nothing here is a placeholder model name.
-HostFacts read_host_facts();
+//
+// The X server version and graphics card are worked out on a worker thread
+// (prefetch_host_facts). With wait, read_host_facts waits for them. Without
+// it, it never blocks: they are the last finished lookup, or empty before
+// the first one finishes, and *slow_ready says whether the newest lookup has
+// finished (review L1).
+HostFacts read_host_facts(bool wait = true, bool* slow_ready = nullptr);
 
-// Starts working out the parts of read_host_facts that do not change during
-// a session (X server version, graphics) on a worker thread. read_host_facts
-// calls it too and waits for the result, so calling it early only saves time.
+// Starts working out the X server version and graphics on a worker thread,
+// unless that is running or done already.
 void prefetch_host_facts();
+
+// True once the newest X server and graphics lookup has finished.
+bool host_facts_ready();
+
+// Starts a new X server and graphics lookup in the background when the
+// last one finished more than max_age ago, or found nothing, so an XLibre
+// upgrade or a new graphics card shows without a restart (review L4). The
+// previous values stay in use until the new ones are in.
+void refresh_host_facts_if_stale(std::chrono::seconds max_age);
 
 }  // namespace lcos
 

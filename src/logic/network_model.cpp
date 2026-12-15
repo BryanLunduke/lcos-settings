@@ -707,6 +707,10 @@ WifiClass wifi_class_for_key_mgmt(const std::string& key_mgmt) {
   return WifiClass::Open;
 }
 
+bool connection_listed(const std::string& type, const std::string& interface_name) {
+  return type != "loopback" && interface_name != "lo";
+}
+
 std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid,
                             WifiSecurity security) {
   std::vector<NetConnection> same;

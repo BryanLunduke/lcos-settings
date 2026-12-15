@@ -471,21 +471,101 @@ std::mutex& slow_mutex() {
   return mutex;
 }
 
-std::shared_future<SlowFacts>& slow_facts() {
-  static std::shared_future<SlowFacts> facts;
-  return facts;
+struct SlowState {
+  std::shared_future<SlowFacts> facts;
+  std::chrono::steady_clock::time_point started;
+  // The newest finished lookup, kept while a refresh runs.
+  SlowFacts last;
+  bool have_last = false;
+};
+
+// Guarded by slow_mutex(). A lookup still running at exit is waited for
+// here rather than left running while the process tears down.
+SlowState& slow_state() {
+  static SlowState state;
+  return state;
+}
+
+bool slow_failed(const SlowFacts& facts) {
+  return facts.xserver.empty() || facts.graphics.empty() || facts.graphics == "Unavailable";
+}
+
+// Caller holds slow_mutex().
+void start_slow_locked() {
+  SlowState& state = slow_state();
+  state.facts = std::async(std::launch::async, compute_slow_facts).share();
+  state.started = std::chrono::steady_clock::now();
 }
 
 }  // namespace
 
 void prefetch_host_facts() {
   std::lock_guard<std::mutex> lock(slow_mutex());
-  if (!slow_facts().valid()) {
-    slow_facts() = std::async(std::launch::async, compute_slow_facts).share();
+  if (!slow_state().facts.valid()) {
+    start_slow_locked();
   }
 }
 
-HostFacts read_host_facts() {
+bool host_facts_ready() {
+  std::shared_future<SlowFacts> facts;
+  {
+    std::lock_guard<std::mutex> lock(slow_mutex());
+    facts = slow_state().facts;
+  }
+  return facts.valid() && facts.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+}
+
+void refresh_host_facts_if_stale(std::chrono::seconds max_age) {
+  std::lock_guard<std::mutex> lock(slow_mutex());
+  SlowState& state = slow_state();
+  if (!state.facts.valid()) {
+    start_slow_locked();
+    return;
+  }
+  if (state.facts.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+    return;  // still running
+  }
+  const bool old = std::chrono::steady_clock::now() - state.started > max_age;
+  if (old || slow_failed(state.facts.get())) {
+    state.last = state.facts.get();
+    state.have_last = true;
+    start_slow_locked();
+  }
+}
+
+namespace {
+
+// The X server and graphics lines: waits for the newest lookup when asked
+// to, otherwise the newest finished one.
+SlowFacts current_slow_facts(bool wait, bool* ready) {
+  prefetch_host_facts();
+  std::shared_future<SlowFacts> facts;
+  {
+    std::lock_guard<std::mutex> lock(slow_mutex());
+    facts = slow_state().facts;
+  }
+  const bool done = wait || facts.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+  if (ready != nullptr) {
+    *ready = done;
+  }
+  if (done) {
+    SlowFacts result = facts.get();
+    std::lock_guard<std::mutex> lock(slow_mutex());
+    SlowState& state = slow_state();
+    // Only the newest lookup replaces what was last shown.
+    if (state.facts.valid() && state.facts.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+      state.last = state.facts.get();
+      state.have_last = true;
+    }
+    return result;
+  }
+  std::lock_guard<std::mutex> lock(slow_mutex());
+  return slow_state().have_last ? slow_state().last : SlowFacts{};
+}
+
+}  // namespace
+
+HostFacts read_host_facts(bool wait, bool* slow_ready) {
   HostFacts facts;
   const OsIdentity os = parse_os_release(read_file("/etc/os-release"));
   facts.lcos = os_identity_is_lcos(os);
@@ -506,13 +586,12 @@ HostFacts read_host_facts() {
   const long long kib = meminfo_total_kib(read_file("/proc/meminfo"));
   facts.memory = kib > 0 ? format_gigabytes(kib * 1024) : "Unavailable";
 
-  // The X server and graphics lines do not change while the session runs.
-  // They cost an Xorg -version run (up to four commands when it is not on
-  // the PATH) and a read of the whole pci.ids file, and Overview asked for
-  // them on every visit. They are worked out once, on a worker thread that
-  // starts with the window (prefetch_host_facts).
-  prefetch_host_facts();
-  const SlowFacts slow = slow_facts().get();
+  // The X server and graphics lines rarely change. They cost an Xorg
+  // -version run (up to four commands when it is not on the PATH) and a read
+  // of the whole pci.ids file, so they are worked out on a worker thread
+  // that starts with the window (prefetch_host_facts) and again when
+  // Overview finds them old (refresh_host_facts_if_stale).
+  const SlowFacts slow = current_slow_facts(wait, slow_ready);
   facts.xserver = slow.xserver;
   facts.graphics = slow.graphics;
 

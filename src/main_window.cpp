@@ -34,6 +34,8 @@
 #include <gdk/gdkkeysyms.h>
 
 #include <algorithm>
+#include <sigc++/adaptors/track_obj.h>
+#include <utility>
 #include <functional>
 #include <gdk/gdkx.h>
 #include <gdkmm/display.h>
@@ -60,6 +62,18 @@
 #include <vector>
 
 namespace lcos {
+
+namespace {
+
+// An idle that cannot outlive the widget it works on: it is dropped when
+// the widget is destroyed (review M1/L5).
+template <typename F>
+sigc::connection idle_for(Gtk::Widget& owner, F&& work) {
+  return Glib::signal_idle().connect(sigc::track_obj(std::forward<F>(work), owner));
+}
+
+}  // namespace
+
 namespace {
 
 // Wide enough for "Window Manager Tweaks" on one line. The sidebar uses
@@ -465,7 +479,7 @@ MainWindow::MainWindow(XfconfStore& store, const std::string& first_page)
   search_.signal_activate().connect([this] {
     for (std::size_t i = 0; i < rows_.size() && i < nav_.size(); ++i) {
       if (rows_[i] != nullptr && rows_[i]->get_visible()) {
-        show_page(nav_[i].id);
+        show_page(search_target(i, search_.get_text()));
         return;
       }
     }
@@ -477,6 +491,12 @@ MainWindow::MainWindow(XfconfStore& store, const std::string& first_page)
     for (std::size_t i = 0; i < rows_.size(); ++i) {
       if (rows_[i] == row) {
         select_nav(static_cast<int>(i));
+        // Picked from search results: open the tab with the match.
+        const std::string target = search_target(i, search_.get_text());
+        const auto slash = target.find('/');
+        if (slash != std::string::npos && current_index_ == static_cast<int>(i) && nav_[i].page != nullptr) {
+          select_section(*nav_[i].page, target.substr(slash + 1));
+        }
         break;
       }
     }
@@ -484,7 +504,7 @@ MainWindow::MainWindow(XfconfStore& store, const std::string& first_page)
     // focus onto the first control of that page. Put it back on the row,
     // including after a page that focuses itself from an idle.
     adopt_nav_focus(row, true);
-    Glib::signal_idle().connect([this, row]() {
+    idle_for(*this, [this, row]() {
       if (sidebar_.get_selected_row() == row) {
         adopt_nav_focus(row, true);
       }
@@ -545,25 +565,33 @@ MainWindow::MainWindow(XfconfStore& store, const std::string& first_page)
       return;
     }
     search_icon_queued_ = true;
-    Glib::signal_idle().connect([this] {
+    idle_for(*this, [this] {
       search_icon_queued_ = false;
       load_search_icon();
       return false;
     });
   });
+  // The default icon theme outlives this window. The connection is dropped
+  // in ~MainWindow (and tracked), so a theme change after the window is
+  // deleted no longer runs load_icons() on freed memory (review M1).
   if (auto theme = Gtk::IconTheme::get_default()) {
-    theme->signal_changed().connect([this] {
-      Glib::signal_idle().connect([this] {
-        load_icons();
-        return false;
-      });
-    });
+    icon_theme_changed_ = theme->signal_changed().connect(sigc::track_obj(
+        [this] {
+          if (icon_idle_.connected()) {
+            return;
+          }
+          icon_idle_ = idle_for(*this, [this] {
+            load_icons();
+            return false;
+          });
+        },
+        *this));
   }
   property_scale_factor().signal_changed().connect([this] {
     load_icons();
     fit_to_screen();
   });
-  Glib::signal_idle().connect([this]() {
+  idle_for(*this, [this]() {
     guard_scroll_tree(*this);
     queue_draw();
     // Scale is reliable after realize. Refit so a 1920×1200 screen at
@@ -606,6 +634,8 @@ MainWindow::MainWindow(XfconfStore& store, const std::string& first_page)
 }
 
 MainWindow::~MainWindow() {
+  icon_theme_changed_.disconnect();
+  icon_idle_.disconnect();
   if (tab_snooper_ != 0) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
@@ -902,6 +932,7 @@ bool MainWindow::on_nav_key(GdkEventKey* event) {
 }
 
 void MainWindow::load_icons() {
+  rescan_custom_icon_themes();
   const int scale = std::max(1, get_scale_factor());
   for (std::size_t i = 0; i < nav_images_.size() && i < nav_.size(); ++i) {
     if (auto pixbuf = load_named_icon(nav_[i].icon, 24, scale)) {
@@ -1065,7 +1096,7 @@ void MainWindow::show_page(const std::string& id) {
   // A page that is still inside on_page_shown (locale listing, a nested
   // polkit loop) can put the previous page back. Apply the request again
   // once that handler has returned.
-  Glib::signal_idle().connect([this, index, section] {
+  idle_for(*this, [this, index, section] {
     if (index < 0 || index >= static_cast<int>(nav_.size())) {
       return false;
     }
@@ -1250,6 +1281,14 @@ void MainWindow::apply_filter() {
   }
 }
 
+std::string MainWindow::search_target(std::size_t i, const Glib::ustring& text) const {
+  if (i >= nav_.size()) {
+    return {};
+  }
+  const std::string section = search_section(nav_[i].id, text.lowercase().raw());
+  return section.empty() ? nav_[i].id : nav_[i].id + "/" + section;
+}
+
 bool MainWindow::nav_matches(std::size_t i, const Glib::ustring& query) const {
   if (i >= nav_.size()) {
     return false;
@@ -1298,7 +1337,8 @@ void MainWindow::build_compact_search(Gtk::Box& side_box) {
     if (slot < 0 || slot >= static_cast<int>(compact_index_.size())) {
       return;
     }
-    const std::string id = nav_[static_cast<std::size_t>(compact_index_[static_cast<std::size_t>(slot)])].id;
+    const std::string id = search_target(static_cast<std::size_t>(compact_index_[static_cast<std::size_t>(slot)]),
+                                         compact_entry_->get_text());
     popover->popdown();
     show_page(id);
   };

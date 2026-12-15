@@ -82,6 +82,8 @@ class MainWindow : public Gtk::ApplicationWindow {
   void load_search_icon();
   void load_heading_icon();
   bool search_icon_queued_ = false;
+  sigc::connection icon_theme_changed_;
+  sigc::connection icon_idle_;
   void update_apply();
   void apply_filter();
   void set_compact(bool compact);
@@ -145,6 +147,8 @@ class MainWindow : public Gtk::ApplicationWindow {
   void build_compact_search(Gtk::Box& side_box);
   void fill_compact_results();
   bool nav_matches(std::size_t index, const Glib::ustring& query) const;
+  // "page" or "page/tab" for a search result (the tab holding the match).
+  std::string search_target(std::size_t index, const Glib::ustring& text) const;
   Gtk::ListBox sidebar_;
   Gtk::Stack stack_;
   Gtk::Image heading_icon_;

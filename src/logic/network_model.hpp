@@ -68,6 +68,11 @@ WifiClass wifi_class(WifiSecurity security);
 // From a saved connection's key-mgmt.
 WifiClass wifi_class_for_key_mgmt(const std::string& key_mgmt);
 // The saved connection for this SSID and kind of security.
+// False for profiles Command Center does not offer, such as NetworkManager's
+// own loopback ("lo") profile, which should never get a Disconnect button
+// (TEST-PASS L6).
+bool connection_listed(const std::string& type, const std::string& interface_name);
+
 std::string saved_wifi_uuid(const std::vector<NetConnection>& connections, const std::string& ssid,
                             WifiSecurity security);
 

@@ -10,6 +10,7 @@
 #include <giomm/file.h>
 #include <glibmm/fileutils.h>
 #include <glibmm/main.h>
+#include <glibmm/miscutils.h>
 #include <glibmm/markup.h>
 #include <gtkmm/drawingarea.h>
 #include <gtkmm/fixed.h>
@@ -230,7 +231,14 @@ TerminalPage::TerminalPage() : path_(terminal_settings_path()), preview_dir_(fin
   open_button_.set_valign(Gtk::ALIGN_CENTER);
   open_button_.get_style_context()->add_class("lcos-row-action");
   open_button_.set_tooltip_text(_("Start a new Lunduke Terminal window with these settings."));
-  open_button_.signal_clicked().connect([this] { launch_program(*this, "lunduke-terminal"); });
+  open_button_.signal_clicked().connect([this] {
+    flush_pending_save();
+    if (Glib::find_program_in_path(terminal_program_).empty()) {
+      update_open_button();
+      return;
+    }
+    launch_program(*this, terminal_program_);
+  });
 
   scroll_ = Gtk::manage(new Gtk::ScrolledWindow());
   prepare_page_scroll(*scroll_);
@@ -253,6 +261,7 @@ TerminalPage::TerminalPage() : path_(terminal_settings_path()), preview_dir_(fin
   page->pack_start(*build_advanced(), Gtk::PACK_SHRINK);
 
   load();
+  update_open_button();
 }
 
 TerminalPage::~TerminalPage() {
@@ -265,7 +274,37 @@ TerminalPage::~TerminalPage() {
   }
 }
 
+void TerminalPage::on_page_shown() {
+  load();
+  update_open_button();
+}
+
+void TerminalPage::on_unmap() {
+  flush_pending_save();
+  SettingsPage::on_unmap();
+}
+
+void TerminalPage::flush_pending_save() {
+  if (save_timer_.connected()) {
+    save_now();
+  }
+}
+
+void TerminalPage::set_terminal_program(const std::string& program) {
+  terminal_program_ = program;
+  update_open_button();
+}
+
+void TerminalPage::update_open_button() {
+  const bool installed = !Glib::find_program_in_path(terminal_program_).empty();
+  open_button_.set_sensitive(installed);
+  open_button_.set_tooltip_text(installed ? _("Start a new Lunduke Terminal window with these settings.")
+                                          : _("Lunduke Terminal is not installed. These settings are kept for "
+                                              "when it is."));
+}
+
 void TerminalPage::set_settings_path(const std::string& path) {
+  flush_pending_save();
   path_ = path;
   monitor_.reset();
   load();
@@ -790,10 +829,12 @@ Gtk::Widget* TerminalPage::build_text_card() {
       settings_.remove("font-px");
       save_now();
       // The box shows the look's own size again once this input is done.
-      Glib::signal_idle().connect_once([this] {
-        size_clearing_ = false;
-        refresh_look();
-      });
+      Glib::signal_idle().connect_once(sigc::track_obj(
+          [this] {
+            size_clearing_ = false;
+            refresh_look();
+          },
+          *this));
     }
     return 1;
   });
@@ -1149,6 +1190,9 @@ void TerminalPage::set_profile(const std::string& id) {
 }
 
 void TerminalPage::load() {
+  // Re-reading the file must not throw away a change that is still waiting
+  // to be written (review M2).
+  flush_pending_save();
   std::string error;
   readable_ = settings_.load_file(path_, &error);
   if (!readable_) {

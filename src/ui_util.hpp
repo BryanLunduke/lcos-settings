@@ -378,7 +378,13 @@ inline std::map<std::pair<std::string, int>, Glib::RefPtr<Gdk::Pixbuf>>& legacy_
   return *cache;
 }
 
-inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf_uncached(const std::string& name, int size) {
+// found says whether the icon itself (or one of its legacy names) was
+// found, rather than the generic fallback or nothing.
+inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf_uncached(const std::string& name, int size,
+                                                             bool* found = nullptr) {
+  if (found != nullptr) {
+    *found = true;
+  }
   std::vector<std::string> names;
   legacy_icon_candidates(name, names);
   auto legacy = custom_icon_theme("AdwaitaLegacy");
@@ -409,6 +415,9 @@ inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf_uncached(const std::string& 
       }
     }
   }
+  if (found != nullptr) {
+    *found = false;
+  }
   if (legacy) {
     try {
       return legacy->load_icon("applications-system", size, 1, Gtk::ICON_LOOKUP_FORCE_SIZE);
@@ -416,6 +425,16 @@ inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf_uncached(const std::string& 
     }
   }
   return {};
+}
+
+// Has GTK look at the shared custom themes' folders again (cheap: it only
+// compares folder times). A screen-less custom theme otherwise only does
+// that during a lookup, and cached icons are never looked up again. Clears
+// the icon cache when something changed.
+inline void rescan_custom_icon_themes() {
+  for (const char* theme : {"AdwaitaLegacy", "elementary-xfce", "hicolor"}) {
+    custom_icon_theme(theme)->rescan_if_needed();
+  }
 }
 
 inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf(const std::string& name, int size) {
@@ -436,8 +455,14 @@ inline Glib::RefPtr<Gdk::Pixbuf> load_legacy_pixbuf(const std::string& name, int
   if (found != cache.end()) {
     return found->second;
   }
-  auto pixbuf = load_legacy_pixbuf_uncached(name, size);
-  cache[key] = pixbuf;
+  bool exact = false;
+  auto pixbuf = load_legacy_pixbuf_uncached(name, size, &exact);
+  // Misses are not kept: an icon installed while Command Center is open
+  // (Lunduke Terminal's, say) shows on the next redraw instead of staying
+  // on the fallback until restart (review L3).
+  if (exact) {
+    cache[key] = pixbuf;
+  }
   return pixbuf;
 }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "logic/page_ids.hpp"
 #include "logic/atomic_file.hpp"
 #include "logic/backdrop.hpp"
 #include "logic/font_spec.hpp"
@@ -39,6 +40,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <chrono>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -1304,6 +1306,45 @@ void test_host_facts_cached() {
   EXPECT(!first.memory.empty() && !first.storage.empty());
 }
 
+// 1.1.0-12: search opens the tab with the match, loopback is not a saved
+// connection, and Overview's background lookup can be refreshed without
+// waiting.
+void test_fixes_112() {
+  EXPECT(lcos::search_section("accessibility", "sticky") == "Keyboard");
+  EXPECT(lcos::search_section("accessibility", "sticky keys") == "Keyboard");
+  EXPECT(lcos::search_section("accessibility", "mouse keys") == "Mouse");
+  EXPECT(lcos::search_section("power", "screensaver") == "System");
+  EXPECT(lcos::search_section("power", "screen saver") == "System");
+  EXPECT(lcos::search_section("power", "battery") == "Devices");
+  EXPECT(lcos::search_section("window-tweaks", "compositor") == "Compositor");
+  EXPECT(lcos::search_section("window-tweaks", "shadows") == "Compositor");
+  EXPECT(lcos::search_section("window-tweaks", "comp") == "Compositor");
+  EXPECT(lcos::search_section("window-manager", "shortcuts") == "Keyboard");
+  EXPECT(lcos::search_section("removable-media", "camera") == "Cameras");
+  EXPECT(lcos::search_section("power", "").empty());
+  EXPECT(lcos::search_section("sound", "microphone").empty());
+  EXPECT(lcos::search_section("accessibility", "zzz").empty());
+
+  EXPECT(!lcos::connection_listed("loopback", "lo"));
+  EXPECT(!lcos::connection_listed("generic", "lo"));
+  EXPECT(lcos::connection_listed("802-3-ethernet", "eth0"));
+  EXPECT(lcos::connection_listed("802-11-wireless", ""));
+
+  const lcos::HostFacts before = lcos::read_host_facts();
+  lcos::refresh_host_facts_if_stale(std::chrono::seconds(0));
+  bool ready = true;
+  const lcos::HostFacts during = lcos::read_host_facts(false, &ready);
+  // While the new lookup runs, the last answer is still shown.
+  if (!ready) {
+    EXPECT(during.xserver == before.xserver);
+    EXPECT(during.graphics == before.graphics);
+  }
+  const lcos::HostFacts after = lcos::read_host_facts(true, &ready);
+  EXPECT(ready);
+  EXPECT(lcos::host_facts_ready());
+  EXPECT(after.graphics == before.graphics);
+}
+
 int main() {
   test_backdrop_power_mime();
   test_names();
@@ -1320,6 +1361,7 @@ int main() {
   test_command_center_pages();
   test_window_fit_and_footer();
   test_host_facts_cached();
+  test_fixes_112();
   failures += run_settings_11_logic_tests();
   failures += run_polish_logic_tests();
   failures += run_review_logic_tests();
