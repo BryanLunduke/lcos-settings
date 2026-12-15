@@ -475,9 +475,16 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
     if (level > 1) {
       level = 1;
     }
-    input_meter_.set_value(level);
+    // Only redraw when the shown percentage changes. A quiet microphone
+    // sends the same 0 ten times a second (TEST-PASS L4).
+    const int percent = static_cast<int>(level * 100.0f + 0.5f);
+    if (percent == meter_percent_) {
+      return;
+    }
+    meter_percent_ = percent;
+    input_meter_.set_value(percent / 100.0);
     if (meter_value_ != nullptr) {
-      meter_value_->set_text(std::to_string(static_cast<int>(level * 100.0f + 0.5f)) + "%");
+      meter_value_->set_text(std::to_string(percent) + "%");
     }
   });
   pulse_.connect();
@@ -493,6 +500,11 @@ void SoundPage::on_map() {
 void SoundPage::on_unmap() {
   meter_on_ = false;
   pulse_.set_peak_source("");
+  meter_percent_ = 0;
+  input_meter_.set_value(0);
+  if (meter_value_ != nullptr) {
+    meter_value_->set_text("0%");
+  }
   Gtk::Box::on_unmap();
 }
 
@@ -1361,13 +1373,16 @@ void SoundPage::refresh() {
   // The microphone is opened for the level meter only while the Sound
   // page is on screen (CODE-REVIEW #11).
   const std::string peak_name = source != nullptr ? source->name : std::string();
-  if (peak_name != peak_source_) {
+  // Also reopened when PulseAudio comes back, or when the page was shown
+  // before it was ready.
+  if (peak_name != peak_source_ || (meter_on_ && !peak_name.empty() && !pulse_.peak_stream_open())) {
     peak_source_ = peak_name;
     if (meter_on_) {
       pulse_.set_peak_source(peak_name);
     }
   }
   if (peak_name.empty() && meter_value_ != nullptr) {
+    meter_percent_ = 0;
     input_meter_.set_value(0);
     meter_value_->set_text("0%");
   }
@@ -1535,11 +1550,21 @@ void SoundPage::update_captures() {
     recording_->remove(*found->second.row);
     capture_rows_.erase(found);
   }
+  // The note follows PulseAudio's state on every refresh. It used to be
+  // written once, so a page built before PulseAudio answered (Sound as the
+  // first page) said "not running" for good (TEST-PASS M1).
+  const char* recording_text =
+      pulse_.state().ready && pulse_.state().error.empty() ? "No application is recording." : kPulseRecording;
   if (captures.empty() && capture_rows_.empty()) {
     if (recording_->get_children().empty()) {
-      auto* note = make_label(pulse_.state().ready ? "No application is recording." : kPulseRecording);
-      recording_->pack_start(*note, Gtk::PACK_SHRINK);
+      recording_->pack_start(*make_label(recording_text), Gtk::PACK_SHRINK);
       recording_->show_all();
+    } else if (recording_->get_children().size() == 1) {
+      if (auto* label = dynamic_cast<Gtk::Label*>(recording_->get_children().front())) {
+        if (label->get_text() != recording_text) {
+          label->set_text(recording_text);
+        }
+      }
     }
     return;
   }

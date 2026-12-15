@@ -113,7 +113,12 @@ class PulseClient {
   // -1 left to 1 right. Does nothing for a device without left and right channels.
   void set_sink_balance(std::uint32_t index, double balance);
   void set_source_balance(std::uint32_t index, double balance);
+  // Opens the microphone level meter on that source, or closes it for "".
+  // There is never more than one meter stream.
   void set_peak_source(const std::string& source_name);
+  bool peak_stream_open() const;
+  // Meter updates per second.
+  static constexpr unsigned kPeakRate = 10;
   void set_card_profile(std::uint32_t index, const std::string& profile);
 
   // Used by the callbacks in the implementation file.
@@ -130,6 +135,7 @@ class PulseClient {
 
  private:
   void refresh();
+  void close_peak_stream();
   const PaDevice* find_sink(std::uint32_t index) const;
   const PaDevice* find_source(std::uint32_t index) const;
   const PaInput* find_input(std::uint32_t index) const;
