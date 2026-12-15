@@ -547,7 +547,8 @@ NetSnapshot NmClient::snapshot(bool sample) const {
       info.vpn = info.type == NM_SETTING_VPN_SETTING_NAME || info.type == NM_SETTING_WIREGUARD_SETTING_NAME;
       read_connection_details(NM_CONNECTION(remote), info);
       info.active = std::find(active_uuids.begin(), active_uuids.end(), info.uuid) != active_uuids.end();
-      if (!info.uuid.empty()) {
+      const char* interface_name = nm_connection_get_interface_name(NM_CONNECTION(remote));
+      if (!info.uuid.empty() && connection_listed(info.type, interface_name != nullptr ? interface_name : "")) {
         snapshot.connections.push_back(std::move(info));
       }
     }

@@ -29,7 +29,10 @@ class AppearancePage : public SettingsPage {
   Glib::ustring summary() const override { return kSummary; }
   bool dark_style_available() const;
   bool dark_style_on() const;
-  void set_dark_style(bool on);
+  // keep: the change is kept at once, as Overview's quick settings are
+  // (no unsaved change, Cancel does not undo it).
+  void set_dark_style(bool on, bool keep = false);
+  static constexpr const char* kQuickPage = "overview-quick";
   void reload_from_store() override { load(); }
   void on_page_shown() override { load(); }
 

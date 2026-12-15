@@ -17,6 +17,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -245,6 +246,60 @@ void test_xrandr() {
   XCloseDisplay(display);
 }
 
+void spin(GMainLoop* loop, guint ms) {
+  g_timeout_add(ms, [](gpointer data) {
+    g_main_loop_quit(static_cast<GMainLoop*>(data));
+    return G_SOURCE_REMOVE;
+  }, loop);
+  g_main_loop_run(loop);
+}
+
+// TEST-PASS H1: the Sound page's level meter is one record stream at most,
+// and closing it really ends it, even when it is closed before PulseAudio
+// has finished creating it (a quick visit on a slow machine). A second
+// client counts the first one's record streams, as pactl would.
+void test_meter_streams(lcos::PulseClient& client) {
+  // Its own loop: test_pulse's handlers quit the shared one on every change.
+  GMainLoop* loop = g_main_loop_new(nullptr, FALSE);
+  lcos::PulseClient watcher;
+  watcher.connect();
+  auto count = [&]() {
+    // Two refreshes so the list is newer than the last change.
+    spin(loop, 400);
+    return static_cast<int>(watcher.state().captures.size());
+  };
+  spin(loop, 500);
+  EXPECT(watcher.state().ready);
+  EXPECT(count() == 0);
+  // Opened and closed again before the main loop runs: the stream is still
+  // being created when it is closed.
+  for (int i = 0; i < 6; ++i) {
+    client.set_peak_source("lcos_src");
+    client.set_peak_source("");
+  }
+  spin(loop, 800);
+  const int after_quick = count();
+  if (after_quick != 0) {
+    std::cerr << "meter streams left after 6 quick visits: " << after_quick << "\n";
+  }
+  EXPECT(after_quick == 0);
+  // Open, wait, close, six times: never more than one, none at the end.
+  int most = 0;
+  for (int i = 0; i < 6; ++i) {
+    client.set_peak_source("lcos_src");
+    client.set_peak_source("lcos_src");
+    const int open = count();
+    most = std::max(most, open);
+    EXPECT(client.peak_stream_open());
+    client.set_peak_source("");
+    EXPECT(!client.peak_stream_open());
+  }
+  EXPECT(most == 1);
+  spin(loop, 300);
+  EXPECT(count() == 0);
+  g_main_loop_unref(loop);
+}
+
 void test_pulse() {
   EXPECT(start_pulse());
   if (pulse_pid <= 0) {
@@ -318,6 +373,9 @@ void test_pulse() {
       EXPECT(balance_ok);
       client.set_sink_balance(sink_after.index, 0.0);
     }
+  }
+  if (ready) {
+    test_meter_streams(client);
   }
   g_main_loop_unref(loop);
   stop_pulse();

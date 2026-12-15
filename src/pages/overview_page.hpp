@@ -38,6 +38,9 @@ class OverviewPage : public SettingsPage {
 
  private:
   void refresh_host();
+  // Polls for the background X server and graphics lookup, then fills in
+  // those two rows (review L1).
+  sigc::connection host_poll_;
   void refresh_quick();
   void open(const std::string& id);
   void rename_host();

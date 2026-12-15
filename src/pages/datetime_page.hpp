@@ -79,6 +79,8 @@ class DateTimePage : public SettingsPage {
   sigc::connection clock_timer_;
   bool zones_listed_ = false;
   std::string listed_query_;
+  // The system time zone the list's selection was last moved to.
+  std::string shown_zone_;
   Gtk::TreeModel::Path pending_scroll_;
 };
 

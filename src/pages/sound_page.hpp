@@ -158,6 +158,7 @@ class SoundPage : public SettingsPage {
   Gtk::Box* recording_ = nullptr;
   Gtk::LevelBar input_meter_;
   Gtk::Label* meter_value_ = nullptr;
+  int meter_percent_ = 0;
   Gtk::Widget* card_group_ = nullptr;
   Gtk::Label* input_note_ = nullptr;
   Gtk::Label* status_ = nullptr;

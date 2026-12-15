@@ -220,4 +220,94 @@ bool search_query_matches(const std::string& haystack, const std::string& query)
   return true;
 }
 
+namespace {
+
+struct SectionWords {
+  const char* page;
+  const char* section;
+  const char* words;
+};
+
+// Tab names as the pages show them, with the words for what is on each
+// tab. On a tie the first tab listed wins.
+const SectionWords kSectionWords[] = {
+    {"accessibility", "Assistive Technologies", "assistive technologies screen reader readers magnifier orca"},
+    {"accessibility", "Keyboard", "sticky keys slow keys bounce keys keyboard"},
+    {"accessibility", "Mouse", "mouse keys emulation pointer find the pointer location"},
+    {"desktop", "Background", "wallpaper background picture image slideshow"},
+    {"desktop", "Icons", "icons desktop icons label font"},
+    {"desktop", "Menus", "menus menu right click middle click"},
+    {"window-manager", "Focus", "focus model click to focus follows mouse new window raise"},
+    {"window-manager", "Keyboard", "keyboard shortcuts shortcut keys"},
+    {"window-manager", "Advanced", "advanced title bar buttons button layout snap snapping double click hide content"},
+    {"window-tweaks", "Cycling", "cycling cycle alt+tab alt tab switching minimized"},
+    {"window-tweaks", "Focus", "focus stealing raise raised"},
+    {"window-tweaks", "Accessibility",
+     "accessibility grab move moving tile tiling edge resistance roll rollup maximized frame title urgent urgency "
+     "blink attention"},
+    {"window-tweaks", "Placement", "placement place smart center"},
+    {"window-tweaks", "Compositor",
+     "compositor compositing effects shadows shadow previews opacity transparency zoom unredirect full-screen"},
+    {"notifications", "General", "do not disturb quiet mute sounds percent"},
+    {"notifications", "Appearance", "theme look position size timeout fade slide width text"},
+    {"notifications", "Applications", "applications per-application app"},
+    {"notifications", "Log", "log history"},
+    {"power", "General", "general buttons power button sleep button hibernate button brightness keys step tray icon"},
+    {"power", "System",
+     "system sleep mode suspend hibernate lid laptop power profile critical screensaver screen saver lock locking "
+     "logind"},
+    {"power", "Display", "display power management dpms blank blanking brightness reduction"},
+    {"power", "Devices", "devices battery batteries charge upower"},
+    {"removable-media", "Storage", "storage usb mount automount drive blank cd dvd"},
+    {"removable-media", "Multimedia", "multimedia audio cd video dvd blu-ray music player autorun"},
+    {"removable-media", "Cameras", "cameras camera digital photos"},
+    {"removable-media", "Printers", "printers printer"},
+    {"removable-media", "Input Devices", "input devices keyboards mice mouse tablets tablet"},
+    {"startup", "Autostart", "autostart applications startup"},
+    {"startup", "Session", "session login logout suspend hibernate switch user saved chooser gnome kde"},
+    {"default-software", "Utilities", "utilities browser mail terminal file manager"},
+    {"default-software", "Others", "others mime file types"},
+};
+
+}  // namespace
+
+std::string search_section(const std::string& page_id, const std::string& query) {
+  std::vector<std::string> words;
+  std::size_t start = 0;
+  while (start <= query.size()) {
+    std::size_t end = query.find(' ', start);
+    if (end == std::string::npos) {
+      end = query.size();
+    }
+    if (end > start) {
+      words.push_back(query.substr(start, end - start));
+    }
+    start = end + 1;
+  }
+  if (words.empty()) {
+    return {};
+  }
+  std::string best;
+  int best_score = 0;
+  for (const auto& entry : kSectionWords) {
+    if (page_id != entry.page) {
+      continue;
+    }
+    const std::string hay = std::string(" ") + entry.words + " ";
+    int score = 0;
+    for (const auto& word : words) {
+      if (hay.find(" " + word + " ") != std::string::npos) {
+        score += 2;  // a whole word
+      } else if (hay.find(word) != std::string::npos) {
+        score += 1;  // the start of one, as typed so far
+      }
+    }
+    if (score > best_score) {
+      best_score = score;
+      best = entry.section;
+    }
+  }
+  return best;
+}
+
 }  // namespace lcos

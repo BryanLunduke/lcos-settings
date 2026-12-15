@@ -297,12 +297,7 @@ struct PulseClient::Impl {
 PulseClient::PulseClient() : impl_(new Impl) {}
 
 PulseClient::~PulseClient() {
-  if (impl_->peak != nullptr) {
-    pa_stream_set_read_callback(impl_->peak, nullptr, nullptr);
-    pa_stream_disconnect(impl_->peak);
-    pa_stream_unref(impl_->peak);
-    impl_->peak = nullptr;
-  }
+  close_peak_stream();
   if (impl_->context != nullptr) {
     // Drop callbacks before disconnect so a synchronous TERMINATED event
     // cannot call back into a client that is already going away.
@@ -324,6 +319,7 @@ void PulseClient::connect() {
     if (state != PA_CONTEXT_FAILED && state != PA_CONTEXT_TERMINATED) {
       return;
     }
+    close_peak_stream();
     pa_context_set_state_callback(impl_->context, nullptr, nullptr);
     pa_context_set_subscribe_callback(impl_->context, nullptr, nullptr);
     pa_context_unref(impl_->context);
@@ -601,24 +597,66 @@ void PulseClient::set_source_balance(std::uint32_t index, double balance) {
                      set_channel_balance(device->channel_volumes, device->channel_positions, balance));
 }
 
+// Ends the meter stream whatever state it is in. pa_stream_disconnect()
+// refuses a stream the server has not finished creating (Bad state), and
+// unreferencing it then left it recording on the server, owned by the
+// context, until Command Center exited: one more microphone stream for
+// every quick visit to Sound on a slow machine (TEST-PASS H1). A stream
+// that is still being created is disconnected as soon as it is ready.
+void PulseClient::close_peak_stream() {
+  pa_stream* stream = impl_->peak;
+  impl_->peak = nullptr;
+  if (stream == nullptr) {
+    return;
+  }
+  pa_stream_set_read_callback(stream, nullptr, nullptr);
+  pa_stream_set_state_callback(stream, nullptr, nullptr);
+  const pa_stream_state_t state = pa_stream_get_state(stream);
+  if (state == PA_STREAM_READY) {
+    pa_stream_disconnect(stream);
+  } else if (state == PA_STREAM_CREATING) {
+    // Keep a reference until the server answers, then disconnect. No user
+    // data: the callback never touches this client.
+    pa_stream_set_state_callback(
+        stream,
+        [](pa_stream* closing, void*) {
+          switch (pa_stream_get_state(closing)) {
+            case PA_STREAM_READY:
+              pa_stream_disconnect(closing);
+              break;
+            case PA_STREAM_FAILED:
+            case PA_STREAM_TERMINATED:
+              pa_stream_set_state_callback(closing, nullptr, nullptr);
+              pa_stream_unref(closing);
+              break;
+            default:
+              break;
+          }
+        },
+        nullptr);
+    return;
+  }
+  pa_stream_unref(stream);
+}
+
+bool PulseClient::peak_stream_open() const { return impl_->peak != nullptr; }
+
 void PulseClient::set_peak_source(const std::string& source_name) {
   if (source_name == impl_->peak_source && impl_->peak != nullptr) {
     return;
   }
   impl_->peak_source = source_name;
-  if (impl_->peak != nullptr) {
-    pa_stream_set_read_callback(impl_->peak, nullptr, nullptr);
-    pa_stream_disconnect(impl_->peak);
-    pa_stream_unref(impl_->peak);
-    impl_->peak = nullptr;
-  }
+  close_peak_stream();
   if (source_name.empty() || impl_->context == nullptr ||
       pa_context_get_state(impl_->context) != PA_CONTEXT_READY) {
     return;
   }
+  // Ten peaks a second is plenty for a level bar. 25 kept a core busy on
+  // slow machines (TEST-PASS L4); the page also skips redraws that would
+  // not change what is shown.
   pa_sample_spec spec;
   spec.format = PA_SAMPLE_FLOAT32NE;
-  spec.rate = 25;
+  spec.rate = kPeakRate;
   spec.channels = 1;
   pa_buffer_attr attr;
   std::memset(&attr, 0, sizeof(attr));
@@ -634,6 +672,7 @@ void PulseClient::set_peak_source(const std::string& source_name) {
   const pa_stream_flags_t flags =
       static_cast<pa_stream_flags_t>(PA_STREAM_PEAK_DETECT | PA_STREAM_ADJUST_LATENCY | PA_STREAM_DONT_MOVE);
   if (pa_stream_connect_record(impl_->peak, source_name.c_str(), &attr, flags) < 0) {
+    pa_stream_set_read_callback(impl_->peak, nullptr, nullptr);
     pa_stream_unref(impl_->peak);
     impl_->peak = nullptr;
   }

@@ -12,6 +12,12 @@
 #include "pages/printer_dialogs.hpp"
 #include "pages/printers_page.hpp"
 #include "pages/terminal_page.hpp"
+#include "pages/language_page.hpp"
+
+#include <gtkmm/icontheme.h>
+#include <gtkmm/switch.h>
+#include <gtkmm/treeview.h>
+#include <cmath>
 #include "ui_util.hpp"
 
 #include <gdk/gdkkeysyms.h>
@@ -1877,6 +1883,189 @@ void test_wallpaper_numbered_key(lcos::MainWindow& window) {
   expect(label != nullptr, "Desktop shows a wallpaper that is stored under monitor0");
 }
 
+// 1.1.0-12 fixes: search opens the tab with the match (TEST-PASS L2), a
+// Terminal change in the save delay survives the page being shown again
+// (review M2), Open a Terminal without Lunduke Terminal (Recommends now),
+// Date and Time keeps a picked zone (TEST-PASS L1), Language fills in the
+// background (TEST-PASS L3), Overview's Dark switch leaves nothing unsaved
+// (TEST-PASS L5), and a window deleted before an icon theme change
+// (review M1, crashes under ASan when the connection is left behind).
+void test_fixes_112(lcos::MainWindow& window, lcos::XfconfStore& store) {
+  Gtk::Stack* pages = page_stack(window);
+  if (pages == nullptr) {
+    return;
+  }
+  auto* search = dynamic_cast<Gtk::Entry*>(find_if(window, [](Gtk::Widget& widget) {
+    return dynamic_cast<Gtk::Entry*>(&widget) != nullptr && widget.get_style_context()->has_class("lcos-search");
+  }));
+  expect(search != nullptr, "112: no sidebar search");
+  struct Case {
+    const char* query;
+    const char* page;
+    const char* tab;
+  };
+  const Case cases[] = {{"sticky", "accessibility", "Keyboard"},
+                        {"screensaver", "power", "System"},
+                        {"compositor", "window-tweaks", "Compositor"}};
+  for (const auto& item : cases) {
+    if (search == nullptr) {
+      break;
+    }
+    search->set_text(item.query);
+    for (int i = 0; i < 30; ++i) {
+      flush_ui();
+      g_usleep(10 * 1000);
+    }
+    search->activate();
+    flush_ui();
+    expect(pages->get_visible_child_name() == item.page,
+           std::string("112: search \"") + item.query + "\" opened " + pages->get_visible_child_name());
+    lcos::SectionNotebook* book = nullptr;
+    if (auto* page = pages->get_visible_child()) {
+      book = dynamic_cast<lcos::SectionNotebook*>(find_if(*page, [](Gtk::Widget& widget) {
+        return dynamic_cast<lcos::SectionNotebook*>(&widget) != nullptr;
+      }));
+    }
+    expect(book != nullptr && book->page_title(book->get_current_page()) == item.tab,
+           std::string("112: search \"") + item.query + "\" did not open the " + item.tab + " tab");
+  }
+  if (search != nullptr) {
+    search->set_text("");
+    for (int i = 0; i < 30; ++i) {
+      flush_ui();
+      g_usleep(10 * 1000);
+    }
+  }
+
+  // Terminal: a change still in the 300 ms delay is written, not lost, when
+  // the page is shown again at once.
+  window.show_page("terminal");
+  flush_ui();
+  if (auto* term = dynamic_cast<lcos::TerminalPage*>(pages->get_visible_child())) {
+    gchar* dir = g_dir_make_tmp("lcos-ui-112-XXXXXX", nullptr);
+    const std::string path = std::string(dir) + "/settings.ini";
+    g_file_set_contents(path.c_str(), "[terminal]\neffects-intensity=50\n", -1, nullptr);
+    term->set_settings_path(path);
+    flush_ui();
+    auto* strength = dynamic_cast<Gtk::Scale*>(find_if(*term, [](Gtk::Widget& widget) {
+      auto* scale = dynamic_cast<Gtk::Scale*>(&widget);
+      return scale != nullptr && scale->get_adjustment()->get_upper() >= 100 && widget.get_mapped();
+    }));
+    expect(strength != nullptr, "112: no Effects strength slider");
+    if (strength != nullptr) {
+      strength->set_value(100);
+      expect(term->save_pending(), "112: strength change is not in the save delay");
+      term->on_page_shown();
+      expect(!term->save_pending(), "112: showing the page left the change waiting");
+      gchar* data = nullptr;
+      g_file_get_contents(path.c_str(), &data, nullptr, nullptr);
+      const std::string text = data != nullptr ? data : "";
+      g_free(data);
+      expect(text.find("effects-intensity=100") != std::string::npos,
+             "112: a pending Terminal change was lost on re-show: " + text);
+      expect(std::lround(strength->get_value()) == 100, "112: the slider jumped back after re-show");
+      // Hiding the page writes a pending change too.
+      strength->set_value(25);
+      window.show_page("overview");
+      flush_ui();
+      g_file_get_contents(path.c_str(), &data, nullptr, nullptr);
+      const std::string hidden = data != nullptr ? data : "";
+      g_free(data);
+      expect(hidden.find("effects-intensity=25") != std::string::npos,
+             "112: leaving the page did not write the pending change: " + hidden);
+      window.show_page("terminal");
+      flush_ui();
+    }
+    auto* open = dynamic_cast<Gtk::Button*>(term->header_action());
+    term->set_terminal_program("lcos-no-such-terminal-112");
+    expect(open != nullptr && !open->get_sensitive(), "112: Open a Terminal works without Lunduke Terminal");
+    term->set_terminal_program("lunduke-terminal");
+    g_unlink(path.c_str());
+    g_rmdir(dir);
+    g_free(dir);
+  } else {
+    expect(false, "112: terminal page did not show");
+  }
+
+  // Date and Time keeps a picked (not set) zone and where the list was.
+  window.show_page("date-time");
+  flush_ui();
+  auto* zones = dynamic_cast<Gtk::TreeView*>(find_if(window, [](Gtk::Widget& widget) {
+    return dynamic_cast<Gtk::TreeView*>(&widget) != nullptr && accessible_name(widget) == "Time zones" &&
+           widget.get_mapped();
+  }));
+  expect(zones != nullptr, "112: no time zone list");
+  if (zones != nullptr && zones->get_model() && zones->get_model()->children().size() > 40) {
+    Gtk::TreeModel::Path pick;
+    pick.push_back(37);
+    zones->get_selection()->select(pick);
+    zones->scroll_to_row(pick, 0.0);
+    flush_ui();
+    const double scrolled = zones->get_vadjustment()->get_value();
+    window.show_page("overview");
+    flush_ui();
+    window.show_page("date-time");
+    for (int i = 0; i < 4; ++i) {
+      flush_ui();
+    }
+    auto selected = zones->get_selection()->get_selected();
+    expect(selected && zones->get_model()->get_path(selected) == pick,
+           "112: Date and Time dropped the picked zone on return");
+    expect(std::abs(zones->get_vadjustment()->get_value() - scrolled) < 1.0,
+           "112: Date and Time lost the list's scroll position on return");
+  }
+
+  // Language: built in the background, then filled.
+  window.show_page("language");
+  auto* language = dynamic_cast<lcos::LanguagePage*>(pages->get_visible_child());
+  expect(language != nullptr, "112: language page did not show");
+  for (int i = 0; language != nullptr && language->loading() && i < 500; ++i) {
+    flush_ui();
+    g_usleep(10 * 1000);
+  }
+  expect(language != nullptr && !language->loading(), "112: the language list never finished loading");
+  if (language != nullptr) {
+    auto* combo = dynamic_cast<Gtk::ComboBoxText*>(find_if(*language, [](Gtk::Widget& widget) {
+      return dynamic_cast<Gtk::ComboBoxText*>(&widget) != nullptr;
+    }));
+    expect(combo != nullptr && combo->get_model() && combo->get_model()->children().size() >= 2 &&
+               combo->get_sensitive(),
+           "112: the language list is empty or still turned off");
+  }
+
+  // Overview's Dark switch applies right away and leaves nothing unsaved.
+  window.show_page("overview");
+  flush_ui();
+  auto* dark = dynamic_cast<Gtk::Switch*>(find_if(window, [](Gtk::Widget& widget) {
+    return dynamic_cast<Gtk::Switch*>(&widget) != nullptr && accessible_name(widget) == "Dark style" &&
+           widget.get_mapped();
+  }));
+  if (dark == nullptr) {
+    std::cout << "112: Dark style is not offered here (no dark theme installed); skipped\n";
+  } else {
+    const int before = store.change_count();
+    const bool was = dark->get_active();
+    dark->set_active(!was);
+    flush_ui();
+    expect(store.change_count() == before, "112: Overview's Dark switch left an unsaved change");
+    dark->set_active(was);
+    flush_ui();
+    expect(store.change_count() == before, "112: switching Dark back left an unsaved change");
+  }
+
+  // A second window, deleted, then an icon theme change.
+  {
+    auto extra = std::make_unique<lcos::MainWindow>(store, "overview");
+    flush_ui();
+    extra.reset();
+    flush_ui();
+    if (auto theme = Gtk::IconTheme::get_default()) {
+      g_signal_emit_by_name(theme->gobj(), "changed");
+    }
+    flush_ui();
+  }
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -1922,6 +2111,7 @@ int run_checks(int scale) {
   test_wallpaper_numbered_key(*window);
   test_pass2_shell(*window);
   test_terminal_page(*window);
+  test_fixes_112(*window, store);
   test_advanced_buttons();
   window.reset();
   store.reset_untracked("xfce4-desktop", m15_key, false);

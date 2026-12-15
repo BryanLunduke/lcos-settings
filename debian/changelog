@@ -1,3 +1,53 @@
+lcos-settings (1.1.0-12) unstable; urgency=medium
+
+  * Sound: each visit no longer leaves a microphone stream open. Leaving
+    the page while PulseAudio was still opening the level meter's stream
+    left that stream recording until Command Center closed, so the panel's
+    microphone-in-use icon stayed on and memory grew with every visit. The
+    meter is now one stream at most, and only while Sound is on screen.
+  * Sound: the Recording card no longer says PulseAudio is not running
+    when Sound is the first page shown (--page=sound, the panel's mixer,
+    the pavucontrol launcher, or Sound as the last page used).
+  * Sound: the input level meter updates ten times a second instead of 25
+    and only redraws when the number changes, so the page no longer keeps
+    a processor core busy on slow machines.
+  * Terminal page: a change made just before leaving or coming back to the
+    page (Effects strength, Text size) is no longer lost, and Open a
+    Terminal always uses what was just picked. Without Lunduke Terminal,
+    Open a Terminal is turned off and says why.
+  * Lunduke Terminal is now Recommended instead of required: removing it
+    no longer removes Command Center. Lunduke Terminal older than 1.1.0-4
+    still cannot be installed alongside (Breaks).
+  * Search opens the tab that holds the match, for example sticky keys on
+    Accessibility's Keyboard tab, the screen saver on Power's System tab,
+    and the compositor on Window Manager Tweaks' Compositor tab.
+  * Date and Time keeps a time zone you picked but have not set, and where
+    the list was scrolled, when you go to another page and back.
+  * Language no longer stops the window for several seconds on its first
+    visit: the list of languages is read in the background and filled in
+    while a "Loading languages" spinner shows.
+  * Overview: turning Dark style on or off applies right away like the
+    other quick settings, with no "1 unsaved change" left behind.
+  * Network no longer lists the loopback connection ("lo") under Saved
+    connections.
+  * Overview no longer waits for the X server version and graphics card at
+    start; those two rows fill in when the lookup is done, and it is done
+    again in the background after a few minutes or when it found nothing,
+    so an XLibre upgrade shows without restarting Command Center.
+  * Fixed a crash when the icon theme or Dark style changes after a
+    Command Center window was closed in the same process, and made two
+    short timers safe against their window closing.
+  * Icons installed while Command Center is open (Lunduke Terminal's, for
+    example) are picked up instead of staying on the fallback until
+    restart.
+  * Tests: the meter never has more than one stream and a quickly closed
+    one really ends; search opens the right tab; a waiting Terminal change
+    survives the page being shown again or hidden; Date and Time keeps a
+    picked zone; Language finishes loading; the Dark switch leaves nothing
+    unsaved; a closed window ignores icon theme changes.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Tue, 15 Dec 2026 10:41:56 -0600
+
 lcos-settings (1.1.0-11) unstable; urgency=medium
 
   * Performance pass. Command Center's window appears about three times

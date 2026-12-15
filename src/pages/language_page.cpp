@@ -16,6 +16,7 @@
 #include <gtkmm/searchentry.h>
 
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <map>
 #include <set>
@@ -73,6 +74,7 @@ LanguagePage::LanguagePage(PrivSession& session, Gtk::Window& parent)
   form.add(_("Numbers"), numbers_);
   form.add(_("Currency"), currency_);
   auto* find = Gtk::manage(new Gtk::SearchEntry());
+  find_ = find;
   find->set_placeholder_text(_("Search languages, for example German"));
   find->signal_search_changed().connect([this, find] {
     show_matching(find->get_text().lowercase());
@@ -139,16 +141,11 @@ void LanguagePage::show_matching(const Glib::ustring& query) {
                                                      : pinned_language_;
   language_.remove_all();
   for (const auto& locale : locales_) {
-    const std::string pretty = locale_display_name(locale.name);
-    const Glib::ustring hay = Glib::ustring(pretty + " " + locale.name).lowercase();
+    const Glib::ustring hay = Glib::ustring(locale.pretty + " " + locale.name).lowercase();
     if (!query.empty() && hay.find(query) == Glib::ustring::npos && locale.name != keep) {
       continue;
     }
-    std::string label = pretty == locale.name ? locale.name : pretty + "  —  " + locale.name;
-    if (!locale.generated) {
-      label += " (not installed yet)";
-    }
-    language_.append(locale.name, label);
+    language_.append(locale.name, locale.label);
   }
   if (!keep.empty()) {
     language_.set_active_id(keep);
@@ -160,21 +157,9 @@ void LanguagePage::show_matching(const Glib::ustring& query) {
 }
 
 void LanguagePage::fill(Gtk::ComboBoxText& combo, bool same_as_language) {
-  const std::string selected = combo.get_active_id();
   combo.remove_all();
   if (same_as_language) {
     combo.append("", _("Same as the system language"));
-  }
-  for (const auto& locale : locales_) {
-    const std::string pretty = locale_display_name(locale.name);
-    std::string label = pretty == locale.name ? locale.name : pretty + "  —  " + locale.name;
-    if (!locale.generated) {
-      label += " (not installed yet)";
-    }
-    combo.append(locale.name, label);
-  }
-  if (!selected.empty()) {
-    combo.set_active_id(selected);
   }
 }
 
@@ -192,10 +177,10 @@ bool LanguagePage::needs_generation(const std::string& name) const {
 
 void LanguagePage::set_busy(bool busy, const std::string& message) {
   busy_ = busy;
-  language_.set_sensitive(!busy);
-  dates_.set_sensitive(!busy);
-  numbers_.set_sensitive(!busy);
-  currency_.set_sensitive(!busy);
+  language_.set_sensitive(!busy && !loading_);
+  dates_.set_sensitive(!busy && !loading_);
+  numbers_.set_sensitive(!busy && !loading_);
+  currency_.set_sensitive(!busy && !loading_);
   if (spinner_ != nullptr) {
     if (busy) {
       spinner_->start();
@@ -226,22 +211,34 @@ void LanguagePage::set_busy(bool busy, const std::string& message) {
   }
 }
 
-void LanguagePage::load() {
-  Freeze freeze(freeze_);
+LanguagePage::~LanguagePage() {
+  load_poll_.disconnect();
+  fill_idle_.disconnect();
+  if (pending_.valid()) {
+    pending_.wait();
+  }
+}
+
+// Runs on a worker thread: no GTK here.
+LanguagePage::LocaleData LanguagePage::read_locale_data() {
+  LocaleData data;
   const auto generated = generated_locale_names(command_output("locale -a"));
   std::set<std::string> ready(generated.begin(), generated.end());
   const auto supported = parse_supported_locales(read_text("/usr/share/i18n/SUPPORTED"));
-  locales_.clear();
+  std::set<std::string> seen;
   auto add_choice = [&](const std::string& name) {
-    for (const auto& locale : locales_) {
-      if (locale.name == name) {
-        return;
-      }
+    if (!seen.insert(name).second) {
+      return;
     }
     LocaleChoice choice;
     choice.name = name;
     choice.generated = name == "C" || name == "C.UTF-8" || name == "POSIX" || ready.count(name) != 0;
-    locales_.push_back(std::move(choice));
+    choice.pretty = locale_display_name(name);
+    choice.label = choice.pretty == name ? name : choice.pretty + "  —  " + name;
+    if (!choice.generated) {
+      choice.label += " (not installed yet)";
+    }
+    data.locales.push_back(std::move(choice));
   };
   add_choice("C");
   add_choice("C.UTF-8");
@@ -253,42 +250,154 @@ void LanguagePage::load() {
       add_choice(name);
     }
   }
-  std::sort(locales_.begin(), locales_.end(),
+  std::sort(data.locales.begin(), data.locales.end(),
             [](const LocaleChoice& a, const LocaleChoice& b) { return a.name < b.name; });
-  fill(language_, false);
-  fill(dates_, true);
-  fill(numbers_, true);
-  fill(currency_, true);
-  const auto values = locale_file(read_text("/etc/default/locale"));
-  const auto pick = [](const std::map<std::string, std::string>& map, const char* key,
-                       const std::string& fallback) {
-    const auto found = map.find(key);
-    return found == map.end() || found->second.empty() ? fallback : found->second;
-  };
-  const std::string lang = pick(values, "LANG", "C.UTF-8");
-  language_.set_active_id(normalize_locale_name(lang));
-  if (language_.get_active_row_number() < 0) {
-    language_.set_active(0);
+  data.values = locale_file(read_text("/etc/default/locale"));
+  return data;
+}
+
+void LanguagePage::set_loading(bool on) {
+  loading_ = on;
+  const bool usable = !on && !busy_;
+  language_.set_sensitive(usable);
+  dates_.set_sensitive(usable);
+  numbers_.set_sensitive(usable);
+  currency_.set_sensitive(usable);
+  if (find_ != nullptr) {
+    find_->set_sensitive(!on);
   }
-  pinned_language_ = language_.get_active_id();
-  auto regional = [&](Gtk::ComboBoxText& combo, const char* key) {
-    const auto found = values.find(key);
-    if (found == values.end() || found->second.empty() || found->second == lang) {
-      combo.set_active_id("");
-    } else {
-      combo.set_active_id(normalize_locale_name(found->second));
-      if (combo.get_active_row_number() < 0) {
-        combo.set_active_id("");
-      }
+  if (busy_ || spinner_ == nullptr) {
+    return;
+  }
+  if (on) {
+    spinner_->start();
+    spinner_->get_parent()->set_no_show_all(false);
+    spinner_->get_parent()->show_all();
+    if (cancel_locale_ != nullptr) {
+      cancel_locale_->hide();
     }
-  };
-  regional(dates_, "LC_TIME");
-  regional(numbers_, "LC_NUMERIC");
-  regional(currency_, "LC_MONETARY");
+    if (status_ != nullptr) {
+      status_->set_text("Loading languages…");
+    }
+  } else {
+    spinner_->stop();
+    spinner_->get_parent()->hide();
+    if (status_ != nullptr) {
+      status_->set_text("");
+    }
+  }
+}
+
+void LanguagePage::load() {
+  if (loading_) {
+    reload_again_ = true;
+    return;
+  }
+  set_loading(true);
+  pending_ = std::async(std::launch::async, &LanguagePage::read_locale_data);
+  load_poll_ = Glib::signal_timeout().connect(sigc::track_obj(
+                                                  [this] {
+                                                    poll_load();
+                                                    return load_poll_.connected() && pending_.valid();
+                                                  },
+                                                  *this),
+                                              30);
+}
+
+void LanguagePage::poll_load() {
+  if (!pending_.valid() || pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+    return;
+  }
+  LocaleData data = pending_.get();
+  load_poll_.disconnect();
+  values_ = std::move(data.values);
+  std::string key;
+  for (const auto& locale : data.locales) {
+    key += locale.name;
+    key += locale.generated ? "+" : "-";
+  }
+  if (key == listed_key_) {
+    // Same list as on the last visit: keep the rows, only re-read the
+    // choices from /etc/default/locale.
+    finish_load();
+    return;
+  }
+  listed_key_ = key;
+  locales_ = std::move(data.locales);
+  {
+    Freeze freeze(freeze_);
+    fill(language_, false);
+    fill(dates_, true);
+    fill(numbers_, true);
+    fill(currency_, true);
+  }
+  fill_next_ = 0;
+  // A slice per idle, after GTK has drawn: the spinner keeps turning and
+  // the rest of the window keeps answering while about 500 rows go into
+  // each of the four menus.
+  fill_idle_ = Glib::signal_idle().connect(sigc::track_obj([this] { return fill_step(); }, *this),
+                                           Glib::PRIORITY_DEFAULT_IDLE);
+}
+
+bool LanguagePage::fill_step() {
+  Freeze freeze(freeze_);
+  constexpr std::size_t kSlice = 40;
+  const std::size_t end = std::min(locales_.size(), fill_next_ + kSlice);
+  for (std::size_t i = fill_next_; i < end; ++i) {
+    const auto& locale = locales_[i];
+    language_.append(locale.name, locale.label);
+    dates_.append(locale.name, locale.label);
+    numbers_.append(locale.name, locale.label);
+    currency_.append(locale.name, locale.label);
+  }
+  fill_next_ = end;
+  if (fill_next_ < locales_.size()) {
+    return true;
+  }
+  fill_idle_.disconnect();
+  finish_load();
+  return false;
+}
+
+void LanguagePage::finish_load() {
+  {
+    Freeze freeze(freeze_);
+    const auto& values = values_;
+    const auto pick = [](const std::map<std::string, std::string>& map, const char* key,
+                         const std::string& fallback) {
+      const auto found = map.find(key);
+      return found == map.end() || found->second.empty() ? fallback : found->second;
+    };
+    const std::string lang = pick(values, "LANG", "C.UTF-8");
+    language_.set_active_id(normalize_locale_name(lang));
+    if (language_.get_active_row_number() < 0) {
+      language_.set_active(0);
+    }
+    pinned_language_ = language_.get_active_id();
+    auto regional = [&](Gtk::ComboBoxText& combo, const char* key) {
+      const auto found = values.find(key);
+      if (found == values.end() || found->second.empty() || found->second == lang) {
+        combo.set_active_id("");
+      } else {
+        combo.set_active_id(normalize_locale_name(found->second));
+        if (combo.get_active_row_number() < 0) {
+          combo.set_active_id("");
+        }
+      }
+    };
+    regional(dates_, "LC_TIME");
+    regional(numbers_, "LC_NUMERIC");
+    regional(currency_, "LC_MONETARY");
+  }
+  set_loading(false);
+  if (reload_again_) {
+    reload_again_ = false;
+    load();
+  }
 }
 
 void LanguagePage::apply() {
-  if (busy_ || language_.get_active_id().empty()) {
+  if (busy_ || loading_ || language_.get_active_id().empty()) {
     return;
   }
   const std::string lang = language_.get_active_id();
@@ -339,6 +448,12 @@ void LanguagePage::tell(const std::string& message) {
   dialog.run();
 }
 
-void LanguagePage::on_page_shown() { load(); }
+void LanguagePage::on_page_shown() {
+  // The first visit is already reading the list (started when the page
+  // was built); later visits read it again in the background.
+  if (!loading_) {
+    load();
+  }
+}
 
 }  // namespace lcos
