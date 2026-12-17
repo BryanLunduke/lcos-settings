@@ -2066,6 +2066,75 @@ void test_fixes_112(lcos::MainWindow& window, lcos::XfconfStore& store) {
   }
 }
 
+void test_appearance_theme_lists(lcos::MainWindow& window) {
+  auto* pages = page_stack(window);
+  if (pages == nullptr) {
+    return;
+  }
+  // TEM-93: the Appearance theme lists must not repeat entries when the page
+  // is loaded again (every visit calls on_page_shown, which reloads).
+  auto combo_rows = [&](const char* caption) {
+    std::vector<std::string> rows;
+    auto* page = pages->get_visible_child();
+    if (page == nullptr) {
+      return rows;
+    }
+    auto* found = find_if(*page, [&](Gtk::Widget& widget) {
+      auto* l = dynamic_cast<Gtk::Label*>(&widget);
+      return l != nullptr && l->get_text() == caption && l->get_mnemonic_widget() != nullptr;
+    });
+    auto* label = dynamic_cast<Gtk::Label*>(found);
+    auto* combo =
+        label != nullptr ? dynamic_cast<Gtk::ComboBoxText*>(label->get_mnemonic_widget()) : nullptr;
+    if (combo == nullptr || !combo->get_model()) {
+      return rows;
+    }
+    for (const auto& row : combo->get_model()->children()) {
+      const int id_col = combo->get_id_column();
+      std::string id;
+      if (id_col >= 0) {
+        Glib::ustring value;
+        row.get_value(id_col, value);
+        id = value;
+      }
+      rows.push_back(id);
+    }
+    return rows;
+  };
+  std::map<std::string, std::size_t> first_counts;
+  for (int visit = 1; visit <= 3; ++visit) {
+    window.show_page("overview");
+    flush_ui();
+    window.show_page("appearance");
+    flush_ui();
+    for (const char* caption : {"Window manager", "Style", "Icons"}) {
+      const auto rows = combo_rows(caption);
+      const std::set<std::string> unique(rows.begin(), rows.end());
+      const std::string what =
+          std::string(caption) + " list on visit " + std::to_string(visit);
+      if (std::string(caption) == "Window manager") {
+        expect(!rows.empty(), "Window manager combo not found");
+      } else if (rows.empty()) {
+        // Style and Icons are card pickers here.
+        continue;
+      }
+      expect(rows.size() == unique.size(), what + " has " + std::to_string(rows.size()) +
+                                              " rows but " + std::to_string(unique.size()) +
+                                              " distinct");
+      if (visit == 1) {
+        first_counts[caption] = rows.size();
+      } else {
+        expect(rows.size() == first_counts[caption],
+               what + " has " + std::to_string(rows.size()) + " rows, first visit had " +
+                   std::to_string(first_counts[caption]));
+      }
+      std::cout << what << ": " << rows.size() << " rows, " << unique.size() << " distinct\n";
+    }
+  }
+  window.show_page("overview");
+  flush_ui();
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -2112,6 +2181,7 @@ int run_checks(int scale) {
   test_pass2_shell(*window);
   test_terminal_page(*window);
   test_fixes_112(*window, store);
+  test_appearance_theme_lists(*window);
   test_advanced_buttons();
   window.reset();
   store.reset_untracked("xfce4-desktop", m15_key, false);
