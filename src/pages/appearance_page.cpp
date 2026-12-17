@@ -459,6 +459,10 @@ AppearancePage::AppearancePage(XfconfStore& store)
 void AppearancePage::fill_themes(Gtk::ComboBoxText& combo,
                                  const std::vector<ThemeEntry>& themes,
                                  const std::string& current) {
+  // load() runs on every visit to the page (on_page_shown) and on revert,
+  // so start from an empty list; otherwise each reload appends the themes
+  // again and the list fills with repeats (TEM-93).
+  combo.remove_all();
   bool saw = false;
   for (const auto& theme : themes) {
     combo.append(theme.id, theme.name == theme.id ? theme.id : theme.name + "  (" + theme.id + ")");
