@@ -628,9 +628,12 @@ inline void prepare_page_scroll(Gtk::ScrolledWindow& scroll) {
   // sidebar. Overlay drawing keeps the bar off pages that actually fit.
   scroll.set_policy(Gtk::POLICY_AUTOMATIC, Gtk::POLICY_AUTOMATIC);
   scroll.set_shadow_type(Gtk::SHADOW_NONE);
-  // Overlay bars take no width until the page actually overflows, so a page
-  // that fits stays clear and the sidebar keeps its label column.
-  scroll.set_overlay_scrolling(true);
+  // Keep the scrollbar beside the page instead of drawing it over the
+  // right-hand controls. Overlay bars covered the Display page's Mirror
+  // button whenever the page scrolled (BryanLunduke/LCOS#221). A bar that
+  // is not overlaid only takes width while it is shown, so a page that fits
+  // still stays clear.
+  scroll.set_overlay_scrolling(false);
   scroll.set_propagate_natural_height(false);
   scroll.set_propagate_natural_width(false);
   scroll.set_min_content_height(0);
