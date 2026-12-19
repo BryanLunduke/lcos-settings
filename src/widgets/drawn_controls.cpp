@@ -17,6 +17,7 @@
 #include <gtkmm/viewport.h>
 
 #include <algorithm>
+#include <string>
 #include <cmath>
 
 namespace lcos {
@@ -328,6 +329,89 @@ bool draw_combo(Gtk::ComboBox& combo, const Cairo::RefPtr<Cairo::Context>& cr) {
   return true;
 }
 
+// GTK 3 places a combo box popup from the combo's allocation, but treats
+// that allocation as coordinates inside the combo's GdkWindow. A combo has
+// no window of its own, so when its parent is not at the left edge of the
+// toplevel window the popup lands too far left: on the Display page the
+// Resolution list opened beside its box instead of under it
+// (BryanLunduke/LCOS#221). Move the popup sideways so its left edge lines
+// up with the combo box. The vertical placement GTK chose is kept.
+void align_combo_popup(Gtk::ComboBox& combo) {
+  Gtk::Widget* top = combo.get_toplevel();
+  if (top == nullptr || !combo.get_realized() || !top->get_window()) {
+    return;
+  }
+  int combo_x = 0;
+  int combo_y = 0;
+  if (!combo.translate_coordinates(*top, 0, 0, combo_x, combo_y)) {
+    return;
+  }
+  int origin_x = 0;
+  int origin_y = 0;
+  top->get_window()->get_origin(origin_x, origin_y);
+  int want_x = origin_x + combo_x;
+
+  Gtk::Window* popup = nullptr;
+  for (const auto& window : Gtk::Window::list_toplevels()) {
+    if (window == nullptr || !window->get_visible()) {
+      continue;
+    }
+    if (std::string(gtk_widget_get_name(GTK_WIDGET(window->gobj()))) !=
+        "gtk-combobox-popup-window") {
+      continue;
+    }
+    // Only the popup that belongs to this combo box.
+    if (window->get_transient_for() && window->get_transient_for()->gobj() != GTK_WINDOW(top->gobj())) {
+      continue;
+    }
+    if (popup != nullptr) {
+      return;  // more than one open; leave GTK's placement alone
+    }
+    popup = window;
+  }
+  if (popup == nullptr) {
+    return;
+  }
+  if (combo.get_direction() == Gtk::TEXT_DIR_RTL) {
+    want_x += combo.get_allocated_width() - popup->get_allocated_width();
+  }
+  int x = 0;
+  int y = 0;
+  popup->get_position(x, y);
+  if (std::abs(x - want_x) <= 1) {
+    return;
+  }
+  popup->move(want_x, y);
+}
+
+
+struct Realign {
+  Gtk::ComboBox* combo;
+  int tries;
+};
+
+gboolean realign_later(gpointer data) {
+  auto* r = static_cast<Realign*>(data);
+  if (r->combo->get_mapped()) {
+    align_combo_popup(*r->combo);
+  }
+  if (--r->tries > 0) {
+    return G_SOURCE_CONTINUE;
+  }
+  delete r;
+  return G_SOURCE_REMOVE;
+}
+
+void on_combo_popup(GtkComboBox* widget, gpointer) {
+  Gtk::ComboBox* combo = Glib::wrap(widget, false);
+  if (combo != nullptr && combo->get_mapped()) {
+    align_combo_popup(*combo);
+    // GTK (or the window manager) can move the popup again after the
+    // "popup" signal returns, so check it a few more times while it is open.
+    g_timeout_add(30, realign_later, new Realign{combo, 10});
+  }
+}
+
 void install_combo(Gtk::ComboBox& combo) {
   if (combo.get_data("lcos-combo-draw") != nullptr) {
     return;
@@ -378,6 +462,9 @@ void install_combo(Gtk::ComboBox& combo) {
   combo.signal_style_updated().connect(fit_text);
   combo.signal_realize().connect(fit_text);
   combo.signal_map().connect(fit_text);
+  // gtkmm does not wrap the "popup" signal. GTK positions the popup while
+  // it handles that signal, so line the popup up once it is done.
+  g_signal_connect_after(combo.gobj(), "popup", G_CALLBACK(on_combo_popup), nullptr);
   fit_text();
   combo.signal_draw().connect(
       [&combo](const Cairo::RefPtr<Cairo::Context>& cr) { return draw_combo(combo, cr); }, false);

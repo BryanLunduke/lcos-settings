@@ -32,7 +32,15 @@ class GrabDialog : public Gtk::Dialog {
     label->set_margin_start(16);
     label->set_margin_end(16);
     get_content_area()->pack_start(*label, Gtk::PACK_SHRINK);
-    add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+    // Space, Enter and Tab activate a focused button, and Cancel is the only
+    // button here, so it would take those keys before the dialog can record
+    // them as the shortcut (BryanLunduke/LCOS#219). Keep Cancel clickable
+    // with the mouse but out of keyboard focus; Escape still cancels.
+    Gtk::Widget* cancel = add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+    if (cancel != nullptr) {
+      cancel->set_can_focus(false);
+    }
+    set_can_focus(true);
     set_default_size(420, 120);
     show_all();
   }

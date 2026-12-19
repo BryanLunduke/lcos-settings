@@ -38,7 +38,15 @@ class GrabDialog : public Gtk::Dialog {
     label->set_margin_start(16);
     label->set_margin_end(16);
     get_content_area()->pack_start(*label, Gtk::PACK_SHRINK);
-    add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+    // Space, Enter and Tab activate a focused button, and Cancel is the only
+    // button here, so it would take those keys before the dialog can record
+    // them as the shortcut (BryanLunduke/LCOS#219). Keep Cancel clickable
+    // with the mouse but out of keyboard focus; Escape still cancels.
+    Gtk::Widget* cancel = add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
+    if (cancel != nullptr) {
+      cancel->set_can_focus(false);
+    }
+    set_can_focus(true);
     set_default_size(380, 120);
     show_all();
   }
@@ -639,7 +647,16 @@ void KeyboardPage::edit_shortcut() {
     }
   }
   if (accel != previous) {
+    // The old combination goes away whichever list it came from. Resetting
+    // only /commands/custom left a Default shortcut (or the default copy
+    // behind a custom entry with the same keys) in the list, so the row
+    // looked unchanged (BryanLunduke/LCOS#219). An empty default command
+    // hides that default, the same way xfce4-settings disables one.
     store_.reset(kShortcutsChannel, shortcut_command_path(true, previous), true);
+    if (!store_.get_string(kShortcutsChannel, shortcut_command_path(false, previous), "")
+             .empty()) {
+      store_.set_string(kShortcutsChannel, shortcut_command_path(false, previous), "");
+    }
   }
   store_.set_string(kShortcutsChannel, shortcut_command_path(true, accel), command);
   store_.set_bool(kShortcutsChannel, shortcut_notify_path(true, accel), startup);
