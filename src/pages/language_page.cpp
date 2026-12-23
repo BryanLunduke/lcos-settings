@@ -3,6 +3,7 @@
 #include "pages/language_page.hpp"
 #include "i18n.hpp"
 
+#include "logic/helper_status.hpp"
 #include "logic/locales.hpp"
 #include "logic/system_model.hpp"
 #include "ui_util.hpp"
@@ -16,10 +17,10 @@
 #include <gtkmm/searchentry.h>
 
 #include <algorithm>
-#include <chrono>
 #include <fstream>
 #include <map>
 #include <set>
+#include <thread>
 
 namespace lcos {
 namespace {
@@ -50,11 +51,14 @@ std::map<std::string, std::string> locale_file(const std::string& text) {
   return values;
 }
 
-std::string command_output(const char* program) {
+std::string command_output(const char* program, const char* argument) {
   std::string output;
   gchar* text = nullptr;
   gint status = 0;
-  if (g_spawn_command_line_sync(program, &text, nullptr, &status, nullptr) && text != nullptr) {
+  gchar* argv[] = {const_cast<gchar*>(program), const_cast<gchar*>(argument), nullptr};
+  if (g_spawn_sync(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, &text, nullptr,
+                   &status, nullptr) &&
+      text != nullptr) {
     output = text;
   }
   g_free(text);
@@ -214,15 +218,16 @@ void LanguagePage::set_busy(bool busy, const std::string& message) {
 LanguagePage::~LanguagePage() {
   load_poll_.disconnect();
   fill_idle_.disconnect();
-  if (pending_.valid()) {
-    pending_.wait();
+  if (load_job_) {
+    load_job_->alive = false;
+    load_job_.reset();
   }
 }
 
 // Runs on a worker thread: no GTK here.
 LanguagePage::LocaleData LanguagePage::read_locale_data() {
   LocaleData data;
-  const auto generated = generated_locale_names(command_output("locale -a"));
+  const auto generated = generated_locale_names(command_output("locale", "-a"));
   std::set<std::string> ready(generated.begin(), generated.end());
   const auto supported = parse_supported_locales(read_text("/usr/share/i18n/SUPPORTED"));
   std::set<std::string> seen;
@@ -294,21 +299,41 @@ void LanguagePage::load() {
     return;
   }
   set_loading(true);
-  pending_ = std::async(std::launch::async, &LanguagePage::read_locale_data);
+  if (load_job_) {
+    load_job_->alive = false;
+  }
+  auto job = std::make_shared<LoadJob>();
+  load_job_ = job;
+  std::thread([job] {
+    LocaleData data = read_locale_data();
+    std::lock_guard<std::mutex> lock(job->mu);
+    if (job->alive) {
+      job->data = std::move(data);
+      job->ready = true;
+    }
+  }).detach();
   load_poll_ = Glib::signal_timeout().connect(sigc::track_obj(
                                                   [this] {
                                                     poll_load();
-                                                    return load_poll_.connected() && pending_.valid();
+                                                    return load_poll_.connected() && load_job_ != nullptr;
                                                   },
                                                   *this),
                                               30);
 }
 
 void LanguagePage::poll_load() {
-  if (!pending_.valid() || pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+  if (!load_job_) {
     return;
   }
-  LocaleData data = pending_.get();
+  LocaleData data;
+  {
+    std::lock_guard<std::mutex> lock(load_job_->mu);
+    if (!load_job_->ready) {
+      return;
+    }
+    data = std::move(load_job_->data);
+  }
+  load_job_.reset();
   load_poll_.disconnect();
   values_ = std::move(data.values);
   std::string key;
@@ -439,11 +464,14 @@ void LanguagePage::apply() {
   const PrivResult result = session_.run(args);
   if (!result.ok) {
     tell(result.error);
-    load();
   }
+  load();
 }
 
 void LanguagePage::tell(const std::string& message) {
+  if (message.empty() || authentication_was_dismissed(message)) {
+    return;
+  }
   Gtk::MessageDialog dialog(parent_, message, false, Gtk::MESSAGE_ERROR, Gtk::BUTTONS_OK, true);
   dialog.run();
 }

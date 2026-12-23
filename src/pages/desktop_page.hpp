@@ -76,6 +76,7 @@ class DesktopPage : public SettingsPage {
   XrandrBackend& randr_;
   int freeze_ = 0;
   bool alive_ = true;
+  sigc::connection thumb_idle_;
   bool monitors_watched_ = false;
   std::shared_ptr<WallpaperThumbs> thumbs_;
   std::uint64_t thumb_generation_ = 1;

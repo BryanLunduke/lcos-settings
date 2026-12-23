@@ -49,7 +49,7 @@ WebInterface No
 CONF
 cat > "$work/conf/cups-files.conf" <<CONF
 FileDevice Yes
-Printcap
+Printcap /dev/null
 User $(id -un)
 Group $(id -gn)
 SystemGroup $(id -gn)

@@ -386,19 +386,32 @@ void align_combo_popup(Gtk::ComboBox& combo) {
 
 
 struct Realign {
-  Gtk::ComboBox* combo;
+  gpointer combo;
   int tries;
 };
 
+void finish_realign(Realign* r) {
+  if (r->combo != nullptr) {
+    g_object_remove_weak_pointer(G_OBJECT(r->combo), &r->combo);
+    r->combo = nullptr;
+  }
+  delete r;
+}
+
 gboolean realign_later(gpointer data) {
   auto* r = static_cast<Realign*>(data);
-  if (r->combo->get_mapped()) {
-    align_combo_popup(*r->combo);
+  if (r->combo == nullptr || !GTK_IS_COMBO_BOX(r->combo)) {
+    finish_realign(r);
+    return G_SOURCE_REMOVE;
+  }
+  Gtk::ComboBox* combo = Glib::wrap(GTK_COMBO_BOX(r->combo), false);
+  if (combo != nullptr && combo->get_mapped()) {
+    align_combo_popup(*combo);
   }
   if (--r->tries > 0) {
     return G_SOURCE_CONTINUE;
   }
-  delete r;
+  finish_realign(r);
   return G_SOURCE_REMOVE;
 }
 
@@ -408,7 +421,10 @@ void on_combo_popup(GtkComboBox* widget, gpointer) {
     align_combo_popup(*combo);
     // GTK (or the window manager) can move the popup again after the
     // "popup" signal returns, so check it a few more times while it is open.
-    g_timeout_add(30, realign_later, new Realign{combo, 10});
+    // A weak pointer drops the combo if the window closes during those 300 ms.
+    auto* later = new Realign{widget, 10};
+    g_object_add_weak_pointer(G_OBJECT(widget), &later->combo);
+    g_timeout_add(30, realign_later, later);
   }
 }
 

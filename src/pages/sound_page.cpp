@@ -1226,7 +1226,10 @@ void SoundPage::refresh() {
   for (const auto& device : state.sources) {
     source_rows.emplace_back(device.name, device.description);
   }
-  const std::string source_key = combo_key(source_rows);
+  // An empty source list must not match the initial empty cache, or the
+  // combo stays a blank arrow instead of "No input device".
+  const std::string source_key =
+      source_rows.empty() ? std::string("no-input") : combo_key(source_rows);
   if (source_key != input_rows_) {
     input_rows_ = source_key;
     const std::string previous_in = input_.get_active_id();
@@ -1240,12 +1243,19 @@ void SoundPage::refresh() {
       input_.append("", _("No input device"));
       input_.set_active(0);
     }
-    if (!state.default_source.empty()) {
+    const bool default_listed =
+        std::any_of(source_rows.begin(), source_rows.end(), [&](const auto& row) {
+          return row.first == state.default_source;
+        });
+    if (!state.default_source.empty() && default_listed) {
       input_.set_active_id(state.default_source);
     } else if (!previous_in.empty()) {
       input_.set_active_id(previous_in);
     }
-    if (input_.get_active_id().empty() && !state.sources.empty()) {
+    if (input_.get_active_id().empty() && !source_rows.empty()) {
+      input_.set_active(0);
+    }
+    if (source_rows.empty()) {
       input_.set_active(0);
     }
   }

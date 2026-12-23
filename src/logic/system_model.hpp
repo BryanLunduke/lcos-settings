@@ -217,6 +217,13 @@ ShadowRestore restore_shadow_line(const std::string& shadow_text, const std::str
 bool sysv_start_link(const std::string& name, const std::string& service);
 // True when any of runlevels 2 through 5 starts chrony. rc2 alone is not enough.
 bool chrony_is_enabled();
+// True when dir holds an S* start link for service (chrony or chronyd).
+bool sysv_dir_starts(const std::string& dir, const std::string& service);
+// True when wants_dir holds unit, as systemd records an enabled service.
+bool systemd_wants_unit(const std::string& wants_dir, const std::string& unit);
+// "button", "edge", "two-finger", or "none" from libinput Scroll Method Enabled.
+// Button wins over edge when both bits are set.
+std::string touchpad_scroll_method(const std::vector<int>& enabled);
 
 // Names of [Session: ...] groups, in file order. These are the sessions
 // xfce4-session stores inside its session file.

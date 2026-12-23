@@ -802,8 +802,10 @@ inline bool select_section(Gtk::Widget& widget, const std::string& name) {
     return false;
   }
   scroll_to_group(*title);
-  // The page may not have its final size yet on the first show.
-  Glib::signal_timeout().connect_once([title] { scroll_to_group(*title); }, 200);
+  // The page may not have its final size yet on the first show. Track the
+  // title so a close during those 200 ms cannot touch a destroyed label.
+  Glib::signal_timeout().connect_once(
+      sigc::track_obj([title] { scroll_to_group(*title); }, *title), 200);
   return true;
 }
 

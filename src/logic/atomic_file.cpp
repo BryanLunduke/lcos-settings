@@ -3,6 +3,7 @@
 #include "atomic_file.hpp"
 
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -45,12 +46,31 @@ bool write_all(int fd, const std::string& data, std::string* error) {
       }
       return false;
     }
+    if (n == 0) {
+      if (error != nullptr) {
+        *error = "could not write the new file";
+      }
+      return false;
+    }
     wrote += static_cast<std::size_t>(n);
   }
   return true;
 }
 
 }  // namespace
+
+bool write_all_fd(int fd, const std::string& data) {
+  // A closed reader raises SIGPIPE on write. The helper must fail cleanly
+  // instead of dying before it can report a short write.
+  struct sigaction ignore {};
+  ignore.sa_handler = SIG_IGN;
+  sigemptyset(&ignore.sa_mask);
+  struct sigaction previous {};
+  sigaction(SIGPIPE, &ignore, &previous);
+  const bool ok = write_all(fd, data, nullptr);
+  sigaction(SIGPIPE, &previous, nullptr);
+  return ok;
+}
 
 bool replace_regular_file(const std::string& path, const std::string& data,
                           const ReplaceRequest& request, std::string* error) {

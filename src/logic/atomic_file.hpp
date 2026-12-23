@@ -33,6 +33,10 @@ struct ReplaceRequest {
 bool replace_regular_file(const std::string& path, const std::string& data,
                           const ReplaceRequest& request, std::string* error);
 
+// Writes every byte to fd, retrying EINTR. False if the full payload cannot
+// be written, including a short write that stops before the end.
+bool write_all_fd(int fd, const std::string& data);
+
 }  // namespace lcos
 
 #endif

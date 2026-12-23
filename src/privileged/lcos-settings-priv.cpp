@@ -90,15 +90,13 @@ bool run_command(const std::vector<std::string>& args, const std::string& input)
   }
   if (!input.empty()) {
     close(pipes[0]);
-    std::size_t wrote = 0;
-    while (wrote < input.size()) {
-      const ssize_t n = write(pipes[1], input.data() + wrote, input.size() - wrote);
-      if (n < 0) {
-        break;
-      }
-      wrote += static_cast<std::size_t>(n);
-    }
+    const bool wrote_all = lcos::write_all_fd(pipes[1], input);
     close(pipes[1]);
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0) {
+      return false;
+    }
+    return wrote_all && WIFEXITED(status) && WEXITSTATUS(status) == 0;
   }
   int status = 0;
   if (waitpid(pid, &status, 0) < 0) {

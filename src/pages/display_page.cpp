@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <set>
 
 namespace lcos {
@@ -337,27 +338,45 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
   scale_.set_increments(0.1, 1.0);
   scale_.set_digits(2);
   scale_.set_value(1.0);
-  auto* scale_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 12));
-  // The five presets wrap onto a second line on a scale-2 window. A single
-  // row is wider than the content column and used to clip the card.
-  auto* linked = Gtk::manage(new Gtk::FlowBox());
-  linked->set_selection_mode(Gtk::SELECTION_NONE);
-  linked->set_homogeneous(true);
-  linked->set_min_children_per_line(3);
-  linked->set_max_children_per_line(5);
-  linked->set_column_spacing(4);
-  linked->set_row_spacing(4);
-  linked->set_halign(Gtk::ALIGN_START);
+  auto* scale_row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 8));
+  // Scale 1 keeps every preset on one row, including at 1024×768. Scale 2
+  // still wraps, because a single row is wider than that content column.
+  int ui_scale = 1;
+  if (const char* env = g_getenv("GDK_SCALE")) {
+    ui_scale = std::max(1, std::atoi(env));
+  }
+  Gtk::Container* linked = nullptr;
+  Gtk::FlowBox* flow = nullptr;
+  Gtk::Box* line = nullptr;
+  if (ui_scale > 1) {
+    flow = Gtk::manage(new Gtk::FlowBox());
+    flow->set_selection_mode(Gtk::SELECTION_NONE);
+    flow->set_homogeneous(true);
+    flow->set_min_children_per_line(3);
+    flow->set_max_children_per_line(5);
+    flow->set_column_spacing(2);
+    flow->set_row_spacing(4);
+    flow->set_halign(Gtk::ALIGN_START);
+    linked = flow;
+  } else {
+    line = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 2));
+    linked = line;
+  }
   set_accessible_name(*linked, "Scale");
   const double presets[] = {1.0, 1.25, 1.5, 1.75, 2.0};
   const char* preset_labels[] = {"100%", "125%", "150%", "175%", "200%"};
   for (int i = 0; i < 5; ++i) {
     scale_buttons_[i] = Gtk::manage(new Gtk::Button(preset_labels[i]));
+    scale_buttons_[i]->get_style_context()->add_class("lcos-scale-preset");
     const double preset = presets[i];
     scale_buttons_[i]->signal_clicked().connect([this, preset] {
       scale_.set_value(preset);
     });
-    linked->insert(*scale_buttons_[i], -1);
+    if (flow != nullptr) {
+      flow->insert(*scale_buttons_[i], -1);
+    } else {
+      line->pack_start(*scale_buttons_[i], Gtk::PACK_SHRINK);
+    }
   }
   custom_scale_ = Gtk::manage(new Gtk::Button("Custom…"));
   scale_popover_ = Gtk::manage(new Gtk::Popover(*custom_scale_));
@@ -558,6 +577,14 @@ DisplayPage::DisplayPage(XfconfStore& store, XrandrBackend& randr, Gtk::Window& 
 }
 
 DisplayPage::~DisplayPage() {
+  for (auto& timer : identify_timers_) {
+    timer.disconnect();
+  }
+  identify_timers_.clear();
+  for (auto* popup : identify_popups_) {
+    delete popup;
+  }
+  identify_popups_.clear();
   close_keep_preview();
   // The widget's display pointer is already gone while gtkmm destroys it.
   // Removing the filter through get_display() crashed on every OK, Cancel,
@@ -1664,12 +1691,17 @@ void DisplayPage::identify() {
     popup->add(*label);
     popup->move(std::max(0, output.x + 32), std::max(0, output.y + 32));
     popup->show_all();
-    Glib::signal_timeout().connect_seconds(
-        [popup]() {
-          delete popup;
-          return false;
-        },
-        3);
+    identify_popups_.push_back(popup);
+    identify_timers_.push_back(Glib::signal_timeout().connect_seconds(
+        sigc::track_obj(
+            [this, popup]() {
+              identify_popups_.erase(std::remove(identify_popups_.begin(), identify_popups_.end(), popup),
+                                     identify_popups_.end());
+              delete popup;
+              return false;
+            },
+            *this),
+        3));
   }
 }
 

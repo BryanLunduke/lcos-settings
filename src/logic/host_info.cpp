@@ -4,6 +4,7 @@
 
 #include "text.hpp"
 
+#include <glib.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
 
@@ -347,20 +348,35 @@ std::string report_value(const std::string& value) {
   return value.empty() ? "Unavailable" : value;
 }
 
-std::string command_output(const char* command) {
-  FILE* pipe = popen(command, "r");
-  if (pipe == nullptr) {
+std::string command_output(const char* program, const char* argument) {
+  gchar* stdout_text = nullptr;
+  gchar* stderr_text = nullptr;
+  gint status = 0;
+  gchar* argv_with_arg[] = {const_cast<gchar*>(program), const_cast<gchar*>(argument), nullptr};
+  gchar* argv_plain[] = {const_cast<gchar*>(program), nullptr};
+  gchar** argv = argument != nullptr ? argv_with_arg : argv_plain;
+  GError* error = nullptr;
+  if (!g_spawn_sync(nullptr, argv, nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, &stdout_text,
+                    &stderr_text, &status, &error)) {
+    if (error != nullptr) {
+      g_error_free(error);
+    }
+    g_free(stdout_text);
+    g_free(stderr_text);
     return {};
   }
   std::string out;
-  char buffer[256];
-  while (std::fgets(buffer, sizeof buffer, pipe) != nullptr) {
-    out.append(buffer);
-    if (out.size() > 8192) {
-      break;
-    }
+  if (stdout_text != nullptr) {
+    out.append(stdout_text);
   }
-  pclose(pipe);
+  if (stderr_text != nullptr) {
+    out.append(stderr_text);
+  }
+  if (out.size() > 8192) {
+    out.resize(8192);
+  }
+  g_free(stdout_text);
+  g_free(stderr_text);
   return out;
 }
 
@@ -407,10 +423,10 @@ struct SlowFacts {
 
 SlowFacts compute_slow_facts() {
   SlowFacts slow;
-  const char* version_commands[] = {"Xorg -version 2>&1", "/usr/lib/xorg/Xorg -version 2>&1",
-                                    "/usr/bin/Xorg -version 2>&1", "xdpyinfo 2>&1"};
-  for (const char* command : version_commands) {
-    slow.xserver = xlibre_version_label(command_output(command));
+  const char* version_programs[] = {"Xorg", "/usr/lib/xorg/Xorg", "/usr/bin/Xorg", "xdpyinfo"};
+  const char* version_arguments[] = {"-version", "-version", "-version", nullptr};
+  for (int i = 0; i < 4; ++i) {
+    slow.xserver = xlibre_version_label(command_output(version_programs[i], version_arguments[i]));
     if (!slow.xserver.empty()) {
       break;
     }

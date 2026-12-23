@@ -3,6 +3,7 @@
 #include "pages/startup_page.hpp"
 #include "i18n.hpp"
 
+#include "logic/atomic_file.hpp"
 #include "logic/system_model.hpp"
 #include "ui_util.hpp"
 
@@ -32,9 +33,10 @@ std::string read_text(const std::string& path) {
   return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
-void write_text(const std::string& path, const std::string& text) {
-  std::ofstream out(path, std::ios::binary | std::ios::trunc);
-  out << text;
+bool write_text(const std::string& path, const std::string& text) {
+  ReplaceRequest request;
+  std::string error;
+  return replace_regular_file(path, text, request, &error);
 }
 
 std::string xfce_session_file() {

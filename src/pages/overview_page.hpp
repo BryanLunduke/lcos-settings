@@ -28,6 +28,7 @@ class OverviewPage : public SettingsPage {
   OverviewPage(AppearancePage& appearance, SoundPage& sound, UsersPage& users, PulseClient& pulse,
                PrivSession& session, const std::function<void(const std::string&)>& open_page,
                const std::function<void(const std::string&)>& mark_page);
+  ~OverviewPage() override;
   // Also read by the sidebar and search before the page is built.
   static constexpr const char* kTitle = "Overview";
   static constexpr const char* kSummary = "";
@@ -70,6 +71,7 @@ class OverviewPage : public SettingsPage {
   Gtk::Label* uptime_ = nullptr;
   Gtk::Label* resolution_ = nullptr;
   Gtk::Button* copy_info_ = nullptr;
+  sigc::connection copy_reset_;
   HostFacts facts_;
   Gtk::Box* dark_row_ = nullptr;
   Gtk::Switch dark_;

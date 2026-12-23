@@ -17,6 +17,8 @@
 #include <gtkmm/popover.h>
 #include <gtkmm/scrolledwindow.h>
 #include <gtkmm/spinbutton.h>
+#include <gtkmm/window.h>
+#include <sigc++/connection.h>
 
 #include <vector>
 
@@ -131,6 +133,8 @@ class DisplayPage : public SettingsPage {
   Gtk::ComboBoxText auto_profile_;
   Gtk::ComboBoxText profiles_;
   Gtk::Label* status_ = nullptr;
+  std::vector<Gtk::Window*> identify_popups_;
+  std::vector<sigc::connection> identify_timers_;
 };
 
 }  // namespace lcos

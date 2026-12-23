@@ -3,6 +3,7 @@
 #include "pages/datetime_page.hpp"
 #include "i18n.hpp"
 
+#include "logic/helper_status.hpp"
 #include "logic/system_model.hpp"
 #include "ui_util.hpp"
 
@@ -149,9 +150,11 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
     if (!pending_scroll_.empty()) {
       const Gtk::TreeModel::Path path = pending_scroll_;
       pending_scroll_ = Gtk::TreeModel::Path();
-      zones_view_.scroll_to_row(path, 0.5);
+      zones_view_.scroll_to_row(path, 0.0);
+      snap_zone_rows();
     }
   });
+  zones_view_.signal_size_allocate().connect([this](Gtk::Allocation&) { snap_zone_rows(); });
   auto apply_selected = [this] {
     auto iter = zones_view_.get_selection()->get_selected();
     if (!iter) {
@@ -250,9 +253,14 @@ DateTimePage::~DateTimePage() {
   if (clock_timer_.connected()) {
     clock_timer_.disconnect();
   }
+  zones_idle_.disconnect();
+  zone_snap_idle_.disconnect();
 }
 
 void DateTimePage::tell(const std::string& message) {
+  if (message.empty() || authentication_was_dismissed(message)) {
+    return;
+  }
   Gtk::MessageDialog dialog(parent_, message, false, Gtk::MESSAGE_ERROR, Gtk::BUTTONS_OK, true);
   dialog.run();
 }
@@ -372,7 +380,42 @@ void DateTimePage::scroll_to_zone(const Gtk::TreeModel::iterator& row) {
     return;
   }
   pending_scroll_ = Gtk::TreeModel::Path();
-  zones_view_.scroll_to_row(path, 0.5);
+  // Align the chosen zone to the top of the list so the first visible row
+  // is never cut in half. Centering with 0.5 left a partial row above it.
+  zones_view_.scroll_to_row(path, 0.0);
+  snap_zone_rows();
+  zone_snap_idle_.disconnect();
+  zone_snap_idle_ = Glib::signal_timeout().connect(
+      sigc::track_obj(
+          [this] {
+            snap_zone_rows();
+            return false;
+          },
+          *this),
+      80);
+}
+
+void DateTimePage::snap_zone_rows() {
+  if (!zones_view_.get_mapped() || zones_view_.get_column(0) == nullptr) {
+    return;
+  }
+  Gtk::TreeModel::Path start;
+  Gtk::TreeModel::Path end;
+  if (!zones_view_.get_visible_range(start, end) || start.empty()) {
+    return;
+  }
+  Gdk::Rectangle cell;
+  zones_view_.get_background_area(start, *zones_view_.get_column(0), cell);
+  // bin_window y is negative when the first visible row is cut off at the top.
+  if (cell.get_y() >= 0) {
+    return;
+  }
+  auto adjustment = zones_view_.get_vadjustment();
+  if (!adjustment) {
+    return;
+  }
+  adjustment->set_value(std::max(adjustment->get_lower(),
+                                 adjustment->get_value() + static_cast<double>(cell.get_y())));
 }
 
 void DateTimePage::load_clock() {
@@ -483,10 +526,13 @@ void DateTimePage::on_page_shown() {
   if (zone_now_ != nullptr) {
     zone_now_->set_text("Current time zone: " + current_zone());
   }
-  Glib::signal_idle().connect([this] {
-    show_zones();
-    return false;
-  });
+  zones_idle_.disconnect();
+  zones_idle_ = Glib::signal_idle().connect(sigc::track_obj(
+      [this] {
+        show_zones();
+        return false;
+      },
+      *this));
 }
 
 }  // namespace lcos

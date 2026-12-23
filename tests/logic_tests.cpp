@@ -1292,6 +1292,8 @@ int run_dark_style_logic_tests();
 
 int run_terminal_logic_tests();
 
+int run_audit_logic_tests();
+
 void test_host_facts_cached() {
   // The X server and graphics lines are worked out once per process (on a
   // worker thread) and reused; the rest is read fresh on every call.
@@ -1367,6 +1369,7 @@ int main() {
   failures += run_review_logic_tests();
   failures += run_dark_style_logic_tests();
   failures += run_terminal_logic_tests();
+  failures += run_audit_logic_tests();
   if (failures != 0) {
     std::cerr << failures << " logic check(s) failed\n";
     return 1;
