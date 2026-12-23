@@ -1283,26 +1283,61 @@ bool sysv_start_link(const std::string& name, const std::string& service) {
   return name.compare(name.size() - service.size(), service.size(), service) == 0;
 }
 
+bool sysv_dir_starts(const std::string& dir, const std::string& service) {
+  DIR* directory = opendir(dir.c_str());
+  if (directory == nullptr) {
+    return false;
+  }
+  bool enabled = false;
+  while (const dirent* item = readdir(directory)) {
+    if (sysv_start_link(item->d_name, service)) {
+      enabled = true;
+      break;
+    }
+  }
+  closedir(directory);
+  return enabled;
+}
+
+bool systemd_wants_unit(const std::string& wants_dir, const std::string& unit) {
+  if (wants_dir.empty() || unit.empty()) {
+    return false;
+  }
+  const std::string path = wants_dir.back() == '/' ? wants_dir + unit : wants_dir + "/" + unit;
+  return access(path.c_str(), F_OK) == 0;
+}
+
 bool chrony_is_enabled() {
   const char* dirs[] = {"/etc/rc2.d", "/etc/rc3.d", "/etc/rc4.d", "/etc/rc5.d"};
   for (const char* path : dirs) {
-    DIR* directory = opendir(path);
-    if (directory == nullptr) {
-      continue;
+    if (sysv_dir_starts(path, "chrony") || sysv_dir_starts(path, "chronyd")) {
+      return true;
     }
-    bool enabled = false;
-    while (const dirent* item = readdir(directory)) {
-      if (sysv_start_link(item->d_name, "chrony")) {
-        enabled = true;
-        break;
-      }
-    }
-    closedir(directory);
-    if (enabled) {
+  }
+  const char* wants[] = {"/etc/systemd/system/multi-user.target.wants",
+                         "/etc/systemd/system/default.target.wants"};
+  for (const char* path : wants) {
+    if (systemd_wants_unit(path, "chrony.service") || systemd_wants_unit(path, "chronyd.service")) {
       return true;
     }
   }
   return false;
+}
+
+std::string touchpad_scroll_method(const std::vector<int>& scroll) {
+  if (scroll.size() >= 3 && scroll[2] != 0) {
+    return "button";
+  }
+  if (scroll.size() >= 2 && scroll[1] != 0) {
+    return "edge";
+  }
+  if (scroll.size() >= 1 && scroll[0] != 0) {
+    return "two-finger";
+  }
+  if (scroll.empty()) {
+    return "two-finger";
+  }
+  return "none";
 }
 
 namespace {

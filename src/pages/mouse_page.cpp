@@ -4,6 +4,7 @@
 #include "i18n.hpp"
 
 #include "logic/names.hpp"
+#include "logic/system_model.hpp"
 #include "logic/themes.hpp"
 #include "ui_util.hpp"
 
@@ -421,15 +422,7 @@ void MousePage::show_device() {
       store_.get_int("pointers", pointer_xinput_prop(id, kDisableTyping), 0) != 0);
   middle_.set_active(store_.get_int("pointers", pointer_xinput_prop(id, kMiddle), 0) != 0);
   const auto scroll = store_.get_ints("pointers", pointer_xinput_prop(id, kScrollMethod));
-  std::string scroll_id = "two-finger";
-  if (scroll.size() >= 2 && scroll[1] != 0) {
-    scroll_id = "edge";
-  } else if (scroll.size() >= 3 && scroll[2] != 0) {
-    scroll_id = "button";
-  } else if (scroll.size() >= 1 && scroll[0] == 0 && (scroll.size() < 2 || scroll[1] == 0)) {
-    scroll_id = scroll.empty() ? "two-finger" : "none";
-  }
-  scroll_method_.set_active_id(scroll_id);
+  scroll_method_.set_active_id(touchpad_scroll_method(scroll));
   const auto click = store_.get_ints("pointers", pointer_xinput_prop(id, kClickMethod));
   std::string click_id = "button-areas";
   if (click.size() >= 2 && click[1] != 0) {

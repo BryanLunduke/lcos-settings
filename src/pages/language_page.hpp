@@ -10,8 +10,10 @@
 #include <gtkmm/label.h>
 #include <gtkmm/spinner.h>
 
-#include <future>
+#include <atomic>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -70,7 +72,13 @@ class LanguagePage : public SettingsPage {
   bool busy_ = false;
   std::vector<LocaleChoice> locales_;
   std::map<std::string, std::string> values_;
-  std::future<LocaleData> pending_;
+  struct LoadJob {
+    std::atomic<bool> alive{true};
+    std::mutex mu;
+    bool ready = false;
+    LocaleData data;
+  };
+  std::shared_ptr<LoadJob> load_job_;
   sigc::connection load_poll_;
   sigc::connection fill_idle_;
   std::size_t fill_next_ = 0;

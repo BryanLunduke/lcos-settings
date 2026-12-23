@@ -634,6 +634,7 @@ MainWindow::MainWindow(XfconfStore& store, const std::string& first_page)
 }
 
 MainWindow::~MainWindow() {
+  dump_timer_.disconnect();
   icon_theme_changed_.disconnect();
   icon_idle_.disconnect();
   if (tab_snooper_ != 0) {
@@ -1863,7 +1864,8 @@ void MainWindow::dump_pages(const std::string& directory) {
       shot_index_ = 0;
       dump_phase_ = 0;
       resize(width, height);
-      Glib::signal_timeout().connect(sigc::mem_fun(*this, &MainWindow::dump_step), 280);
+      dump_timer_.disconnect();
+      dump_timer_ = Glib::signal_timeout().connect(sigc::mem_fun(*this, &MainWindow::dump_step), 280);
       return;
     }
   }
@@ -1892,7 +1894,8 @@ void MainWindow::dump_pages(const std::string& directory) {
     shot_index_ = 0;
     dump_phase_ = 0;
     resize(1100, 720);
-    Glib::signal_timeout().connect(sigc::mem_fun(*this, &MainWindow::dump_step), 350);
+    dump_timer_.disconnect();
+    dump_timer_ = Glib::signal_timeout().connect(sigc::mem_fun(*this, &MainWindow::dump_step), 350);
     return;
   }
   for (int page = 0; page < static_cast<int>(nav_.size()); ++page) {
@@ -1965,7 +1968,8 @@ void MainWindow::dump_pages(const std::string& directory) {
   shot_index_ = 0;
   dump_phase_ = 0;
   resize(1100, 720);
-  Glib::signal_timeout().connect(sigc::mem_fun(*this, &MainWindow::dump_step), 400);
+  dump_timer_.disconnect();
+  dump_timer_ = Glib::signal_timeout().connect(sigc::mem_fun(*this, &MainWindow::dump_step), 400);
 }
 
 bool MainWindow::dump_step() {

@@ -44,7 +44,7 @@ class SoftwarePage : public SettingsPage {
   void load_applications();
   void rebuild_mime_rows();
   void refill_mime_view();
-  void save_files();
+  bool save_files();
   void choose_mime_default();
   std::string app_name(const std::string& desktop_id) const;
 

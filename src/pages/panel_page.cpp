@@ -34,7 +34,7 @@ PanelPage::PanelPage(XfconfStore& store)
 
   page->pack_start(*make_empty_state("preferences-desktop", "Looking for the panel…", &status_),
                    Gtk::PACK_SHRINK);
-  page->set_margin_bottom(16);
+  page->set_margin_bottom(8);
   body_ = make_vbox(8);
 
   panel_.append("0", _("Panel 1"));
@@ -88,13 +88,18 @@ PanelPage::PanelPage(XfconfStore& store)
   // TEST-PASS L41: show the whole list (up to about ten rows).
   list_scroll->set_size_request(-1, 40);
   list_scroll->set_propagate_natural_height(true);
-  list_scroll->set_max_content_height(300);
+  // Keep the action row on screen at 1100×720 and 1024×768. The list still
+  // scrolls when a panel has more items than this height can show.
+  list_scroll->set_max_content_height(72);
   list_scroll->add(items_list_);
   items_scroll_ = list_scroll;
   auto* items = make_vbox(8);
   items->pack_start(*list_scroll, Gtk::PACK_SHRINK);
   auto* actions = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
   actions->get_style_context()->add_class("lcos-actions");
+  set_accessible_name(*actions, "Panel item actions");
+  actions->set_margin_top(4);
+  actions->set_margin_bottom(8);
   auto* up = Gtk::manage(new Gtk::Button("_Up", true));
   auto* down = Gtk::manage(new Gtk::Button("_Down", true));
   auto* remove = Gtk::manage(new Gtk::Button("_Remove", true));
@@ -424,7 +429,7 @@ void PanelPage::show_panel(int id) {
   if (items_scroll_ != nullptr) {
     // Every item visible up to ten rows; then the list scrolls (TEST-PASS L41).
     const int rows = std::max(1, std::min(10, static_cast<int>(items_.size())));
-    items_scroll_->set_min_content_height(rows * 27 + 2);
+    items_scroll_->set_min_content_height(std::min(72, rows * 27 + 2));
   }
 }
 

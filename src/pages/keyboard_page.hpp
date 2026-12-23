@@ -6,6 +6,7 @@
 #include "logic/xkb_rules.hpp"
 #include "pages/settings_page.hpp"
 
+#include <gtkmm/button.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/comboboxtext.h>
 #include <gtkmm/liststore.h>
@@ -89,6 +90,7 @@ class KeyboardPage : public SettingsPage {
   Gtk::TreeView layouts_view_;
   LayoutColumns layout_columns_;
   Glib::RefPtr<Gtk::ListStore> layouts_;
+  Gtk::Button* remove_layout_ = nullptr;
   Gtk::ComboBoxText variant_;
   Gtk::ComboBoxText group_;
   Gtk::ComboBoxText compose_;

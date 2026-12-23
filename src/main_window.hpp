@@ -181,6 +181,7 @@ class MainWindow : public Gtk::ApplicationWindow {
   std::vector<Shot> shots_;
   int shot_index_ = 0;
   int dump_phase_ = 0;
+  sigc::connection dump_timer_;
 };
 
 }  // namespace lcos

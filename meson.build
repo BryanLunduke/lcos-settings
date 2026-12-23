@@ -150,6 +150,7 @@ logic_tests = executable(
         'tests/logic_tests_review.cpp',
         'tests/logic_tests_dark_style.cpp',
         'tests/logic_tests_terminal.cpp',
+        'tests/logic_tests_audit.cpp',
         'src/backends/nm_build.cpp'),
   link_with: logic_lib,
   include_directories: lcos_inc,

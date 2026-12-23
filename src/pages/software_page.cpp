@@ -278,7 +278,10 @@ SoftwarePage::SoftwarePage() {
           }
         }
       }
-      save_files();
+      if (!save_files()) {
+        load_helpers();
+        return;
+      }
       rebuild_mime_rows();
       refill_mime_view();
     });
@@ -545,17 +548,27 @@ void SoftwarePage::refill_mime_view() {
   }
 }
 
-void SoftwarePage::save_files() {
+bool SoftwarePage::save_files() {
+  bool ok = true;
   if (helpers_text_ != helpers_original_ || helpers_existed_) {
     if (helpers_text_ != read_optional(helpers_path_, nullptr) || !helpers_existed_) {
-      write_text(helpers_path_, helpers_text_);
+      ok = write_text(helpers_path_, helpers_text_) && ok;
     }
   } else if (!helpers_text_.empty()) {
-    write_text(helpers_path_, helpers_text_);
+    ok = write_text(helpers_path_, helpers_text_) && ok;
   }
   if (!mime_text_.empty() || mime_existed_) {
-    write_text(mime_path_, mime_text_);
+    ok = write_text(mime_path_, mime_text_) && ok;
   }
+  if (!ok) {
+    report_error(*this, _("Default Software"),
+                 _("The default applications could not be saved."));
+    helpers_text_ = read_optional(helpers_path_, &helpers_existed_);
+    mime_text_ = read_optional(mime_path_, &mime_existed_);
+    helpers_original_ = helpers_text_;
+    mime_original_ = mime_text_;
+  }
+  return ok;
 }
 
 void SoftwarePage::choose_mime_default() {
@@ -620,7 +633,12 @@ void SoftwarePage::choose_mime_default() {
     const std::string existing = ini_lookup(mime_text_, "Added Associations", type);
     mime_text_ = ini_assign(mime_text_, "Added Associations", type, prepend_desktop_id(existing, chosen));
   }
-  save_files();
+  if (!save_files()) {
+    mime_text_ = read_optional(mime_path_, &mime_existed_);
+    rebuild_mime_rows();
+    refill_mime_view();
+    return;
+  }
   rebuild_mime_rows();
   refill_mime_view();
 }

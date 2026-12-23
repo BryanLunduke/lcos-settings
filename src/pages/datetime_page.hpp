@@ -45,6 +45,7 @@ class DateTimePage : public SettingsPage {
   void load_zones();
   void show_zones();
   void scroll_to_zone(const Gtk::TreeModel::iterator& row);
+  void snap_zone_rows();
   void tick_clock();
   void load_clock();
   void apply_zone(const std::string& zone);
@@ -77,6 +78,8 @@ class DateTimePage : public SettingsPage {
   Gtk::RadioButton hour24_;
   Gtk::RadioButton hour12_;
   sigc::connection clock_timer_;
+  sigc::connection zones_idle_;
+  sigc::connection zone_snap_idle_;
   bool zones_listed_ = false;
   std::string listed_query_;
   // The system time zone the list's selection was last moved to.

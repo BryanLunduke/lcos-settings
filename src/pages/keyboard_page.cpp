@@ -217,6 +217,7 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
   auto* layout_buttons = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
   auto* add_layout = Gtk::manage(new Gtk::Button("Add…"));
   auto* remove_layout = Gtk::manage(new Gtk::Button("Remove"));
+  remove_layout_ = remove_layout;
   auto* up = Gtk::manage(new Gtk::Button("↑"));
   auto* down = Gtk::manage(new Gtk::Button("↓"));
   up->set_tooltip_text(_("Move up"));
@@ -364,14 +365,19 @@ KeyboardPage::KeyboardPage(XfconfStore& store, Gtk::Window& parent)
     (*row)[layout_columns_.variant] = "Default";
     layouts_view_.get_selection()->select(row);
     write_layouts();
+    set_layout_controls_sensitive();
   });
   remove_layout->signal_clicked().connect([this] {
     auto iter = layouts_view_.get_selection()->get_selected();
     if (!iter) {
       return;
     }
+    if (layouts_->children().size() <= 1) {
+      return;
+    }
     layouts_->erase(iter);
     write_layouts();
+    set_layout_controls_sensitive();
   });
   auto move_row = [this](int direction) {
     auto iter = layouts_view_.get_selection()->get_selected();
@@ -479,6 +485,9 @@ void KeyboardPage::set_layout_controls_sensitive() {
   variant_.set_sensitive(enabled);
   group_.set_sensitive(enabled);
   compose_.set_sensitive(enabled);
+  if (remove_layout_ != nullptr) {
+    remove_layout_->set_sensitive(enabled && layouts_ && layouts_->children().size() > 1);
+  }
 }
 
 std::string KeyboardPage::layout_description(const std::string& id) const {
@@ -554,6 +563,9 @@ void KeyboardPage::write_layouts() {
     if (!choice.layout.empty()) {
       choices.push_back(std::move(choice));
     }
+  }
+  if (choices.empty()) {
+    return;
   }
   const auto encoded = encode_layouts(choices);
   store_.set_string("keyboard-layout", "/Default/XkbLayout", encoded.first);

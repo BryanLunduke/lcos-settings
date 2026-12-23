@@ -733,15 +733,24 @@ void OverviewPage::copy_system_info() {
   }
   if (copy_info_ != nullptr) {
     copy_info_->set_label(_("Copied"));
-    Glib::signal_timeout().connect_seconds(
-        [this] {
-          if (copy_info_ != nullptr) {
-            copy_info_->set_label(_("Copy system _info"));
-          }
-          return false;
-        },
+    copy_reset_.disconnect();
+    copy_reset_ = Glib::signal_timeout().connect_seconds(
+        sigc::track_obj(
+            [this] {
+              if (copy_info_ != nullptr) {
+                copy_info_->set_label(_("Copy system _info"));
+              }
+              return false;
+            },
+            *this),
         2);
   }
+}
+
+OverviewPage::~OverviewPage() {
+  copy_reset_.disconnect();
+  host_poll_.disconnect();
+  pulse_connection_.disconnect();
 }
 
 void OverviewPage::refresh_host() {

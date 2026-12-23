@@ -407,11 +407,20 @@ void PrintersPage::revert_page() {
   if (!dirty_) {
     return;
   }
+  std::string error;
   if (have_default_) {
-    cups_.set_default(original_default_);
+    error = cups_.set_default(original_default_);
   }
   for (const auto& item : original_paused_) {
-    cups_.set_paused(item.first, item.second);
+    const std::string paused_error = cups_.set_paused(item.first, item.second);
+    if (error.empty()) {
+      error = paused_error;
+    }
+  }
+  if (!error.empty()) {
+    tell(error);
+    pending_changed.emit();
+    return;
   }
   dirty_ = false;
   have_default_ = false;

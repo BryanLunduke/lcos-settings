@@ -859,6 +859,7 @@ void DesktopPage::scan_folder() {
 
 DesktopPage::~DesktopPage() {
   alive_ = false;
+  thumb_idle_.disconnect();
   monitor_added_.disconnect();
   monitor_removed_.disconnect();
   monitors_changed_.disconnect();
@@ -962,12 +963,15 @@ void DesktopPage::queue_image(const std::string& path, int width, int height, bo
   }
   thumbs_->cv.notify_one();
   if (cached) {
-    Glib::signal_idle().connect([this] {
-      if (alive_) {
-        apply_decoded();
-      }
-      return false;
-    });
+    thumb_idle_.disconnect();
+    thumb_idle_ = Glib::signal_idle().connect(sigc::track_obj(
+        [this] {
+          if (alive_) {
+            apply_decoded();
+          }
+          return false;
+        },
+        *this));
   }
 }
 

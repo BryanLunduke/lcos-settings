@@ -2135,6 +2135,235 @@ void test_appearance_theme_lists(lcos::MainWindow& window) {
   flush_ui();
 }
 
+void dismiss_message_dialogs() {
+  for (int i = 0; i < 12; ++i) {
+    bool found = false;
+    for (auto* top : Gtk::Window::list_toplevels()) {
+      if (auto* dialog = dynamic_cast<Gtk::MessageDialog*>(top)) {
+        dialog->response(Gtk::RESPONSE_OK);
+        found = true;
+      }
+    }
+    flush_ui();
+    if (!found) {
+      return;
+    }
+  }
+}
+
+int layout_row_count(Gtk::Widget& root) {
+  int rows = 0;
+  walk(root, [&](Gtk::Widget& widget) {
+    auto* view = dynamic_cast<Gtk::TreeView*>(&widget);
+    if (view != nullptr && accessible_name(*view) == "Keyboard layouts" && view->get_model()) {
+      rows = static_cast<int>(view->get_model()->children().size());
+    }
+  });
+  return rows;
+}
+
+void pump_ms(int milliseconds) {
+  const gint64 until = g_get_monotonic_time() + milliseconds * 1000;
+  while (g_get_monotonic_time() < until) {
+    while (gtk_events_pending()) {
+      gtk_main_iteration();
+    }
+    g_usleep(10 * 1000);
+  }
+}
+
+void test_audit_fixes(lcos::MainWindow& window, lcos::XfconfStore& store, int scale) {
+  window.resize(1100, 720);
+  flush_ui();
+
+  window.show_page("panel");
+  flush_ui();
+  Gtk::Widget* actions = nullptr;
+  walk(window, [&](Gtk::Widget& widget) {
+    if (actions == nullptr && accessible_name(widget) == "Panel item actions") {
+      actions = &widget;
+    }
+  });
+  expect(actions != nullptr, "Panel item actions row was not found");
+  if (actions != nullptr) {
+    const Edge edge = visible_edge(*actions, window);
+    expect(edge.bottom <= window.get_allocated_height() + 1,
+           "Panel Up/Down/Remove/Add buttons clip at 1100x720");
+    expect(actions->get_mapped() && actions->get_allocated_height() > 8,
+           "Panel action buttons are not laid out");
+  }
+
+  window.show_page("date-time");
+  flush_ui();
+  pump_ms(160);
+  Gtk::TreeView* zones = nullptr;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* view = dynamic_cast<Gtk::TreeView*>(&widget);
+    if (zones == nullptr && view != nullptr && view->get_visible() && view->get_mapped()) {
+      zones = view;
+    }
+  });
+  expect(zones != nullptr, "Date and Time zone list was not found");
+  if (zones != nullptr && zones->get_column(0) != nullptr) {
+    Gtk::TreeModel::Path start;
+    Gtk::TreeModel::Path end;
+    if (zones->get_visible_range(start, end) && !start.empty()) {
+      Gdk::Rectangle cell;
+      zones->get_background_area(start, *zones->get_column(0), cell);
+      expect(cell.get_y() >= -1, "Date and Time clips the first visible timezone row");
+    }
+  }
+
+  window.resize(1024, 768);
+  window.show_page("display");
+  flush_ui();
+  std::vector<int> scale_ys;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    if (button == nullptr || !button->get_mapped()) {
+      return;
+    }
+    const auto label = button->get_label();
+    if (label == "100%" || label == "125%" || label == "150%" || label == "175%" || label == "200%") {
+      int x = 0;
+      int y = 0;
+      button->translate_coordinates(window, 0, 0, x, y);
+      scale_ys.push_back(y);
+    }
+  });
+  expect(scale_ys.size() == 5, "Display scale presets were not all found");
+  if (scale == 1 && scale_ys.size() == 5) {
+    const int first = scale_ys.front();
+    for (int y : scale_ys) {
+      expect(std::abs(y - first) <= 2, "Display scale presets wrap at 1024x768");
+    }
+  }
+
+  window.resize(1100, 720);
+  window.show_page("keyboard");
+  flush_ui();
+  Gtk::Widget* keyboard_page = nullptr;
+  if (auto* pages = page_stack(window)) {
+    keyboard_page = pages->get_visible_child();
+  }
+  Gtk::CheckButton* defaults = nullptr;
+  Gtk::Button* remove = nullptr;
+  if (keyboard_page != nullptr) {
+    walk(*keyboard_page, [&](Gtk::Widget& widget) {
+      if (auto* check = dynamic_cast<Gtk::CheckButton*>(&widget)) {
+        if (check->get_label().find("system defaults") != Glib::ustring::npos) {
+          defaults = check;
+        }
+      }
+      if (auto* button = dynamic_cast<Gtk::Button*>(&widget)) {
+        if (button->get_label() == "Remove" && remove == nullptr) {
+          remove = button;
+        }
+      }
+    });
+  }
+  // Leave "Use system defaults" alone: the last-layout guard is about the
+  // list itself. Turning defaults off writes xfconf and is covered elsewhere.
+  (void)defaults;
+  expect(layout_row_count(window) >= 1, "Keyboard has no layout to guard");
+  if (remove != nullptr) {
+    for (int i = 0; i < 8 && layout_row_count(window) > 1; ++i) {
+      remove->clicked();
+      flush_ui();
+    }
+    expect(layout_row_count(window) == 1, "Keyboard last layout was removed");
+    expect(!remove->get_sensitive(), "Keyboard Remove stays enabled for the last layout");
+    remove->clicked();
+    flush_ui();
+    expect(layout_row_count(window) == 1, "Keyboard Remove deleted the last layout");
+  }
+
+  window.show_page("default-software");
+  flush_ui();
+  const char* config = g_getenv("XDG_CONFIG_HOME");
+  if (config != nullptr) {
+    const std::string helpers = std::string(config) + "/xfce4/helpers.rc";
+    g_mkdir_with_parents((std::string(config) + "/xfce4").c_str(), 0700);
+    FILE* file = std::fopen(helpers.c_str(), "w");
+    if (file != nullptr) {
+      std::fputs("WebBrowser=old\n", file);
+      std::fclose(file);
+    }
+    ::chmod(helpers.c_str(), 0444);
+    Gtk::ComboBoxText* browser = nullptr;
+    if (auto* pages = page_stack(window)) {
+      if (auto* page = pages->get_visible_child()) {
+        walk(*page, [&](Gtk::Widget& widget) {
+          if (browser == nullptr && dynamic_cast<Gtk::ComboBoxText*>(&widget) != nullptr) {
+            browser = dynamic_cast<Gtk::ComboBoxText*>(&widget);
+          }
+        });
+      }
+    }
+    if (browser != nullptr && browser->get_model() && !browser->get_model()->children().empty()) {
+      const Glib::ustring before = browser->get_active_id();
+      browser->set_active(0);
+      flush_ui();
+      dismiss_message_dialogs();
+      gchar* data = nullptr;
+      gsize length = 0;
+      if (g_file_get_contents(helpers.c_str(), &data, &length, nullptr)) {
+        expect(std::string(data, length).find("WebBrowser=old") != std::string::npos,
+               "Default Software wrote helpers.rc after a failed save");
+        g_free(data);
+      }
+      (void)before;
+    }
+    ::chmod(helpers.c_str(), 0644);
+  }
+
+  auto close_during = [&](const std::string& page, int wait_ms) {
+    auto extra = std::make_unique<lcos::MainWindow>(store, page);
+    extra->show();
+    extra->present();
+    flush_ui();
+    extra.reset();
+    pump_ms(wait_ms);
+  };
+  close_during("overview", 400);
+  close_during("date-time", 200);
+  close_during("language", 200);
+  close_during("desktop", 200);
+  close_during("network/wifi", 350);
+
+  {
+    auto extra = std::make_unique<lcos::MainWindow>(store);
+    extra->show();
+    extra->show_page("overview");
+    flush_ui();
+    walk(*extra, [&](Gtk::Widget& widget) {
+      if (auto* button = dynamic_cast<Gtk::Button*>(&widget)) {
+        if (button->get_label().find("Copy system") != Glib::ustring::npos) {
+          button->clicked();
+        }
+      }
+    });
+    extra.reset();
+    pump_ms(2200);
+  }
+  {
+    auto extra = std::make_unique<lcos::MainWindow>(store);
+    extra->show();
+    extra->show_page("display");
+    flush_ui();
+    walk(*extra, [&](Gtk::Widget& widget) {
+      if (auto* combo = dynamic_cast<Gtk::ComboBox*>(&widget)) {
+        if (combo->get_mapped()) {
+          combo->popup();
+        }
+      }
+    });
+    extra.reset();
+    pump_ms(400);
+  }
+  expect(true, "close-during-callback windows survived");
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -2183,6 +2412,7 @@ int run_checks(int scale) {
   test_fixes_112(*window, store);
   test_appearance_theme_lists(*window);
   test_advanced_buttons();
+  test_audit_fixes(*window, store, scale);
   window.reset();
   store.reset_untracked("xfce4-desktop", m15_key, false);
   if (failures != 0) {
