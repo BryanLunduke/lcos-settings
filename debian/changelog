@@ -1,3 +1,18 @@
+lcos-settings (1.1.0-14) unstable; urgency=medium
+
+  * Keyboard and Window Manager: shortcut capture records Space, Enter and
+    Tab again, because the Cancel button in the shortcut dialogs can no
+    longer take keyboard focus (Escape and the mouse still cancel). Editing
+    a Default application shortcut now replaces it instead of leaving the
+    old default in the list (PR #31, LCOS#219).
+  * Display: page scrollbars are no longer overlays, so they no longer
+    cover the Mirror button and other right-hand controls, and combo box
+    lists open lined up with their combo box (PR #31, LCOS#221).
+  * LCOS Clearlooks Dark: the combo box border-width uses px units, so GTK3
+    no longer logs "Not using units is deprecated" (PR #32, LCOS#117).
+
+ -- Lunduke Journal <bryan@lunduke.com>  Tue, 22 Dec 2026 20:24:31 -0600
+
 lcos-settings (1.1.0-13) unstable; urgency=medium
 
   * Appearance: the Window manager dropdown no longer fills with repeated
