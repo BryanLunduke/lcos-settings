@@ -219,4 +219,56 @@ bool replace_regular_file(const std::string& path, const std::string& data,
   return ok;
 }
 
+bool replace_symlink(const std::string& path, const std::string& target, std::string* error) {
+  if (path.empty() || target.empty()) {
+    if (error != nullptr) {
+      *error = "invalid symlink path";
+    }
+    return false;
+  }
+  const auto slash = path.find_last_of('/');
+  const std::string dir = slash == std::string::npos ? std::string(".") : path.substr(0, slash);
+  const std::string base = slash == std::string::npos ? path : path.substr(slash + 1);
+  if (base.empty()) {
+    if (error != nullptr) {
+      *error = "invalid symlink path";
+    }
+    return false;
+  }
+  std::string tmp = dir + "/." + base + ".lcos-tmp.XXXXXX";
+  std::vector<char> tmp_buf(tmp.begin(), tmp.end());
+  tmp_buf.push_back('\0');
+  const int fd = ::mkstemp(tmp_buf.data());
+  if (fd < 0) {
+    if (error != nullptr) {
+      *error = errno_text("could not create a temporary symlink for " + path);
+    }
+    return false;
+  }
+  ::close(fd);
+  const std::string tmp_path(tmp_buf.data());
+  if (::unlink(tmp_path.c_str()) != 0) {
+    if (error != nullptr) {
+      *error = errno_text("could not prepare a temporary symlink for " + path);
+    }
+    ::unlink(tmp_path.c_str());
+    return false;
+  }
+  if (::symlink(target.c_str(), tmp_path.c_str()) != 0) {
+    if (error != nullptr) {
+      *error = errno_text("could not create a temporary symlink for " + path);
+    }
+    ::unlink(tmp_path.c_str());
+    return false;
+  }
+  if (::rename(tmp_path.c_str(), path.c_str()) != 0) {
+    if (error != nullptr) {
+      *error = errno_text("could not replace " + path);
+    }
+    ::unlink(tmp_path.c_str());
+    return false;
+  }
+  return true;
+}
+
 }  // namespace lcos

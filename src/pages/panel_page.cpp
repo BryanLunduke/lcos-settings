@@ -36,6 +36,7 @@ PanelPage::PanelPage(XfconfStore& store)
                    Gtk::PACK_SHRINK);
   page->set_margin_bottom(8);
   body_ = make_vbox(8);
+  body_->set_no_show_all(true);
 
   panel_.append("0", _("Panel 1"));
   position_.append("top", _("Top"));
@@ -285,12 +286,14 @@ void PanelPage::load() {
       banner->hide();
     }
     body_->set_sensitive(true);
+    body_->show_all();
   } else if (!store_.available()) {
     status_->set_text(_("Panel settings are not available."));
     if (auto* banner = status_->get_parent()) {
       banner->show();
     }
     body_->set_sensitive(false);
+    body_->hide();
     panel_id_ = -1;
     return;
   } else {
@@ -305,6 +308,7 @@ void PanelPage::load() {
         banner->show();
       }
       body_->set_sensitive(false);
+      body_->hide();
       panel_id_ = -1;
       return;
     }
@@ -312,6 +316,7 @@ void PanelPage::load() {
       banner->hide();
     }
     body_->set_sensitive(true);
+    body_->show_all();
   }
   Freeze freeze(freeze_);
   const std::string previous = panel_.get_active_id();

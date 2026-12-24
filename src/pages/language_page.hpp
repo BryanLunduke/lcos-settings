@@ -79,6 +79,7 @@ class LanguagePage : public SettingsPage {
     LocaleData data;
   };
   std::shared_ptr<LoadJob> load_job_;
+  std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
   sigc::connection load_poll_;
   sigc::connection fill_idle_;
   std::size_t fill_next_ = 0;

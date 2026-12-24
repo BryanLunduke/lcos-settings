@@ -609,7 +609,7 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
     }
     show_device(row->get_name());
   });
-  upower_.changed.connect(sigc::mem_fun(*this, &PowerPage::refresh_devices));
+  upower_changed_ = upower_.changed.connect(sigc::mem_fun(*this, &PowerPage::refresh_devices));
   upower_.start();
   refresh_devices();
   notebook_.append_page(*scrolled(*devices), "Devices");
@@ -674,6 +674,8 @@ PowerPage::PowerPage(XfconfStore& store, XrandrBackend& randr) : store_(store) {
         }
       });
 }
+
+PowerPage::~PowerPage() { upower_changed_.disconnect(); }
 
 Gtk::Widget* PowerPage::scrolled(Gtk::Widget& child) { return make_page_scroll(child); }
 

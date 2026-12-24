@@ -287,7 +287,7 @@ StartupPage::StartupPage(XfconfStore& store, PrivSession& session, Gtk::Window& 
 }
 
 std::string StartupPage::user_autostart_dir() const {
-  return Glib::get_home_dir() + "/.config/autostart";
+  return Glib::build_filename(Glib::get_user_config_dir(), "autostart");
 }
 
 void StartupPage::remember_autostart() {
@@ -553,6 +553,16 @@ bool StartupPage::commit_pending() {
 
 void StartupPage::revert_page() {
   restore_files();
+  reload_apps();
+  reload_sessions();
+}
+
+void StartupPage::on_page_shown() {
+  reload_apps();
+  reload_sessions();
+}
+
+void StartupPage::reload_from_store() {
   reload_apps();
   reload_sessions();
 }

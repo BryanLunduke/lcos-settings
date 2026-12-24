@@ -403,9 +403,12 @@ MainWindow::MainWindow(XfconfStore& store, const std::string& first_page)
   summary_.get_style_context()->add_class("lcos-subtitle");
   titles->pack_start(heading_, Gtk::PACK_SHRINK);
   titles->pack_start(summary_, Gtk::PACK_SHRINK);
+  titles->set_hexpand(true);
+  heading_.set_ellipsize(Pango::ELLIPSIZE_END);
   head->pack_start(heading_icon_, Gtk::PACK_SHRINK);
   head->pack_start(*titles, Gtk::PACK_EXPAND_WIDGET);
   head_action_.set_valign(Gtk::ALIGN_CENTER);
+  head_action_.set_hexpand(false);
   head->pack_end(head_action_, Gtk::PACK_SHRINK);
   auto* rule = Gtk::manage(new Gtk::Separator(Gtk::ORIENTATION_HORIZONTAL));
   rule->get_style_context()->add_class("lcos-rule");
@@ -637,6 +640,17 @@ MainWindow::~MainWindow() {
   dump_timer_.disconnect();
   icon_theme_changed_.disconnect();
   icon_idle_.disconnect();
+  if (fade_tick_ != 0 && content_ != nullptr) {
+    content_->remove_tick_callback(fade_tick_);
+    fade_tick_ = 0;
+  }
+  // Pages hold a reference to PrivSession. Finish or cancel any helper
+  // before the page stack is destroyed so a locale-generation callback
+  // cannot run against a LanguagePage that is already gone.
+  if (privileged_.busy()) {
+    privileged_.cancel();
+    privileged_.wait_until_idle();
+  }
   if (tab_snooper_ != 0) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"

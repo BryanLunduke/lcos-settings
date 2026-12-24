@@ -12,6 +12,7 @@
 #include <gtkmm/label.h>
 #include <gtkmm/liststore.h>
 #include <gtkmm/radiobutton.h>
+#include <gtkmm/scrolledwindow.h>
 #include <gtkmm/spinbutton.h>
 #include <gtkmm/treeview.h>
 
@@ -46,6 +47,8 @@ class DateTimePage : public SettingsPage {
   void show_zones();
   void scroll_to_zone(const Gtk::TreeModel::iterator& row);
   void snap_zone_rows();
+  void fit_zone_viewport();
+  void ensure_selected_zone_visible();
   void tick_clock();
   void load_clock();
   void apply_zone(const std::string& zone);
@@ -68,6 +71,7 @@ class DateTimePage : public SettingsPage {
   ZoneColumns zone_columns_;
   Glib::RefPtr<Gtk::ListStore> zone_store_;
   Gtk::TreeView zones_view_;
+  Gtk::ScrolledWindow* zone_scroll_ = nullptr;
   Gtk::CheckButton ntp_;
   Gtk::Calendar calendar_;
   Gtk::Widget* manual_time_ = nullptr;
@@ -85,6 +89,10 @@ class DateTimePage : public SettingsPage {
   // The system time zone the list's selection was last moved to.
   std::string shown_zone_;
   Gtk::TreeModel::Path pending_scroll_;
+  int scroll_tries_ = 0;
+  // False until the selected zone has been placed fully inside the list.
+  // Later visits keep the user's scroll position (TEST-PASS L1).
+  bool zone_placed_ = false;
 };
 
 }  // namespace lcos

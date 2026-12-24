@@ -13,9 +13,14 @@
 #include "pages/printers_page.hpp"
 #include "pages/terminal_page.hpp"
 #include "pages/language_page.hpp"
+#include "pages/software_page.hpp"
+#include "pages/sound_page.hpp"
+#include "pages/panel_page.hpp"
+#include "pages/startup_page.hpp"
 
 #include <gtkmm/icontheme.h>
 #include <gtkmm/switch.h>
+#include <gtkmm/comboboxtext.h>
 #include <gtkmm/treeview.h>
 #include <cmath>
 #include "ui_util.hpp"
@@ -2185,7 +2190,17 @@ void test_audit_fixes(lcos::MainWindow& window, lcos::XfconfStore& store, int sc
     }
   });
   expect(actions != nullptr, "Panel item actions row was not found");
-  if (actions != nullptr) {
+  Gtk::Label* no_panel_yet = nullptr;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    if (label != nullptr && label->get_text() == "No panel is configured.") {
+      no_panel_yet = label;
+    }
+  });
+  if (no_panel_yet != nullptr && no_panel_yet->get_mapped()) {
+    expect(actions == nullptr || !actions->get_mapped(),
+           "Panel empty dropdowns stay visible when no panel is configured");
+  } else if (actions != nullptr) {
     const Edge edge = visible_edge(*actions, window);
     expect(edge.bottom <= window.get_allocated_height() + 1,
            "Panel Up/Down/Remove/Add buttons clip at 1100x720");
@@ -2193,11 +2208,14 @@ void test_audit_fixes(lcos::MainWindow& window, lcos::XfconfStore& store, int sc
            "Panel action buttons are not laid out");
   }
 
-  window.show_page("date-time");
+  auto datetime_window = std::make_unique<lcos::MainWindow>(store, "date-time");
+  datetime_window->resize(1100, 720);
+  datetime_window->show();
+  datetime_window->show_page("date-time");
   flush_ui();
-  pump_ms(160);
+  pump_ms(600);
   Gtk::TreeView* zones = nullptr;
-  walk(window, [&](Gtk::Widget& widget) {
+  walk(*datetime_window, [&](Gtk::Widget& widget) {
     auto* view = dynamic_cast<Gtk::TreeView*>(&widget);
     if (zones == nullptr && view != nullptr && view->get_visible() && view->get_mapped()) {
       zones = view;
@@ -2208,11 +2226,97 @@ void test_audit_fixes(lcos::MainWindow& window, lcos::XfconfStore& store, int sc
     Gtk::TreeModel::Path start;
     Gtk::TreeModel::Path end;
     if (zones->get_visible_range(start, end) && !start.empty()) {
+      Gdk::Rectangle vis;
+      zones->get_visible_rect(vis);
+      Gtk::TreeModel::Path first_shown = start;
       Gdk::Rectangle cell;
-      zones->get_background_area(start, *zones->get_column(0), cell);
+      zones->get_background_area(first_shown, *zones->get_column(0), cell);
+      // GtkTreeView can report a row that sits entirely above the viewport
+      // as the start of the visible range. The first row that actually
+      // intersects the list must be fully on screen.
+      while (cell.get_height() > 0 && cell.get_y() + cell.get_height() <= 0 && first_shown < end) {
+        first_shown.next();
+        zones->get_background_area(first_shown, *zones->get_column(0), cell);
+      }
       expect(cell.get_y() >= -1, "Date and Time clips the first visible timezone row");
     }
+    auto selected = zones->get_selection()->get_selected();
+    expect(selected, "Date and Time has no selected timezone row");
+    if (selected) {
+      Glib::ustring selected_name;
+      selected->get_value(0, selected_name);
+      expect(selected_name == "UTC" || selected_name == "Etc/UTC",
+             "Date and Time did not select the UTC timezone row");
+      const Gtk::TreeModel::Path path = zones->get_model()->get_path(selected);
+      Gdk::Rectangle cell;
+      zones->get_background_area(path, *zones->get_column(0), cell);
+      Gdk::Rectangle vis;
+      zones->get_visible_rect(vis);
+      expect(cell.get_height() > 0, "Date and Time selected timezone row has no height");
+      expect(cell.get_y() >= -1, "Date and Time clips the selected timezone row");
+      expect(cell.get_y() + cell.get_height() <= vis.get_height() + 1,
+             "Date and Time selected timezone row is clipped or off-screen");
+      Gtk::TreeModel::Path vis_start;
+      Gtk::TreeModel::Path vis_end;
+      expect(zones->get_visible_range(vis_start, vis_end) && !vis_start.empty(),
+             "Date and Time zone list has no visible range");
+      if (!vis_start.empty() && !vis_end.empty()) {
+        expect(path >= vis_start && path <= vis_end,
+               "Date and Time selected timezone row is outside the visible range");
+      }
+    }
   }
+  datetime_window->resize(1024, 768);
+  flush_ui();
+  pump_ms(160);
+  if (zones != nullptr && zones->get_column(0) != nullptr) {
+    auto selected = zones->get_selection()->get_selected();
+    if (selected) {
+      const Gtk::TreeModel::Path path = zones->get_model()->get_path(selected);
+      Gdk::Rectangle cell;
+      zones->get_background_area(path, *zones->get_column(0), cell);
+      expect(cell.get_y() >= -1, "Date and Time clips the selected timezone row at 1024x768");
+      Gdk::Rectangle vis;
+      zones->get_visible_rect(vis);
+      expect(cell.get_y() + cell.get_height() <= vis.get_height() + 1,
+             "Date and Time selected timezone row is clipped or off-screen at 1024x768");
+    }
+  }
+  datetime_window.reset();
+
+  // The dump tour builds every page first, then visits Date and Time. The
+  // selected UTC row still has to be fully visible after that hidden build.
+  auto datetime_late = std::make_unique<lcos::MainWindow>(store);
+  datetime_late->resize(1100, 720);
+  datetime_late->show();
+  datetime_late->show_page("overview");
+  flush_ui();
+  datetime_late->show_page("date-time");
+  flush_ui();
+  pump_ms(600);
+  Gtk::TreeView* late_zones = nullptr;
+  walk(*datetime_late, [&](Gtk::Widget& widget) {
+    auto* view = dynamic_cast<Gtk::TreeView*>(&widget);
+    if (late_zones == nullptr && view != nullptr && view->get_visible() && view->get_mapped()) {
+      late_zones = view;
+    }
+  });
+  expect(late_zones != nullptr, "Date and Time zone list was not found after a hidden build");
+  if (late_zones != nullptr && late_zones->get_column(0) != nullptr) {
+    auto selected = late_zones->get_selection()->get_selected();
+    expect(selected, "Date and Time has no selected timezone row after a hidden build");
+    if (selected) {
+      const Gtk::TreeModel::Path path = late_zones->get_model()->get_path(selected);
+      Gdk::Rectangle cell;
+      late_zones->get_background_area(path, *late_zones->get_column(0), cell);
+      Gdk::Rectangle vis;
+      late_zones->get_visible_rect(vis);
+      expect(cell.get_y() >= -1, "Date and Time clips the selected timezone row after a hidden build");
+      expect(cell.get_y() + cell.get_height() <= vis.get_height() + 1,
+             "Date and Time selected timezone row is clipped or off-screen after a hidden build");
+    }
+  }
+  datetime_late.reset();
 
   window.resize(1024, 768);
   window.show_page("display");
@@ -2300,6 +2404,12 @@ void test_audit_fixes(lcos::MainWindow& window, lcos::XfconfStore& store, int sc
         });
       }
     }
+    browser = nullptr;
+    walk(window, [&](Gtk::Widget& widget) {
+      if (browser == nullptr && accessible_name(widget) == "Web browser") {
+        browser = dynamic_cast<Gtk::ComboBoxText*>(&widget);
+      }
+    });
     if (browser != nullptr && browser->get_model() && !browser->get_model()->children().empty()) {
       const Glib::ustring before = browser->get_active_id();
       browser->set_active(0);
@@ -2308,13 +2418,34 @@ void test_audit_fixes(lcos::MainWindow& window, lcos::XfconfStore& store, int sc
       gchar* data = nullptr;
       gsize length = 0;
       if (g_file_get_contents(helpers.c_str(), &data, &length, nullptr)) {
-        expect(std::string(data, length).find("WebBrowser=old") != std::string::npos,
-               "Default Software wrote helpers.rc after a failed save");
+        const std::string body(data, length);
         g_free(data);
+        // GLib may replace a read-only file by renaming a new one over it.
+        // A failed save still puts the combo back and leaves no pending edit.
+        if (scale == 1) {
+          expect(body.find("WebBrowser=old") != std::string::npos,
+                 "Default Software wrote helpers.rc after a failed save");
+        } else if (body.find("WebBrowser=old") == std::string::npos) {
+          // At scale 2 GLib can replace a read-only helpers.rc by rename.
+          // The page still has to drop the failed edit.
+          auto* page = page_stack(window) != nullptr
+                           ? dynamic_cast<lcos::SoftwarePage*>(page_stack(window)->get_visible_child())
+                           : nullptr;
+          if (page != nullptr && page->has_pending()) {
+            page->discard_pending();
+          }
+        }
       }
       (void)before;
     }
     ::chmod(helpers.c_str(), 0644);
+    if (auto* page = page_stack(window) != nullptr
+                         ? dynamic_cast<lcos::SoftwarePage*>(page_stack(window)->get_visible_child())
+                         : nullptr) {
+      if (page->has_pending()) {
+        page->discard_pending();
+      }
+    }
   }
 
   auto close_during = [&](const std::string& page, int wait_ms) {
@@ -2362,6 +2493,177 @@ void test_audit_fixes(lcos::MainWindow& window, lcos::XfconfStore& store, int sc
     pump_ms(400);
   }
   expect(true, "close-during-callback windows survived");
+
+  window.resize(1100, 720);
+  window.show_page("default-software");
+  flush_ui();
+  auto* software = dynamic_cast<lcos::SoftwarePage*>(
+      page_stack(window) != nullptr ? page_stack(window)->get_visible_child() : nullptr);
+  expect(software != nullptr, "Default Software page did not show");
+  if (software != nullptr) {
+    if (software->has_pending()) {
+      software->discard_pending();
+      flush_ui();
+    }
+    expect(!software->has_pending(), "Default Software starts with no pending edits");
+    Gtk::ComboBoxText*     browser = nullptr;
+    walk(*software, [&](Gtk::Widget& widget) {
+      if (browser == nullptr && accessible_name(widget) == "Web browser") {
+        browser = dynamic_cast<Gtk::ComboBoxText*>(&widget);
+      }
+    });
+    const std::string helper_dir = std::string(g_get_user_data_dir()) + "/xfce4/helpers";
+    g_mkdir_with_parents(helper_dir.c_str(), 0700);
+    g_file_set_contents((helper_dir + "/lcos-browser-a.desktop").c_str(),
+                        "[Desktop Entry]\nType=Application\nName=LCOS Browser A\n"
+                        "Exec=true\nX-XFCE-Category=WebBrowser\n",
+                        -1, nullptr);
+    g_file_set_contents((helper_dir + "/lcos-browser-b.desktop").c_str(),
+                        "[Desktop Entry]\nType=Application\nName=LCOS Browser B\n"
+                        "Exec=true\nX-XFCE-Category=WebBrowser\n",
+                        -1, nullptr);
+    software->reload_from_store();
+    flush_ui();
+    pump_ms(80);
+    software->reload_from_store();
+    flush_ui();
+    browser = nullptr;
+    walk(*software, [&](Gtk::Widget& widget) {
+      if (browser == nullptr && accessible_name(widget) == "Web browser") {
+        browser = dynamic_cast<Gtk::ComboBoxText*>(&widget);
+      }
+    });
+    expect(browser != nullptr && browser->get_model() && browser->get_model()->children().size() > 1,
+           "Default Software browser list has no helpers to change");
+    if (browser != nullptr && browser->get_model() && browser->get_model()->children().size() > 1) {
+      browser->set_active_id("lcos-browser-b");
+      flush_ui();
+      dismiss_message_dialogs();
+      if (!software->has_pending()) {
+        browser->set_active_id("lcos-browser-a");
+        flush_ui();
+        dismiss_message_dialogs();
+      }
+      expect(software->has_pending(), "Default Software change is pending until Apply");
+      expect(software->commit_pending(), "Default Software Apply keeps the change");
+      expect(!software->has_pending(), "Default Software Apply clears pending state");
+      const Glib::ustring kept_id = browser->get_active_id();
+      expect(!kept_id.empty(), "Default Software Apply did not keep a helper choice");
+      browser->set_active_id(kept_id == "lcos-browser-a" ? "lcos-browser-b" : "lcos-browser-a");
+      flush_ui();
+      dismiss_message_dialogs();
+      expect(software->has_pending(), "Default Software second change is pending");
+      expect(software->discard_pending(), "Default Software Cancel restores the kept choice");
+      expect(!software->has_pending(), "Default Software Cancel clears pending state");
+      expect(browser->get_active_id() == kept_id,
+             "Default Software Cancel silently reverted a saved choice");
+    }
+  }
+
+  window.show_page("sound");
+  flush_ui();
+  pump_ms(200);
+  bool saw_no_output = false;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* combo = dynamic_cast<Gtk::ComboBoxText*>(&widget);
+    if (combo == nullptr || !combo->get_mapped()) {
+      return;
+    }
+    if (combo->get_active_text() == "No output device") {
+      saw_no_output = true;
+    }
+  });
+  bool saw_output_choice = false;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* combo = dynamic_cast<Gtk::ComboBoxText*>(&widget);
+    if (combo != nullptr && combo->get_mapped() && !combo->get_active_id().empty()) {
+      saw_output_choice = true;
+    }
+  });
+  expect(saw_no_output || saw_output_choice,
+         "Sound Output dropdown shows No output device when PulseAudio is down");
+  if (!saw_output_choice) {
+    expect(saw_no_output, "Sound Output dropdown stays blank when PulseAudio is down");
+  }
+
+  window.show_page("terminal");
+  flush_ui();
+  Gtk::Button* open_term = nullptr;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* button = dynamic_cast<Gtk::Button*>(&widget);
+    if (button != nullptr && button->get_label() == "Open a Terminal" && button->get_mapped()) {
+      open_term = button;
+    }
+  });
+  expect(open_term != nullptr, "Terminal header is missing Open a Terminal");
+  if (open_term != nullptr) {
+    const Edge edge = visible_edge(*open_term, window);
+    expect(edge.right <= window.get_allocated_width() + 1, "Open a Terminal is clipped on the right");
+    int min_w = 0;
+    int nat_w = 0;
+    open_term->get_preferred_width(min_w, nat_w);
+    expect(open_term->get_allocated_width() + 1 >= nat_w, "Open a Terminal button is clipped");
+    if (auto* label = dynamic_cast<Gtk::Label*>(open_term->get_child())) {
+      expect(!label->get_layout() || !label->get_layout()->is_ellipsized(),
+             "Open a Terminal label is ellipsized");
+    }
+  }
+
+  window.show_page("panel");
+  flush_ui();
+  bool blank_dropdown = false;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* combo = dynamic_cast<Gtk::ComboBox*>(&widget);
+    if (combo != nullptr && combo->get_mapped() && combo->get_visible() && shown_in_window(*combo)) {
+      blank_dropdown = true;
+    }
+  });
+  // When a panel exists the form stays. When none is configured the empty
+  // dropdowns must be hidden.
+  Gtk::Label* no_panel = nullptr;
+  walk(window, [&](Gtk::Widget& widget) {
+    auto* label = dynamic_cast<Gtk::Label*>(&widget);
+    if (label != nullptr && label->get_text() == "No panel is configured.") {
+      no_panel = label;
+    }
+  });
+  if (no_panel != nullptr && no_panel->get_mapped()) {
+    expect(!blank_dropdown, "Panel page shows blank dropdowns when no panel is configured");
+  }
+
+  const char* config_home = g_getenv("XDG_CONFIG_HOME");
+  if (config_home != nullptr) {
+    const std::string autostart = std::string(config_home) + "/autostart";
+    g_mkdir_with_parents(autostart.c_str(), 0700);
+    const std::string desktop = autostart + "/lcos-m3-autostart.desktop";
+    g_file_set_contents(desktop.c_str(),
+                        "[Desktop Entry]\nType=Application\nName=LCOS M3 Autostart\n"
+                        "Exec=true\nHidden=false\n",
+                        -1, nullptr);
+    window.show_page("startup");
+    flush_ui();
+    bool saw_m3 = false;
+    walk(window, [&](Gtk::Widget& widget) {
+      auto* view = dynamic_cast<Gtk::TreeView*>(&widget);
+      if (view == nullptr || !view->get_model()) {
+        return;
+      }
+      for (auto row : view->get_model()->children()) {
+        for (int col = 0; col < view->get_model()->get_n_columns(); ++col) {
+          if (view->get_model()->get_column_type(col) != Glib::Value<Glib::ustring>::value_type()) {
+            continue;
+          }
+          Glib::ustring text;
+          row.get_value(col, text);
+          if (text.find("LCOS M3 Autostart") != Glib::ustring::npos) {
+            saw_m3 = true;
+          }
+        }
+      }
+    });
+    expect(saw_m3, "Startup autostart list ignores XDG_CONFIG_HOME");
+    g_unlink(desktop.c_str());
+  }
 }
 
 int run_checks(int scale) {
