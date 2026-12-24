@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "logic/dark_style.hpp"
 
+#include "logic/atomic_file.hpp"
+
 #include <glib.h>
 
 #include <cctype>
+#include <string>
 
 namespace lcos {
 namespace {
@@ -55,7 +58,9 @@ bool save_light_themes(const std::string& path, const LightThemes& themes) {
     gchar* dir = g_path_get_dirname(path.c_str());
     g_mkdir_with_parents(dir, 0700);
     g_free(dir);
-    ok = g_file_set_contents(path.c_str(), data, static_cast<gssize>(length), nullptr);
+    ReplaceRequest request;
+    std::string error;
+    ok = replace_regular_file(path, std::string(data, length), request, &error);
     g_free(data);
   }
   g_key_file_free(keys);

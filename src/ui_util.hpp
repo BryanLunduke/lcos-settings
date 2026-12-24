@@ -1157,15 +1157,15 @@ class FormGrid {
       widget.set_hexpand(false);
       widget.set_halign(Gtk::ALIGN_START);
     }
-    if (auto* combo = dynamic_cast<Gtk::ComboBox*>(&widget)) {
-      cap_combo_width(*combo);
+    if (auto* combo_box = dynamic_cast<Gtk::ComboBox*>(&widget)) {
+      cap_combo_width(*combo_box);
     }
     if (auto* scale = dynamic_cast<Gtk::Scale*>(&widget)) {
       configure_scale(*scale);
     }
-    if (auto* spin = dynamic_cast<Gtk::SpinButton*>(&widget)) {
-      if (spin->get_width_chars() < 6) {
-        spin->set_width_chars(6);
+    if (auto* spin_button = dynamic_cast<Gtk::SpinButton*>(&widget)) {
+      if (spin_button->get_width_chars() < 6) {
+        spin_button->set_width_chars(6);
       }
     }
     if (auto* color = dynamic_cast<Gtk::ColorButton*>(&widget)) {
@@ -1241,7 +1241,7 @@ class FormGrid {
 
 struct Freeze {
   int& depth;
-  explicit Freeze(int& depth) : depth(depth) { ++depth; }
+  explicit Freeze(int& freeze_depth) : depth(freeze_depth) { ++depth; }
   ~Freeze() { --depth; }
 };
 

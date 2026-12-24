@@ -241,7 +241,10 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
 
 void DateTimePage::tick_clock() {
   const std::time_t now = std::time(nullptr);
-  const std::tm local = *std::localtime(&now);
+  std::tm local {};
+  if (localtime_r(&now, &local) == nullptr) {
+    return;
+  }
   char pretty[128];
   std::strftime(pretty, sizeof(pretty), "%A", &local);
   const std::string weekday = pretty;

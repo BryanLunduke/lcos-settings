@@ -450,8 +450,12 @@ void LanguagePage::apply() {
   }
   const std::vector<std::string> args = {"set-locale", lang, dates, numbers, currency};
   if (!pending.empty()) {
+    const auto alive = alive_;
     set_busy(true, "Generating " + pending + "… This can take a minute. Stop cancels it.");
-    session_.run_async(args, "", [this, alive = alive_](PrivResult result) {
+    if (!alive || !alive->load()) {
+      return;
+    }
+    session_.run_async(args, "", [this, alive](PrivResult result) {
       if (!alive || !alive->load()) {
         return;
       }

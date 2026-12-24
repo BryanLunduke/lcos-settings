@@ -183,10 +183,10 @@ void DesktopPage::thumb_loop(const std::shared_ptr<WallpaperThumbs>& box) {
       auto* holder = new std::shared_ptr<WallpaperThumbs>(box);
       g_idle_add(
           [](gpointer data) -> gboolean {
-            std::unique_ptr<std::shared_ptr<WallpaperThumbs>> holder(
+            std::unique_ptr<std::shared_ptr<WallpaperThumbs>> owned(
                 static_cast<std::shared_ptr<WallpaperThumbs>*>(data));
-            if ((*holder)->page != nullptr) {
-              (*holder)->page->apply_decoded();
+            if ((*owned)->page != nullptr) {
+              (*owned)->page->apply_decoded();
             }
             return G_SOURCE_REMOVE;
           },

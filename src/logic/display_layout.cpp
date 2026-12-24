@@ -3,6 +3,7 @@
 #include "display_layout.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <set>
@@ -10,19 +11,28 @@
 namespace lcos {
 
 bool parse_resolution(const std::string& text, int& width, int& height) {
-  const auto x = text.find('x');
-  if (x == std::string::npos || x == 0 || x + 1 >= text.size()) {
+  std::size_t begin = 0;
+  while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin])) != 0) {
+    ++begin;
+  }
+  std::size_t end = text.size();
+  while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
+    --end;
+  }
+  const std::string trimmed = text.substr(begin, end - begin);
+  const auto x = trimmed.find('x');
+  if (x == std::string::npos || x == 0 || x + 1 >= trimmed.size()) {
     return false;
   }
   try {
     std::size_t used_w = 0;
     std::size_t used_h = 0;
-    const int w = std::stoi(text.substr(0, x), &used_w);
-    const int h = std::stoi(text.substr(x + 1), &used_h);
-    if (used_w != x || used_h == 0 || w <= 0 || h <= 0) {
+    const int w = std::stoi(trimmed.substr(0, x), &used_w);
+    const std::string height_text = trimmed.substr(x + 1);
+    const int h = std::stoi(height_text, &used_h);
+    if (used_w != x || used_h != height_text.size() || w <= 0 || h <= 0) {
       return false;
     }
-    // Allow a trailing marker such as "1080i" only when the digits parse.
     width = w;
     height = h;
     return true;

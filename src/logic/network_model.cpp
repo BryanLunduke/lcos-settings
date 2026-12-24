@@ -9,9 +9,27 @@
 #include <algorithm>
 #include <cctype>
 #include <sstream>
+#include <string>
 
 namespace lcos {
 namespace {
+
+bool parse_u16(const std::string& value, int& out) {
+  if (value.empty()) {
+    return false;
+  }
+  try {
+    std::size_t used = 0;
+    const long parsed = std::stol(value, &used);
+    if (used != value.size() || parsed < 0 || parsed > 65535) {
+      return false;
+    }
+    out = static_cast<int>(parsed);
+    return true;
+  } catch (const std::exception&) {
+    return false;
+  }
+}
 
 std::string trim(const std::string& text) {
   std::size_t begin = 0;
@@ -211,6 +229,8 @@ VpnFile parse_wireguard(const std::string& text) {
   std::string section;
   WgPeer peer;
   bool have_peer = false;
+  bool bad_listen_port = false;
+  bool bad_keepalive = false;
   auto finish_peer = [&]() {
     if (!have_peer) {
       return;
@@ -258,10 +278,11 @@ VpnFile parse_wireguard(const std::string& text) {
           file.wireguard.dns.push_back(dns);
         }
       } else if (key == "ListenPort") {
-        try {
-          file.wireguard.listen_port = std::stoi(value);
-        } catch (const std::exception&) {
-          file.wireguard.listen_port = 0;
+        int port = 0;
+        if (!parse_u16(value, port)) {
+          bad_listen_port = true;
+        } else {
+          file.wireguard.listen_port = port;
         }
       }
     } else if (section == "Peer") {
@@ -275,10 +296,11 @@ VpnFile parse_wireguard(const std::string& text) {
       } else if (key == "AllowedIPs") {
         peer.allowed_ips = split_commas(value);
       } else if (key == "PersistentKeepalive") {
-        try {
-          peer.keepalive = std::stoi(value);
-        } catch (const std::exception&) {
-          peer.keepalive = 0;
+        int keepalive = 0;
+        if (!parse_u16(value, keepalive)) {
+          bad_keepalive = true;
+        } else {
+          peer.keepalive = keepalive;
         }
       }
     }
@@ -293,6 +315,12 @@ VpnFile parse_wireguard(const std::string& text) {
   } else if (file.wireguard.addresses.empty()) {
     file.kind = VpnKind::Unknown;
     file.error = "That WireGuard file has no address.";
+  } else if (bad_listen_port) {
+    file.kind = VpnKind::Unknown;
+    file.error = "That WireGuard file has a listen port Command Center cannot use.";
+  } else if (bad_keepalive) {
+    file.kind = VpnKind::Unknown;
+    file.error = "That WireGuard file has a keepalive Command Center cannot use.";
   }
   return file;
 }

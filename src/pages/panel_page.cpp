@@ -366,7 +366,7 @@ void PanelPage::show_panel(int id) {
     const char* names[] = {"whiskermenu", "tasklist", "systray", "clock"};
     int plugin = 1;
     for (const char* name : names) {
-      items_.push_back({plugin++, name});
+      items_.push_back({plugin++, name, name});
     }
   } else {
     position = store_.get_string("xfce4-panel", prop("position"), position);

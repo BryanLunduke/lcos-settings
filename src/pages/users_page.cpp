@@ -696,19 +696,20 @@ void UsersPage::add_user() {
 }
 
 void UsersPage::remove_user() {
-  const Account* account = selected();
-  if (account == nullptr) {
+  const Account* found = selected();
+  if (found == nullptr) {
     return;
   }
-  if (account->name == current_user_) {
+  const Account account = *found;
+  if (account.name == current_user_) {
     tell(_("The current user cannot be deleted."));
     return;
   }
-  if (is_last_administrator(account->name, accounts_)) {
+  if (is_last_administrator(account.name, accounts_)) {
     tell(_("The last administrator cannot be removed."));
     return;
   }
-  Gtk::MessageDialog confirm(parent_, "Remove " + account->name + "?", false, Gtk::MESSAGE_QUESTION,
+  Gtk::MessageDialog confirm(parent_, "Remove " + account.name + "?", false, Gtk::MESSAGE_QUESTION,
                              Gtk::BUTTONS_NONE, true);
   confirm.set_title(_("LCOS Command Center"));
   confirm.set_secondary_text(
@@ -719,7 +720,8 @@ void UsersPage::remove_user() {
   if (confirm.run() != Gtk::RESPONSE_OK) {
     return;
   }
-  const PrivResult result = session_.run({"remove-user", account->name});
+  confirm.hide();
+  const PrivResult result = session_.run({"remove-user", account.name});
   if (!result.ok) {
     tell(result.error);
   }
@@ -727,11 +729,12 @@ void UsersPage::remove_user() {
 }
 
 void UsersPage::change_password() {
-  const Account* account = selected();
-  if (account == nullptr) {
+  const Account* found = selected();
+  if (found == nullptr) {
     return;
   }
-  const bool self = account->name == current_user_;
+  const Account account = *found;
+  const bool self = account.name == current_user_;
   Gtk::Dialog dialog(_("Change password"), parent_, true);
   auto* grid = Gtk::manage(new Gtk::Grid());
   grid->set_row_spacing(6);
@@ -775,17 +778,19 @@ void UsersPage::change_password() {
     mode = "self";
     input = std::string(current->get_text()) + "\n" + secret + "\n";
   }
-  const PrivResult result = session_.run({"set-password", account->name, mode}, input);
+  dialog.hide();
+  const PrivResult result = session_.run({"set-password", account.name, mode}, input);
   if (!result.ok) {
     tell(result.error);
   }
 }
 
 void UsersPage::change_picture() {
-  const Account* account = selected();
-  if (account == nullptr) {
+  const Account* found = selected();
+  if (found == nullptr) {
     return;
   }
+  const Account account = *found;
   Gtk::FileChooserDialog dialog(parent_, "Account picture", Gtk::FILE_CHOOSER_ACTION_OPEN);
   dialog.add_button(_("Cancel"), Gtk::RESPONSE_CANCEL);
   dialog.add_button(_("Open"), Gtk::RESPONSE_OK);
@@ -797,7 +802,9 @@ void UsersPage::change_picture() {
   if (dialog.run() != Gtk::RESPONSE_OK) {
     return;
   }
-  const PrivResult result = session_.run({"set-avatar", account->name, dialog.get_filename()});
+  const std::string filename = dialog.get_filename();
+  dialog.hide();
+  const PrivResult result = session_.run({"set-avatar", account.name, filename});
   if (!result.ok) {
     tell(result.error);
   }

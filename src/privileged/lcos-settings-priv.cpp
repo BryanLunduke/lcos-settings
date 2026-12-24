@@ -72,6 +72,10 @@ bool run_command(const std::vector<std::string>& args, const std::string& input)
   }
   const pid_t pid = fork();
   if (pid < 0) {
+    if (!input.empty()) {
+      close(pipes[0]);
+      close(pipes[1]);
+    }
     return false;
   }
   if (pid == 0) {
@@ -850,9 +854,9 @@ void action_add_user(const std::string& token, const std::string& name, const st
   if (!run_command({"useradd", "-m", "-s", "/bin/bash", "-c", real, name}, "")) {
     fail("could not create the account");
   }
-  remember_text(token, "added." + name, "1");
+  auto rollback_added = [&]() { run_command({"userdel", "-r", name}, ""); };
   if (!run_command({"chpasswd"}, name + ":" + password + "\n")) {
-    run_command({"userdel", "-r", name}, "");
+    rollback_added();
     fail("could not set the password");
   }
   // CODE-REVIEW #12: the same desktop groups the installer gives, so the
@@ -867,13 +871,14 @@ void action_add_user(const std::string& token, const std::string& name, const st
   }
   endgrent();
   if (kind == "administrator" && joined.find("sudo") == std::string::npos) {
-    run_command({"userdel", "-r", name}, "");
+    rollback_added();
     fail("could not create the account");
   }
   if (!joined.empty() && !run_command({"usermod", "-a", "-G", joined, name}, "")) {
-    run_command({"userdel", "-r", name}, "");
+    rollback_added();
     fail("could not create the account");
   }
+  remember_text(token, "added." + name, "1");
 }
 
 void action_remove_user(const std::string& token, const std::string& name) {

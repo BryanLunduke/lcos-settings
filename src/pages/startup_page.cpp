@@ -39,6 +39,23 @@ bool write_text(const std::string& path, const std::string& text) {
   return replace_regular_file(path, text, request, &error);
 }
 
+bool autostart_field_ok(const std::string& text) {
+  return !text.empty() && text.find('\r') == std::string::npos &&
+         text.find('\n') == std::string::npos;
+}
+
+void report_startup_write_failure(Gtk::Widget& owner) {
+  report_error(owner, _("Startup"),
+               _("The startup settings could not be saved. The file may be read-only, or the path "
+                 "may be a symbolic link."));
+}
+
+void report_startup_field_error(Gtk::Window& parent) {
+  Gtk::MessageDialog dialog(parent, "Name and Command are required, and cannot contain a line break.",
+                            false, Gtk::MESSAGE_ERROR, Gtk::BUTTONS_OK, true);
+  dialog.run();
+}
+
 std::string xfce_session_file() {
   const char* display = gdk_display_get_name(gdk_display_get_default());
   std::string name;
@@ -296,7 +313,6 @@ void StartupPage::remember_autostart() {
   }
   autostart_snapshot_ = desktop_dir(user_autostart_dir());
   autostart_snapshot_[".captured"] = "1";
-  files_dirty_ = true;
 }
 
 void StartupPage::remember_sessions() {
@@ -311,7 +327,6 @@ void StartupPage::remember_sessions() {
   session_snapshot_[".existed"] = exists ? "1" : "0";
   session_snapshot_[".body"] = exists ? read_text(session_file_) : std::string();
   session_snapshot_[".captured"] = "1";
-  files_dirty_ = true;
 }
 
 void StartupPage::reload_apps() {
@@ -378,7 +393,12 @@ void StartupPage::toggle_selected(const std::string& path) {
   if (toggle.set_override) {
     text = set_desktop_key(text, "X-XFCE-Autostart-Override", toggle.override_on ? "true" : "false");
   }
-  write_text(user_path, text);
+  if (!write_text(user_path, text)) {
+    report_startup_write_failure(*this);
+    reload_apps();
+    return;
+  }
+  files_dirty_ = true;
   reload_apps();
 }
 
@@ -406,8 +426,8 @@ void StartupPage::add_app() {
   }
   const std::string title = name->get_text();
   const std::string exec = command->get_text();
-  if (title.empty() || exec.empty() || title.find('\n') != std::string::npos ||
-      exec.find('\n') != std::string::npos) {
+  if (!autostart_field_ok(title) || !autostart_field_ok(exec)) {
+    report_startup_field_error(parent_);
     return;
   }
   remember_autostart();
@@ -419,7 +439,11 @@ void StartupPage::add_app() {
     if (g_file_test(path.c_str(), G_FILE_TEST_EXISTS)) {
       continue;
     }
-    write_text(path, autostart_desktop_text(title, "", exec, false, 0));
+    if (!write_text(path, autostart_desktop_text(title, "", exec, false, 0))) {
+      report_startup_write_failure(*this);
+      break;
+    }
+    files_dirty_ = true;
     break;
   }
   reload_apps();
@@ -454,6 +478,12 @@ void StartupPage::edit_app() {
   if (dialog.run() != Gtk::RESPONSE_OK) {
     return;
   }
+  const std::string title = name->get_text();
+  const std::string exec = command->get_text();
+  if (!autostart_field_ok(title) || !autostart_field_ok(exec)) {
+    report_startup_field_error(parent_);
+    return;
+  }
   remember_autostart();
   const std::string dir = user_autostart_dir();
   g_mkdir_with_parents(dir.c_str(), 0700);
@@ -462,9 +492,14 @@ void StartupPage::edit_app() {
   if (text.empty()) {
     text = read_text("/etc/xdg/autostart/" + id);
   }
-  text = set_desktop_key(text, "Name", name->get_text());
-  text = set_desktop_key(text, "Exec", command->get_text());
-  write_text(path, text);
+  text = set_desktop_key(text, "Name", title);
+  text = set_desktop_key(text, "Exec", exec);
+  if (!write_text(path, text)) {
+    report_startup_write_failure(*this);
+    reload_apps();
+    return;
+  }
+  files_dirty_ = true;
   reload_apps();
 }
 
@@ -506,11 +541,17 @@ void StartupPage::clear_sessions() {
   remember_sessions();
   const std::string updated = keyfile_without_session(read_text(session_file_), name);
   g_mkdir_with_parents(Glib::path_get_dirname(session_file_).c_str(), 0700);
-  write_text(session_file_, updated);
+  if (!write_text(session_file_, updated)) {
+    report_startup_write_failure(*this);
+    reload_sessions();
+    return;
+  }
+  files_dirty_ = true;
   reload_sessions();
 }
 
 void StartupPage::restore_files() {
+  bool ok = true;
   if (autostart_snapshot_.count(".captured") != 0) {
     const std::string dir = user_autostart_dir();
     const auto current = desktop_dir(dir);
@@ -523,7 +564,7 @@ void StartupPage::restore_files() {
       if (entry.first == ".captured") {
         continue;
       }
-      write_text(dir + "/" + entry.first, entry.second);
+      ok = write_text(dir + "/" + entry.first, entry.second) && ok;
     }
     autostart_snapshot_.clear();
   }
@@ -532,12 +573,15 @@ void StartupPage::restore_files() {
     if (!path.empty()) {
       if (session_snapshot_[".existed"] == "1") {
         g_mkdir_with_parents(Glib::path_get_dirname(path).c_str(), 0700);
-        write_text(path, session_snapshot_[".body"]);
+        ok = write_text(path, session_snapshot_[".body"]) && ok;
       } else {
         unlink(path.c_str());
       }
     }
     session_snapshot_.clear();
+  }
+  if (!ok) {
+    report_startup_write_failure(*this);
   }
   files_dirty_ = false;
 }

@@ -873,12 +873,29 @@ AutostartToggle autostart_toggle_keys(bool show_in_xfce, bool enabled_now) {
   return toggle;
 }
 
+namespace {
+
+// Desktop keys are one line each. Strip CR/LF so a caller cannot inject
+// another key even if the UI check is skipped.
+std::string desktop_entry_value(const std::string& text) {
+  std::string out;
+  out.reserve(text.size());
+  for (char c : text) {
+    if (c != '\n' && c != '\r') {
+      out.push_back(c);
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
 std::string autostart_desktop_text(const std::string& name, const std::string& comment,
                                    const std::string& command, bool hidden, int run_hook) {
   std::string text = "[Desktop Entry]\nType=Application\n";
-  text += "Name=" + name + "\n";
-  text += "Comment=" + comment + "\n";
-  text += "Exec=" + command + "\n";
+  text += "Name=" + desktop_entry_value(name) + "\n";
+  text += "Comment=" + desktop_entry_value(comment) + "\n";
+  text += "Exec=" + desktop_entry_value(command) + "\n";
   text += std::string("Hidden=") + (hidden ? "true" : "false") + "\n";
   text += "RunHook=" + std::to_string(run_hook) + "\n";
   text += "X-XFCE-Autostart-Override=true\n";
@@ -1061,6 +1078,9 @@ std::string locale_file_with_values(const std::string& original, const std::stri
         const std::string key = trim_copy_local(trimmed.substr(0, eq));
         for (int i = 0; i < 4; ++i) {
           if (key == keys[i]) {
+            if (written[i]) {
+              return;
+            }
             written[i] = true;
             if (!values[i].empty()) {
               out += keys[i] + "=" + values[i] + "\n";

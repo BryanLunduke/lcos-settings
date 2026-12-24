@@ -1,3 +1,18 @@
+lcos-settings (1.1.0-16) unstable; urgency=medium
+
+  * Command Center Round 3 audit: Startup rejects empty or multiline
+    Name and Command values and reports a failed desktop-file write,
+    WireGuard import rejects listen ports and keepalives outside
+    0-65535, Users copies the selected account before a modal dialog,
+    Language re-checks that the page is still open after painting the
+    busy state, add-user writes its undo marker only after the account
+    is complete, INI assignment rejects embedded newlines, locale files
+    drop duplicate LANG and LC_* keys, resolution parsing requires the
+    whole string, Dark style saves through the atomic replace helper,
+    and related helper, clock, and warning cleanups.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Thu, 24 Dec 2026 23:40:00 +0000
+
 lcos-settings (1.1.0-15) unstable; urgency=medium
 
   * Command Center: close-during-callback crashes, Language close stall,

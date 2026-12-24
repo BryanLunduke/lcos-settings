@@ -196,19 +196,19 @@ void BluetoothAgent::register_agent() {
       system_, "org.bluez", "/org/bluez", "org.bluez.AgentManager1", "RegisterAgent",
       g_variant_new("(os)", kAgentPath, kCapability), nullptr, G_DBUS_CALL_FLAGS_NONE, 5000, nullptr,
       [](GObject* source, GAsyncResult* result, gpointer user) {
-        std::unique_ptr<Guarded> guard(static_cast<Guarded*>(user));
+        std::unique_ptr<Guarded> owned(static_cast<Guarded*>(user));
         GError* gerror = nullptr;
         GVariant* reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &gerror);
         const bool exists = gerror != nullptr && gerror->message != nullptr &&
                             std::strstr(gerror->message, "AlreadyExists") != nullptr;
-        if (guard->alive.expired()) {
+        if (owned->alive.expired()) {
           g_clear_error(&gerror);
           if (reply != nullptr) {
             g_variant_unref(reply);
           }
           return;
         }
-        BluetoothAgent* agent = guard->agent;
+        BluetoothAgent* agent = owned->agent;
         if (reply == nullptr && !exists) {
           agent->last_error_ = gerror != nullptr ? gerror->message : "RegisterAgent failed";
           g_clear_error(&gerror);
@@ -249,20 +249,20 @@ void BluetoothAgent::register_obex() {
       session_, "org.bluez.obex", "/org/bluez/obex", "org.bluez.obex.AgentManager1", "RegisterAgent",
       g_variant_new("(o)", kObexAgentPath), nullptr, G_DBUS_CALL_FLAGS_NONE, 5000, nullptr,
       [](GObject* source, GAsyncResult* result, gpointer user) {
-        std::unique_ptr<Guarded> guard(static_cast<Guarded*>(user));
+        std::unique_ptr<Guarded> owned(static_cast<Guarded*>(user));
         GError* gerror = nullptr;
         GVariant* reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &gerror);
-        if (!guard->alive.expired()) {
+        if (!owned->alive.expired()) {
           if (reply != nullptr) {
-            guard->agent->obex_registered_ = true;
+            owned->agent->obex_registered_ = true;
           } else if (gerror != nullptr && std::strstr(gerror->message, "AlreadyExists") != nullptr) {
             // obexd has one agent slot and someone else (Blueman, say) holds
             // it: incoming files go there, not here (CODE-REVIEW #9).
-            guard->agent->obex_registered_ = false;
-            guard->agent->last_error_ = "Another Bluetooth file agent is running.";
-            guard->agent->retry_obex_later();
+            owned->agent->obex_registered_ = false;
+            owned->agent->last_error_ = "Another Bluetooth file agent is running.";
+            owned->agent->retry_obex_later();
           } else {
-            guard->agent->last_error_ = gerror != nullptr ? gerror->message : "obex RegisterAgent failed";
+            owned->agent->last_error_ = gerror != nullptr ? gerror->message : "obex RegisterAgent failed";
           }
         }
         g_clear_error(&gerror);
@@ -296,11 +296,11 @@ void BluetoothAgent::retry_obex_later() {
   obex_retry_ = g_timeout_add_seconds_full(
       G_PRIORITY_DEFAULT, 30,
       [](gpointer user) -> gboolean {
-        auto* guard = static_cast<Guarded*>(user);
-        if (!guard->alive.expired()) {
-          guard->agent->obex_retry_ = 0;
-          if (guard->agent->session_ != nullptr && !guard->agent->obex_registered_) {
-            guard->agent->register_obex();
+        auto* owned = static_cast<Guarded*>(user);
+        if (!owned->alive.expired()) {
+          owned->agent->obex_retry_ = 0;
+          if (owned->agent->session_ != nullptr && !owned->agent->obex_registered_) {
+            owned->agent->register_obex();
           }
         }
         return G_SOURCE_REMOVE;
@@ -372,8 +372,8 @@ void BluetoothAgent::watch_paired(const std::string& device) {
       "org.bluez.Device1", G_DBUS_SIGNAL_FLAGS_NONE,
       [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant* params,
          gpointer user) {
-        auto* guard = static_cast<Guarded*>(user);
-        if (guard->alive.expired()) {
+        auto* owned = static_cast<Guarded*>(user);
+        if (owned->alive.expired()) {
           return;
         }
         GVariant* changed = g_variant_get_child_value(params, 1);
@@ -384,8 +384,10 @@ void BluetoothAgent::watch_paired(const std::string& device) {
         }
         g_variant_unref(changed);
         if (done) {
-          guard->agent->prompter_->close(0);
-          guard->agent->stop_watch_paired();
+          if (owned->agent->prompter_) {
+            owned->agent->prompter_->close(0);
+          }
+          owned->agent->stop_watch_paired();
         }
       },
       guard, [](gpointer user) { delete static_cast<Guarded*>(user); });
@@ -461,7 +463,9 @@ void BluetoothAgent::handle_agent(GDBusMethodInvocation* invocation, const char*
   if (name == "Cancel") {
     stop_watch_paired();
     cancel_interface("org.bluez.Agent1");
-    prompter_->close(0);
+    if (prompter_) {
+      prompter_->close(0);
+    }
     g_dbus_method_invocation_return_value(invocation, nullptr);
     return;
   }
@@ -479,15 +483,24 @@ void BluetoothAgent::handle_agent(GDBusMethodInvocation* invocation, const char*
       g_variant_get_child(params, 1, "u", &passkey);
       code = bluetooth_passkey_text(passkey);
     }
-    prompter_->show_code(0, device_label, code);
+    if (prompter_) {
+      prompter_->show_code(0, device_label, code);
+    }
     watch_paired(device != nullptr ? device : "");
     g_dbus_method_invocation_return_value(invocation, nullptr);
     return;
   }
   // A new question replaces any "type this code" window.
   stop_watch_paired();
-  prompter_->close(0);
+  if (prompter_) {
+    prompter_->close(0);
+  }
   const int id = remember(invocation);
+  if (!prompter_) {
+    take(id);
+    g_dbus_method_invocation_return_dbus_error(invocation, kRejected, "Rejected");
+    return;
+  }
   if (name == "RequestPinCode") {
     prompter_->ask_pin(id, device_label, [this, id, alive](bool ok, std::string pin) {
       if (alive.expired()) {
@@ -590,7 +603,9 @@ void BluetoothAgent::handle_obex(GDBusMethodInvocation* invocation, const char* 
     for (const auto& item : pending) {
       if (g_strcmp0(g_dbus_method_invocation_get_interface_name(item.second), "org.bluez.obex.Agent1") == 0) {
         pending_.erase(item.first);
-        prompter_->close(item.first);
+        if (prompter_) {
+          prompter_->close(item.first);
+        }
         g_dbus_method_invocation_return_dbus_error(item.second, kObexCanceled, "Canceled");
       }
     }
@@ -631,6 +646,11 @@ void BluetoothAgent::handle_obex(GDBusMethodInvocation* invocation, const char* 
     g_variant_unref(props);
   }
   const int id = remember(invocation);
+  if (!prompter_) {
+    take(id);
+    g_dbus_method_invocation_return_dbus_error(invocation, kObexRejected, "Rejected");
+    return;
+  }
   const std::string offered_name = file;
   file = bluetooth_receive_name(file);
   std::string question = sender + " wants to send you “" + file + "”";

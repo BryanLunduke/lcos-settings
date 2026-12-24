@@ -175,6 +175,11 @@ std::string ini_lookup(const std::string& text, const std::string& group,
 
 std::string ini_assign(const std::string& text, const std::string& group,
                        const std::string& key, const std::string& value) {
+  if (group.find_first_of("\r\n") != std::string::npos ||
+      key.find_first_of("\r\n") != std::string::npos ||
+      value.find_first_of("\r\n") != std::string::npos) {
+    return text;
+  }
   auto lines = split_lines(text);
   int group_at = -1;
   for (std::size_t i = 0; i < lines.size(); ++i) {
