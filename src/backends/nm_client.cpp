@@ -844,7 +844,7 @@ void NmClient::import_vpn_async(const VpnFile& file, const std::string& name, Do
                  NM_SETTING_CONNECTION_AUTOCONNECT, FALSE, nullptr);
     NMSettingWireGuard* wireguard = NM_SETTING_WIREGUARD(nm_setting_wireguard_new());
     g_object_set(wireguard, NM_SETTING_WIREGUARD_PRIVATE_KEY, file.wireguard.private_key.c_str(), nullptr);
-    if (file.wireguard.listen_port > 0) {
+    if (file.wireguard.listen_port > 0 && file.wireguard.listen_port <= 65535) {
       g_object_set(wireguard, NM_SETTING_WIREGUARD_LISTEN_PORT,
                    static_cast<guint>(file.wireguard.listen_port), nullptr);
     }
@@ -907,7 +907,7 @@ void NmClient::import_vpn_async(const VpnFile& file, const std::string& name, Do
       for (const auto& allowed : peer.allowed_ips) {
         nm_wireguard_peer_append_allowed_ip(row, allowed.c_str(), TRUE);
       }
-      if (peer.keepalive > 0) {
+      if (peer.keepalive > 0 && peer.keepalive <= 65535) {
         nm_wireguard_peer_set_persistent_keepalive(row, static_cast<guint16>(peer.keepalive));
       }
       nm_setting_wireguard_append_peer(wireguard, row);

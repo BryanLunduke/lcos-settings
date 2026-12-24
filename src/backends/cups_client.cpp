@@ -10,6 +10,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 
+#include "logic/atomic_file.hpp"
 #include "logic/sample.hpp"
 
 #include <algorithm>
@@ -525,7 +526,7 @@ std::string CupsClient::set_options(const std::string& name, const PrinterOption
   if (!new_ppd.empty()) {
     char upload[] = "/tmp/lcos-ppd-XXXXXX";
     const int fd = mkstemp(upload);
-    if (fd < 0 || write(fd, new_ppd.data(), new_ppd.size()) != static_cast<ssize_t>(new_ppd.size())) {
+    if (fd < 0 || !write_all_fd(fd, new_ppd)) {
       if (fd >= 0) {
         close(fd);
         unlink(upload);
@@ -661,7 +662,7 @@ std::string CupsClient::print_test_page(const std::string& name) {
   }
   const char* body =
       "LCOS Command Center\n\nThis is a printer test page.\nIf you can read this, the queue accepted the job.\n";
-  if (write(fd, body, std::strlen(body)) < 0) {
+  if (!write_all_fd(fd, body)) {
     close(fd);
     unlink(path);
     httpClose(http);

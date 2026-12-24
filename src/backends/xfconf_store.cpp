@@ -113,8 +113,8 @@ bool PropValue::same_as(const PropValue& other) const {
       if (doubles.size() != other.doubles.size()) {
         return false;
       }
-      for (std::size_t i = 0; i < doubles.size(); ++i) {
-        if (std::fabs(doubles[i] - other.doubles[i]) > 1e-6) {
+      for (std::size_t index = 0; index < doubles.size(); ++index) {
+        if (std::fabs(doubles[index] - other.doubles[index]) > 1e-6) {
           return false;
         }
       }

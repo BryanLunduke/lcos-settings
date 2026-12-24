@@ -379,9 +379,9 @@ AppearancePage::AppearancePage(XfconfStore& store)
     if (freeze_ > 0 || hinting_.get_active_id().empty()) {
       return;
     }
-    const std::string style = hinting_.get_active_id();
-    store_.set_string("xsettings", "/Xft/HintStyle", style);
-    store_.set_int("xsettings", "/Xft/Hinting", style == "hintnone" ? 0 : 1);
+    const std::string hint_style = hinting_.get_active_id();
+    store_.set_string("xsettings", "/Xft/HintStyle", hint_style);
+    store_.set_int("xsettings", "/Xft/Hinting", hint_style == "hintnone" ? 0 : 1);
   });
   rgba_.signal_changed().connect([this] {
     if (freeze_ > 0 || rgba_.get_active_id().empty()) {

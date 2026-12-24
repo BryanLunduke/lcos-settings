@@ -314,9 +314,9 @@ MousePage::MousePage(XfconfStore& store, PointerBackend& pointers)
     bool saw = current.empty();
     // TEST-PASS L40: never an empty menu; "System default" is the unset value.
     cursor_theme_.append(kSystemCursor, "System default");
-    for (const auto& theme : themes) {
-      cursor_theme_.append(theme.id, theme.name);
-      if (theme.id == current) {
+    for (const auto& cursor : themes) {
+      cursor_theme_.append(cursor.id, cursor.name);
+      if (cursor.id == current) {
         saw = true;
       }
     }

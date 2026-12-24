@@ -37,7 +37,7 @@ class PanelPage : public SettingsPage {
   struct Item {
     int id = 0;
     std::string name;
-    std::string title;
+    std::string title{};
   };
   void show_color_row(bool solid) {
     if (color_caption_ != nullptr) {

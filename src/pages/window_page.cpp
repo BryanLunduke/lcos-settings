@@ -164,13 +164,13 @@ WindowPage::WindowPage(XfconfStore& store, Gtk::Window& parent)
   button_summary_->set_xalign(0);
   title_buttons->pack_start(*button_summary_, Gtk::PACK_SHRINK);
   auto* columns = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 16));
-  auto make_side = [this](const char* caption, Gtk::ListBox& list, const char* across,
+  auto make_side = [this](const char* side_caption, Gtk::ListBox& list, const char* across,
                           const char* across_label) {
     auto* column = make_vbox(4);
-    auto* head = make_label(caption);
+    auto* head = make_label(side_caption);
     head->get_style_context()->add_class("lcos-faint");
     list.set_selection_mode(Gtk::SELECTION_SINGLE);
-    set_accessible_name(list, caption);
+    set_accessible_name(list, side_caption);
     auto* scroll = Gtk::manage(new Gtk::ScrolledWindow());
     scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
     scroll->set_shadow_type(Gtk::SHADOW_IN);

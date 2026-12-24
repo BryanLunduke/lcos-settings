@@ -2,7 +2,10 @@
 // Regression checks for the Command Center 1.1 audit.
 
 #include "logic/atomic_file.hpp"
+#include "logic/display_layout.hpp"
 #include "logic/helper_status.hpp"
+#include "logic/mime_files.hpp"
+#include "logic/network_model.hpp"
 #include "logic/process_io.hpp"
 #include "logic/system_model.hpp"
 
@@ -144,6 +147,113 @@ int run_audit_logic_tests() {
         "pkexec dismissal is recognized");
   check(!lcos::authentication_was_dismissed("Authentication was denied."),
         "a denied password is not treated as dismissal");
+
+  const std::string injected = lcos::autostart_desktop_text(
+      "Safe\nExec=/tmp/pwn", "note\rHidden=true", "ok\nName=evil", false, 0);
+  check(injected.find("\nExec=/tmp/pwn") == std::string::npos,
+        "autostart_desktop_text strips a newline that would inject Exec");
+  check(injected.find("\nHidden=true") == std::string::npos,
+        "autostart_desktop_text strips a carriage return that would inject Hidden");
+  check(injected.find("\nName=evil") == std::string::npos,
+        "autostart_desktop_text strips a newline that would inject Name");
+  check(injected.find("Name=SafeExec=/tmp/pwn\n") != std::string::npos,
+        "autostart_desktop_text keeps the sanitized name on one line");
+  check(injected.find("Exec=okName=evil\n") != std::string::npos,
+        "autostart_desktop_text keeps the sanitized command on one line");
+
+  const char* wg_ok =
+      "[Interface]\nPrivateKey = abc=\nAddress = 10.8.0.2/32\nListenPort = 51820\n"
+      "[Peer]\nPublicKey = def=\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n";
+  const lcos::VpnFile wg_good = lcos::parse_vpn_file(wg_ok, "tunnel.conf");
+  check(wg_good.kind == lcos::VpnKind::WireGuard, "a WireGuard file with in-range ports parses");
+  check(wg_good.wireguard.listen_port == 51820, "ListenPort 51820 is kept");
+  check(wg_good.wireguard.peers.size() == 1 && wg_good.wireguard.peers[0].keepalive == 25,
+        "PersistentKeepalive 25 is kept");
+  const lcos::VpnFile wg_zero = lcos::parse_vpn_file(
+      "[Interface]\nPrivateKey = abc=\nAddress = 10.8.0.2/32\nListenPort = 0\n"
+      "[Peer]\nPublicKey = def=\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 0\n",
+      "tunnel.conf");
+  check(wg_zero.kind == lcos::VpnKind::WireGuard, "ListenPort 0 and keepalive 0 stay valid");
+
+  const lcos::VpnFile wg_neg_port = lcos::parse_vpn_file(
+      "[Interface]\nPrivateKey = abc=\nAddress = 10.8.0.2/32\nListenPort = -1\n"
+      "[Peer]\nPublicKey = def=\nAllowedIPs = 0.0.0.0/0\n",
+      "tunnel.conf");
+  check(wg_neg_port.kind == lcos::VpnKind::Unknown, "a negative WireGuard ListenPort is rejected");
+  check(wg_neg_port.error.find("listen port") != std::string::npos,
+        "a negative ListenPort reports a parse error");
+  const lcos::VpnFile wg_big_port = lcos::parse_vpn_file(
+      "[Interface]\nPrivateKey = abc=\nAddress = 10.8.0.2/32\nListenPort = 65536\n"
+      "[Peer]\nPublicKey = def=\nAllowedIPs = 0.0.0.0/0\n",
+      "tunnel.conf");
+  check(wg_big_port.kind == lcos::VpnKind::Unknown, "ListenPort above 65535 is rejected");
+  const lcos::VpnFile wg_neg_keep = lcos::parse_vpn_file(
+      "[Interface]\nPrivateKey = abc=\nAddress = 10.8.0.2/32\n"
+      "[Peer]\nPublicKey = def=\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = -5\n",
+      "tunnel.conf");
+  check(wg_neg_keep.kind == lcos::VpnKind::Unknown, "a negative PersistentKeepalive is rejected");
+  check(wg_neg_keep.error.find("keepalive") != std::string::npos,
+        "a negative PersistentKeepalive reports a parse error");
+  const lcos::VpnFile wg_big_keep = lcos::parse_vpn_file(
+      "[Interface]\nPrivateKey = abc=\nAddress = 10.8.0.2/32\n"
+      "[Peer]\nPublicKey = def=\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 70000\n",
+      "tunnel.conf");
+  check(wg_big_keep.kind == lcos::VpnKind::Unknown, "PersistentKeepalive above 65535 is rejected");
+
+  const std::string ini = "[Default Applications]\ntext/html=firefox.desktop\n";
+  const std::string injected_ini = lcos::ini_assign(
+      ini, "Default Applications", "text/html", "evil.desktop\ntext/plain=pwn.desktop");
+  check(injected_ini == ini, "ini_assign rejects a value that contains a newline");
+  const std::string injected_key =
+      lcos::ini_assign(ini, "Default Applications", "text/html\nX-Injected", "x.desktop");
+  check(injected_key == ini, "ini_assign rejects a key that contains a newline");
+  const std::string injected_group =
+      lcos::ini_assign(ini, "Default Applications]\n[Evil", "text/html", "x.desktop");
+  check(injected_group == ini, "ini_assign rejects a group that contains a newline");
+  const std::string assigned =
+      lcos::ini_assign(ini, "Added Associations", "text/html", "firefox.desktop;");
+  check(lcos::ini_lookup(assigned, "Added Associations", "text/html") == "firefox.desktop;",
+        "ini_assign still writes a normal key");
+
+  const std::string duplicated =
+      "LANG=en_US.UTF-8\nLANG=de_DE.UTF-8\nLC_TIME=en_GB.UTF-8\nLC_TIME=fr_FR.UTF-8\nLANGUAGE=en\n";
+  const std::string deduped =
+      lcos::locale_file_with_values(duplicated, "C.UTF-8", "ja_JP.UTF-8", "", "");
+  int lang_lines = 0;
+  int time_lines = 0;
+  std::string locale_line;
+  for (std::size_t i = 0; i <= deduped.size(); ++i) {
+    if (i == deduped.size() || deduped[i] == '\n') {
+      if (locale_line.compare(0, 5, "LANG=") == 0) {
+        ++lang_lines;
+      }
+      if (locale_line.compare(0, 8, "LC_TIME=") == 0) {
+        ++time_lines;
+      }
+      locale_line.clear();
+    } else {
+      locale_line.push_back(deduped[i]);
+    }
+  }
+  check(lang_lines == 1, "locale_file_with_values keeps one LANG line");
+  check(time_lines == 1, "locale_file_with_values keeps one LC_TIME line");
+  check(deduped.find("LANG=C.UTF-8") != std::string::npos, "the remaining LANG line is the new value");
+  check(deduped.find("LC_TIME=ja_JP.UTF-8") != std::string::npos,
+        "the remaining LC_TIME line is the new value");
+  check(deduped.find("LANGUAGE=en") != std::string::npos, "unrelated locale keys stay");
+
+  int width = 0;
+  int height = 0;
+  check(lcos::parse_resolution("1920x1080", width, height) && width == 1920 && height == 1080,
+        "parse_resolution accepts a plain WIDTHxHEIGHT");
+  check(lcos::parse_resolution(" 1920x1080 ", width, height) && width == 1920 && height == 1080,
+        "parse_resolution trims surrounding whitespace");
+  check(!lcos::parse_resolution("1920x1080;rm -rf /", width, height),
+        "parse_resolution rejects trailing garbage");
+  check(!lcos::parse_resolution("1920x1080i", width, height),
+        "parse_resolution rejects a trailing marker");
+  check(!lcos::parse_resolution("1920x1080 extra", width, height),
+        "parse_resolution rejects a trailing word");
 
   const char* control = g_getenv("LCOS_SOURCE_ROOT");
   if (control != nullptr) {

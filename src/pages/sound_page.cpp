@@ -409,9 +409,9 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
     if (device == nullptr) {
       return;
     }
-    if (const PaCard* card = card_for(device->card)) {
+    if (const PaCard* selected_card = card_for(device->card)) {
       touch(SoundField::Profile);
-      pulse_.set_card_profile(card->index, profile_.get_active_id());
+      pulse_.set_card_profile(selected_card->index, profile_.get_active_id());
     }
   });
   output_volume_.signal_button_press_event().connect([this](GdkEventButton*) {
@@ -1635,8 +1635,8 @@ void SoundPage::update_captures() {
           return;
         }
         const std::string wanted = row_at->second.device->get_active_id();
-        for (const auto& live : pulse_.state().captures) {
-          if (live.index == index && source_name_for(live.source) == wanted) {
+        for (const auto& stream : pulse_.state().captures) {
+          if (stream.index == index && source_name_for(stream.source) == wanted) {
             return;
           }
         }

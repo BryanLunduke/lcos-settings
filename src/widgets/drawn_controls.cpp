@@ -217,10 +217,10 @@ void animate_switch(Gtk::Switch& sw) {
     if (state == nullptr) {
       return G_SOURCE_REMOVE;
     }
-    const double target = widget->get_active() ? 1.0 : 0.0;
-    state->shown += (target - state->shown) * 0.45;
-    if (std::fabs(state->shown - target) < 0.02) {
-      state->shown = target;
+    const double goal = widget->get_active() ? 1.0 : 0.0;
+    state->shown += (goal - state->shown) * 0.45;
+    if (std::fabs(state->shown - goal) < 0.02) {
+      state->shown = goal;
       state->timer = 0;
       widget->queue_draw();
       return G_SOURCE_REMOVE;
