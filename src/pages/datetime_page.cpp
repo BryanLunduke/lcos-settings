@@ -99,6 +99,7 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
   zone_box->pack_start(*zone_now_, Gtk::PACK_SHRINK);
   zone_box->pack_start(search_, Gtk::PACK_SHRINK);
   auto* zone_scroll = Gtk::manage(new Gtk::ScrolledWindow());
+  zone_scroll_ = zone_scroll;
   prepare_page_scroll(*zone_scroll);
   zone_scroll->set_shadow_type(Gtk::SHADOW_IN);
   zone_scroll->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
@@ -147,14 +148,21 @@ DateTimePage::DateTimePage(XfconfStore& store, PrivSession& session, Gtk::Window
 
   search_.signal_changed().connect([this] { show_zones(); });
   zones_view_.signal_map().connect([this] {
-    if (!pending_scroll_.empty()) {
-      const Gtk::TreeModel::Path path = pending_scroll_;
-      pending_scroll_ = Gtk::TreeModel::Path();
-      zones_view_.scroll_to_row(path, 0.0);
+    if (!pending_scroll_.empty() || !zone_placed_) {
+      ensure_selected_zone_visible();
+    }
+  });
+  // Scroll after the final layout allocation so the selected row is fully
+  // on screen at 1100×720, 1024×768, and scale 2. A later visit leaves the
+  // user's scroll position alone.
+  zones_view_.signal_size_allocate().connect([this](Gtk::Allocation&) {
+    fit_zone_viewport();
+    if (!pending_scroll_.empty() || !zone_placed_) {
+      ensure_selected_zone_visible();
+    } else {
       snap_zone_rows();
     }
   });
-  zones_view_.signal_size_allocate().connect([this](Gtk::Allocation&) { snap_zone_rows(); });
   auto apply_selected = [this] {
     auto iter = zones_view_.get_selection()->get_selected();
     if (!iter) {
@@ -374,25 +382,143 @@ void DateTimePage::show_zones() {
 // pending scroll in a hidden GtkTreeView kept the window repainting about 20
 // times a second for the rest of the session.
 void DateTimePage::scroll_to_zone(const Gtk::TreeModel::iterator& row) {
-  const Gtk::TreeModel::Path path = zone_store_->get_path(row);
-  if (!zones_view_.get_mapped()) {
-    pending_scroll_ = path;
-    return;
-  }
-  pending_scroll_ = Gtk::TreeModel::Path();
-  // Align the chosen zone to the top of the list so the first visible row
-  // is never cut in half. Centering with 0.5 left a partial row above it.
-  zones_view_.scroll_to_row(path, 0.0);
-  snap_zone_rows();
+  pending_scroll_ = zone_store_->get_path(row);
+  zone_placed_ = false;
+  scroll_tries_ = 0;
   zone_snap_idle_.disconnect();
+  // Retry until the list is realized and allocated. A timeout that ran
+  // while the page was still hidden used to drop the pending scroll, so
+  // the later visit left UTC off-screen.
   zone_snap_idle_ = Glib::signal_timeout().connect(
       sigc::track_obj(
           [this] {
-            snap_zone_rows();
-            return false;
+            ++scroll_tries_;
+            ensure_selected_zone_visible();
+            if (pending_scroll_.empty() && zone_placed_) {
+              return false;
+            }
+            return scroll_tries_ < 40;
           },
           *this),
-      80);
+      50);
+  if (zones_view_.get_mapped() && zones_view_.get_realized() &&
+      zones_view_.get_allocated_height() >= 8) {
+    ensure_selected_zone_visible();
+  }
+}
+
+void DateTimePage::ensure_selected_zone_visible() {
+  Gtk::TreeModel::Path path = pending_scroll_;
+  if (path.empty()) {
+    auto iter = zones_view_.get_selection()->get_selected();
+    if (!iter) {
+      return;
+    }
+    path = zone_store_->get_path(iter);
+  }
+  if (path.empty()) {
+    return;
+  }
+  if (!zones_view_.get_mapped() || !zones_view_.get_realized() ||
+      zones_view_.get_column(0) == nullptr || zones_view_.get_allocated_height() < 8) {
+    pending_scroll_ = path;
+    return;
+  }
+  fit_zone_viewport();
+  // Align the chosen zone to the top of the list so the first visible row
+  // is never cut in half. Centering with 0.5 left a partial row above it.
+  zones_view_.scroll_to_row(path, 0.0);
+  Gdk::Rectangle area;
+  zones_view_.get_background_area(path, *zones_view_.get_column(0), area);
+  int tree_x = 0;
+  int tree_y = 0;
+  zones_view_.convert_bin_window_to_tree_coords(area.get_x(), area.get_y(), tree_x, tree_y);
+  if (auto adj = zones_view_.get_vadjustment()) {
+    Gdk::Rectangle vis;
+    zones_view_.get_visible_rect(vis);
+    const int view_h = vis.get_height() > 0 ? vis.get_height() : 240;
+    const int row_h = std::max(1, area.get_height());
+    const double max_value = std::max(adj->get_lower(), adj->get_upper() - adj->get_page_size());
+    double target = static_cast<double>(tree_y);
+    // If the row cannot sit at the top, park it fully inside the bottom.
+    if (target > max_value) {
+      target = std::max(adj->get_lower(), static_cast<double>(tree_y + row_h - view_h));
+    }
+    adj->set_value(std::min(max_value, std::max(adj->get_lower(), target)));
+    Gdk::Rectangle placed;
+    zones_view_.get_background_area(path, *zones_view_.get_column(0), placed);
+    zones_view_.get_visible_rect(vis);
+    const int placed_h = vis.get_height() > 0 ? vis.get_height() : view_h;
+    if (placed.get_height() > 0 && placed.get_y() + placed.get_height() > placed_h) {
+      adj->set_value(std::min(max_value, adj->get_value() + (placed.get_y() + placed.get_height() - placed_h)));
+    }
+    // GtkTreeView snaps the adjustment to a row boundary. The last zone
+    // (UTC) then sits a few pixels past the bottom. Park at the true end
+    // so that row is fully inside the viewport.
+    zones_view_.get_background_area(path, *zones_view_.get_column(0), placed);
+    zones_view_.get_visible_rect(vis);
+    const int again_h = vis.get_height() > 0 ? vis.get_height() : placed_h;
+    if (placed.get_height() > 0 && placed.get_y() + placed.get_height() > again_h) {
+      adj->set_value(max_value);
+    }
+  }
+  snap_zone_rows();
+  Gtk::TreeModel::Path vis_start;
+  Gtk::TreeModel::Path vis_end;
+  const bool ranged = zones_view_.get_visible_range(vis_start, vis_end) && !vis_start.empty();
+  Gdk::Rectangle cell;
+  zones_view_.get_background_area(path, *zones_view_.get_column(0), cell);
+  Gdk::Rectangle vis;
+  zones_view_.get_visible_rect(vis);
+  const int view_h = vis.get_height() > 0 ? vis.get_height() : zones_view_.get_allocated_height();
+  const bool visible = ranged && path >= vis_start && path <= vis_end && cell.get_height() > 0 &&
+                       cell.get_y() >= 0 && cell.get_y() + cell.get_height() <= view_h;
+  if (!visible) {
+    pending_scroll_ = path;
+    zone_placed_ = false;
+    return;
+  }
+  pending_scroll_ = Gtk::TreeModel::Path();
+  zone_placed_ = true;
+}
+
+void DateTimePage::fit_zone_viewport() {
+  if (zone_scroll_ == nullptr || !zones_view_.get_mapped() || zones_view_.get_column(0) == nullptr) {
+    return;
+  }
+  Gtk::TreeModel::Path probe;
+  Gtk::TreeModel::Path end;
+  if (!zones_view_.get_visible_range(probe, end) || probe.empty()) {
+    if (!zone_store_ || zone_store_->children().empty()) {
+      return;
+    }
+    probe = Gtk::TreeModel::Path("0");
+  }
+  Gdk::Rectangle cell;
+  zones_view_.get_background_area(probe, *zones_view_.get_column(0), cell);
+  const int row_h = cell.get_height();
+  if (row_h < 8) {
+    return;
+  }
+  Gdk::Rectangle vis;
+  zones_view_.get_visible_rect(vis);
+  const int view_h = vis.get_height();
+  if (view_h < row_h) {
+    return;
+  }
+  const int rem = view_h % row_h;
+  if (rem == 0) {
+    return;
+  }
+  // A viewport that is not a whole number of rows always clips either the
+  // first visible row or the last one (UTC). Trim the leftover pixels.
+  const int next = std::max(row_h, zone_scroll_->get_allocated_height() - rem);
+  int min_w = -1;
+  int min_h = -1;
+  zone_scroll_->get_size_request(min_w, min_h);
+  if (min_h != next) {
+    zone_scroll_->set_size_request(-1, next);
+  }
 }
 
 void DateTimePage::snap_zone_rows() {
@@ -414,8 +540,23 @@ void DateTimePage::snap_zone_rows() {
   if (!adjustment) {
     return;
   }
-  adjustment->set_value(std::max(adjustment->get_lower(),
-                                 adjustment->get_value() + static_cast<double>(cell.get_y())));
+  const double snapped =
+      std::max(adjustment->get_lower(), adjustment->get_value() + static_cast<double>(cell.get_y()));
+  // Keep the selected zone fully visible. Snapping the first row used to
+  // push UTC back under the bottom edge of the list.
+  if (auto selected = zones_view_.get_selection()->get_selected()) {
+    const Gtk::TreeModel::Path path = zone_store_->get_path(selected);
+    Gdk::Rectangle chosen;
+    zones_view_.get_background_area(path, *zones_view_.get_column(0), chosen);
+    Gdk::Rectangle vis;
+    zones_view_.get_visible_rect(vis);
+    const int view_h = vis.get_height() > 0 ? vis.get_height() : zones_view_.get_allocated_height();
+    const double delta = snapped - adjustment->get_value();
+    if (chosen.get_height() > 0 && chosen.get_y() + chosen.get_height() - delta > view_h) {
+      return;
+    }
+  }
+  adjustment->set_value(snapped);
 }
 
 void DateTimePage::load_clock() {
@@ -526,10 +667,23 @@ void DateTimePage::on_page_shown() {
   if (zone_now_ != nullptr) {
     zone_now_->set_text("Current time zone: " + current_zone());
   }
+  // The page may have been built while another category was showing. Place
+  // the selected zone once the list is on screen, unless a later visit is
+  // restoring the user's own scroll position.
+  if (!zone_placed_) {
+    if (auto iter = zones_view_.get_selection()->get_selected()) {
+      scroll_to_zone(iter);
+    }
+  }
   zones_idle_.disconnect();
   zones_idle_ = Glib::signal_idle().connect(sigc::track_obj(
       [this] {
         show_zones();
+        if (!zone_placed_) {
+          if (auto iter = zones_view_.get_selection()->get_selected()) {
+            scroll_to_zone(iter);
+          }
+        }
         return false;
       },
       *this));

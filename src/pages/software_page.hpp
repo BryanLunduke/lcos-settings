@@ -26,7 +26,12 @@ class SoftwarePage : public SettingsPage {
       "Preferred helpers, and the default application for each file type.";
   Glib::ustring title() const override { return kTitle; }
   Glib::ustring summary() const override { return kSummary; }
+  bool has_pending() const override;
+  bool commit_pending() override;
   void revert_page() override;
+  bool discard_pending() override;
+  std::string pending_detail() const override;
+  void reload_from_store() override;
   int screenshot_count() const override { return 2; }
   void prepare_screenshot(int index) override;
   std::string screenshot_suffix(int index) const override;

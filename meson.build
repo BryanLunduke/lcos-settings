@@ -59,6 +59,7 @@ logic_lib = static_library(
     'src/logic/notify_log.cpp',
     'src/logic/locales.cpp',
     'src/logic/atomic_file.cpp',
+    'src/logic/process_io.cpp',
     'src/logic/helper_status.cpp',
     'src/logic/advanced_tools.cpp',
     'src/logic/font_spec.cpp',
@@ -193,7 +194,7 @@ test(
   run_session,
   args: [ui_tests],
   env: ['LCOS_XVFB_SCREEN=1920x1200x24'],
-  timeout: 240,
+  timeout: 480,
 )
 
 service_tests = executable(

@@ -121,6 +121,8 @@ class PulseClient {
   static constexpr unsigned kPeakRate = 10;
   void set_card_profile(std::uint32_t index, const std::string& profile);
 
+  bool callbacks_ok() const;
+
   // Used by the callbacks in the implementation file.
   void on_ready();
   void on_failed(const std::string& message);
@@ -132,10 +134,13 @@ class PulseClient {
   void add_card(PaCard card);
   void note_peak(float level);
   void list_finished();
+  void track_op(void* operation);
 
  private:
   void refresh();
   void close_peak_stream();
+  void prune_ops();
+  void cancel_ops();
   const PaDevice* find_sink(std::uint32_t index) const;
   const PaDevice* find_source(std::uint32_t index) const;
   const PaInput* find_input(std::uint32_t index) const;

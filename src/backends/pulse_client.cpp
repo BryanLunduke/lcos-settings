@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstring>
 #include <utility>
+#include <vector>
 
 namespace lcos {
 namespace {
@@ -29,7 +30,15 @@ void unref_op(pa_operation* operation) {
   }
 }
 
+bool client_alive(void* user) {
+  auto* self = static_cast<PulseClient*>(user);
+  return self != nullptr && self->callbacks_ok();
+}
+
 void sink_cb(pa_context*, const pa_sink_info* info, int eol, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   auto* self = static_cast<PulseClient*>(user);
   if (eol != 0) {
     self->list_finished();
@@ -71,6 +80,9 @@ void sink_cb(pa_context*, const pa_sink_info* info, int eol, void* user) {
 }
 
 void source_cb(pa_context*, const pa_source_info* info, int eol, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   auto* self = static_cast<PulseClient*>(user);
   if (eol != 0) {
     self->list_finished();
@@ -115,6 +127,9 @@ void source_cb(pa_context*, const pa_source_info* info, int eol, void* user) {
 }
 
 void input_cb(pa_context*, const pa_sink_input_info* info, int eol, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   auto* self = static_cast<PulseClient*>(user);
   if (eol != 0) {
     self->list_finished();
@@ -146,6 +161,9 @@ void input_cb(pa_context*, const pa_sink_input_info* info, int eol, void* user) 
 }
 
 void capture_cb(pa_context* context, const pa_source_output_info* info, int eol, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   auto* self = static_cast<PulseClient*>(user);
   if (eol != 0) {
     self->list_finished();
@@ -182,6 +200,9 @@ void capture_cb(pa_context* context, const pa_source_output_info* info, int eol,
 }
 
 void peak_cb(pa_stream* stream, size_t, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   auto* self = static_cast<PulseClient*>(user);
   const void* data = nullptr;
   size_t bytes = 0;
@@ -202,6 +223,9 @@ void peak_cb(pa_stream* stream, size_t, void* user) {
 }
 
 void card_cb(pa_context*, const pa_card_info* info, int eol, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   auto* self = static_cast<PulseClient*>(user);
   if (eol != 0) {
     self->list_finished();
@@ -236,6 +260,9 @@ void card_cb(pa_context*, const pa_card_info* info, int eol, void* user) {
 }
 
 void server_cb(pa_context*, const pa_server_info* info, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   auto* self = static_cast<PulseClient*>(user);
   if (info != nullptr) {
     self->note_server(info->default_sink_name != nullptr ? info->default_sink_name : "",
@@ -245,17 +272,23 @@ void server_cb(pa_context*, const pa_server_info* info, void* user) {
 }
 
 void subscribe_cb(pa_context*, pa_subscription_event_type_t, uint32_t, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   static_cast<PulseClient*>(user)->on_ready();
 }
 
 void state_cb(pa_context* context, void* user) {
+  if (!client_alive(user)) {
+    return;
+  }
   auto* self = static_cast<PulseClient*>(user);
   switch (pa_context_get_state(context)) {
     case PA_CONTEXT_READY:
       pa_context_set_subscribe_callback(context, subscribe_cb, self);
-      unref_op(pa_context_subscribe(context,
-                                    static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_ALL),
-                                    nullptr, nullptr));
+      self->track_op(pa_context_subscribe(context,
+                                          static_cast<pa_subscription_mask_t>(PA_SUBSCRIPTION_MASK_ALL),
+                                          nullptr, nullptr));
       self->on_ready();
       break;
     case PA_CONTEXT_FAILED:
@@ -292,11 +325,57 @@ struct PulseClient::Impl {
   pa_context* context = nullptr;
   pa_stream* peak = nullptr;
   std::string peak_source;
+  std::vector<pa_operation*> ops;
+  bool alive = true;
+  unsigned generation = 1;
 };
 
 PulseClient::PulseClient() : impl_(new Impl) {}
 
+bool PulseClient::callbacks_ok() const { return impl_ != nullptr && impl_->alive; }
+
+void PulseClient::track_op(void* operation) {
+  prune_ops();
+  if (operation == nullptr || impl_ == nullptr) {
+    return;
+  }
+  impl_->ops.push_back(static_cast<pa_operation*>(operation));
+}
+
+void PulseClient::prune_ops() {
+  if (impl_ == nullptr) {
+    return;
+  }
+  auto& ops = impl_->ops;
+  for (auto it = ops.begin(); it != ops.end();) {
+    pa_operation* operation = *it;
+    if (operation == nullptr || pa_operation_get_state(operation) != PA_OPERATION_RUNNING) {
+      unref_op(operation);
+      it = ops.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void PulseClient::cancel_ops() {
+  if (impl_ == nullptr) {
+    return;
+  }
+  for (pa_operation* operation : impl_->ops) {
+    if (operation == nullptr) {
+      continue;
+    }
+    pa_operation_cancel(operation);
+    pa_operation_unref(operation);
+  }
+  impl_->ops.clear();
+}
+
 PulseClient::~PulseClient() {
+  impl_->alive = false;
+  ++impl_->generation;
+  cancel_ops();
   close_peak_stream();
   if (impl_->context != nullptr) {
     // Drop callbacks before disconnect so a synchronous TERMINATED event
@@ -320,6 +399,7 @@ void PulseClient::connect() {
       return;
     }
     close_peak_stream();
+    cancel_ops();
     pa_context_set_state_callback(impl_->context, nullptr, nullptr);
     pa_context_set_subscribe_callback(impl_->context, nullptr, nullptr);
     pa_context_unref(impl_->context);
@@ -327,6 +407,7 @@ void PulseClient::connect() {
     pending_ = 0;
     refreshing_ = false;
     refresh_again_ = false;
+    ++impl_->generation;
     if (impl_->loop != nullptr) {
       pa_glib_mainloop_free(impl_->loop);
       impl_->loop = nullptr;
@@ -382,6 +463,7 @@ void PulseClient::list_finished() {
   incoming_.error.clear();
   state_ = incoming_;
   refreshing_ = false;
+  prune_ops();
   changed.emit();
   if (refresh_again_) {
     refresh_again_ = false;
@@ -401,12 +483,12 @@ void PulseClient::refresh() {
   refreshing_ = true;
   incoming_ = {};
   pending_ = 6;
-  unref_op(pa_context_get_server_info(impl_->context, server_cb, this));
-  unref_op(pa_context_get_sink_info_list(impl_->context, sink_cb, this));
-  unref_op(pa_context_get_source_info_list(impl_->context, source_cb, this));
-  unref_op(pa_context_get_sink_input_info_list(impl_->context, input_cb, this));
-  unref_op(pa_context_get_source_output_info_list(impl_->context, capture_cb, this));
-  unref_op(pa_context_get_card_info_list(impl_->context, card_cb, this));
+  track_op(pa_context_get_server_info(impl_->context, server_cb, this));
+  track_op(pa_context_get_sink_info_list(impl_->context, sink_cb, this));
+  track_op(pa_context_get_source_info_list(impl_->context, source_cb, this));
+  track_op(pa_context_get_sink_input_info_list(impl_->context, input_cb, this));
+  track_op(pa_context_get_source_output_info_list(impl_->context, capture_cb, this));
+  track_op(pa_context_get_card_info_list(impl_->context, card_cb, this));
 }
 
 const PaDevice* PulseClient::find_sink(std::uint32_t index) const {

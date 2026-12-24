@@ -244,6 +244,9 @@ void Application::on_startup() {
   std::string error;
   if (!store_.init(&error)) {
     g_warning("xfconf: %s", error.c_str());
+    // Pages keep working from fallbacks. Channel traffic is skipped while
+    // the store is unavailable, so a missing xfconf daemon does not print
+    // GLib-GObject or GIO criticals.
   }
   g_unix_signal_add(SIGTERM, &Application::on_unix_signal, this);
   g_unix_signal_add(SIGHUP, &Application::on_unix_signal, this);

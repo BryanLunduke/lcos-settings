@@ -17,6 +17,8 @@
 #include <gtkmm/sizegroup.h>
 #include <gtkmm/widget.h>
 
+#include <sigc++/connection.h>
+
 #include <cstdint>
 #include <map>
 #include <string>
@@ -165,6 +167,8 @@ class SoundPage : public SettingsPage {
   Gtk::CheckButton event_sounds_;
   Gtk::CheckButton input_feedback_;
   Gtk::ComboBoxText sound_theme_;
+  sigc::connection pulse_changed_;
+  sigc::connection pulse_peak_;
 };
 
 }  // namespace lcos

@@ -37,6 +37,13 @@ bool replace_regular_file(const std::string& path, const std::string& data,
 // be written, including a short write that stops before the end.
 bool write_all_fd(int fd, const std::string& data);
 
+// Replaces `path` with a symlink to `target` without ever leaving `path`
+// missing: a temporary symlink is created beside it and rename()d over the
+// destination. The previous symlink stays in place when the swap cannot
+// finish. The temporary name is `.<basename>.lcos-tmp.XXXXXX` in the same
+// directory (for /etc/localtime, /etc/.localtime.lcos-tmp.XXXXXX).
+bool replace_symlink(const std::string& path, const std::string& target, std::string* error);
+
 }  // namespace lcos
 
 #endif

@@ -4,6 +4,7 @@
 // or placed on a command line.
 
 #include "logic/atomic_file.hpp"
+#include "logic/process_io.hpp"
 #include "logic/system_model.hpp"
 
 #include <crypt.h>
@@ -93,13 +94,13 @@ bool run_command(const std::vector<std::string>& args, const std::string& input)
     const bool wrote_all = lcos::write_all_fd(pipes[1], input);
     close(pipes[1]);
     int status = 0;
-    if (waitpid(pid, &status, 0) < 0) {
+    if (lcos::waitpid_retry(pid, &status, 0) < 0) {
       return false;
     }
     return wrote_all && WIFEXITED(status) && WEXITSTATUS(status) == 0;
   }
   int status = 0;
-  if (waitpid(pid, &status, 0) < 0) {
+  if (lcos::waitpid_retry(pid, &status, 0) < 0) {
     return false;
   }
   return WIFEXITED(status) && WEXITSTATUS(status) == 0;
@@ -252,11 +253,11 @@ bool run_cancellable(const std::vector<std::string>& args) {
         }
       }
     }
-    const pid_t got = waitpid(pid, &status, watch_stdin ? WNOHANG : 0);
+    const pid_t got = lcos::waitpid_retry(pid, &status, watch_stdin ? WNOHANG : 0);
     if (got == pid) {
       break;
     }
-    if (got < 0 && errno != EINTR) {
+    if (got < 0) {
       g_locale_child = -1;
       return false;
     }
@@ -553,9 +554,9 @@ void action_timezone(const std::string& token, const std::string& name) {
   }
   remember_file(token, "timezone", "/etc/timezone");
   write_file("/etc/timezone", zone + "\n", 0644);
-  unlink("/etc/localtime");
-  if (symlink(("/usr/share/zoneinfo/" + zone).c_str(), "/etc/localtime") != 0) {
-    fail("could not set the time zone");
+  std::string link_error;
+  if (!lcos::replace_symlink("/etc/localtime", "/usr/share/zoneinfo/" + zone, &link_error)) {
+    fail(link_error.empty() ? "could not set the time zone" : link_error);
   }
 }
 
@@ -627,45 +628,8 @@ void action_ntp(const std::string& token, const std::string& state) {
 }
 
 std::string capture_command(const std::vector<std::string>& args) {
-  if (args.empty()) {
-    return {};
-  }
-  int pipes[2] = {-1, -1};
-  if (pipe(pipes) != 0) {
-    return {};
-  }
-  const pid_t pid = fork();
-  if (pid < 0) {
-    close(pipes[0]);
-    close(pipes[1]);
-    return {};
-  }
-  if (pid == 0) {
-    dup2(pipes[1], STDOUT_FILENO);
-    close(pipes[0]);
-    close(pipes[1]);
-    std::vector<char*> argv;
-    for (const auto& arg : args) {
-      argv.push_back(const_cast<char*>(arg.c_str()));
-    }
-    argv.push_back(nullptr);
-    execvp(argv[0], argv.data());
-    _exit(127);
-  }
-  close(pipes[1]);
-  std::string output;
-  char buffer[512];
-  while (true) {
-    const ssize_t n = read(pipes[0], buffer, sizeof(buffer));
-    if (n <= 0) {
-      break;
-    }
-    output.append(buffer, buffer + n);
-  }
-  close(pipes[0]);
-  int status = 0;
-  waitpid(pid, &status, 0);
-  return output;
+  const lcos::CaptureResult captured = lcos::capture_command(args);
+  return captured.ok ? captured.output : std::string();
 }
 
 bool builtin_locale(const std::string& name) {

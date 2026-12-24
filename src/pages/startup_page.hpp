@@ -28,6 +28,8 @@ class StartupPage : public SettingsPage {
   bool has_pending() const override;
   bool commit_pending() override;
   void revert_page() override;
+  void on_page_shown() override;
+  void reload_from_store() override;
   int screenshot_count() const override { return 2; }
   void prepare_screenshot(int index) override;
   std::string screenshot_suffix(int index) const override;

@@ -16,6 +16,8 @@
 #include <gtkmm/spinbutton.h>
 #include <gtkmm/stack.h>
 
+#include <sigc++/connection.h>
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -25,6 +27,7 @@ namespace lcos {
 class PowerPage : public SettingsPage {
  public:
   PowerPage(XfconfStore& store, XrandrBackend& randr);
+  ~PowerPage() override;
 
   // Also read by the sidebar and search before the page is built.
   static constexpr const char* kTitle = "Power";
@@ -57,6 +60,7 @@ class PowerPage : public SettingsPage {
   std::string selected_device_;
   int freeze_ = 0;
   std::vector<std::function<void()>> reloaders_;
+  sigc::connection upower_changed_;
 };
 
 }  // namespace lcos

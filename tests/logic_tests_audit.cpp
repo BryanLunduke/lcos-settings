@@ -3,12 +3,15 @@
 
 #include "logic/atomic_file.hpp"
 #include "logic/helper_status.hpp"
+#include "logic/process_io.hpp"
 #include "logic/system_model.hpp"
 
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <signal.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <fstream>
@@ -94,6 +97,47 @@ int run_audit_logic_tests() {
     check(n == 12 && std::string(buffer, static_cast<std::size_t>(n)) == "user:secret\n",
           "the helper payload arrives intact");
     close(pipes[0]);
+  }
+
+  {
+    const std::string link_dir = temp_dir();
+    check(!link_dir.empty(), "symlink temp dir");
+    const std::string dest = link_dir + "/localtime";
+    check(symlink("/usr/share/zoneinfo/UTC", dest.c_str()) == 0, "seed localtime symlink");
+    std::string error;
+    check(lcos::replace_symlink(dest, "/usr/share/zoneinfo/Etc/UTC", &error),
+          "replace_symlink swaps the destination");
+    char target[256] = {};
+    const ssize_t n = readlink(dest.c_str(), target, sizeof(target) - 1);
+    check(n > 0 && std::string(target, static_cast<std::size_t>(n)) == "/usr/share/zoneinfo/Etc/UTC",
+          "replace_symlink leaves the new target in place");
+    struct stat st {};
+    check(lstat(dest.c_str(), &st) == 0 && S_ISLNK(st.st_mode),
+          "replace_symlink never leaves the destination missing");
+    g_unlink(dest.c_str());
+    g_rmdir(link_dir.c_str());
+  }
+
+  {
+    const pid_t child = fork();
+    check(child >= 0, "fork for waitpid_retry");
+    if (child == 0) {
+      _exit(0);
+    }
+    int status = 0;
+    const pid_t waited = lcos::waitpid_retry(child, &status, 0);
+    check(waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0,
+          "waitpid_retry reaps a finished child");
+  }
+
+  {
+    const lcos::CaptureResult captured = lcos::capture_command({"printf", "locale-a\\n"});
+    check(captured.ok && captured.output.find("locale-a") != std::string::npos,
+          "capture_command reads a short command");
+    const lcos::CaptureResult missing = lcos::capture_command({"lcos-no-such-capture-command"});
+    check(!missing.ok, "capture_command fails when the program cannot run");
+    const lcos::CaptureResult capped = lcos::capture_command({"yes", "overflow"}, 64);
+    check(!capped.ok, "capture_command fails when output exceeds the size cap");
   }
 
   check(lcos::authentication_was_dismissed("Authentication was dismissed."),

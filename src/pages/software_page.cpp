@@ -192,6 +192,10 @@ SoftwarePage::SoftwarePage() {
   form.add(_("Mail reader"), mail_);
   form.add(_("File manager"), files_);
   form.add(_("Terminal emulator"), terminal_);
+  set_accessible_name(browser_, "Web browser");
+  set_accessible_name(mail_, "Mail reader");
+  set_accessible_name(files_, "File manager");
+  set_accessible_name(terminal_, "Terminal emulator");
   // A note inside the card, styled like the notes on the other pages.
   form.add_full(*make_note(
       _("These programs open web links, email addresses, folders, and terminal windows for every application.")));
@@ -280,10 +284,12 @@ SoftwarePage::SoftwarePage() {
       }
       if (!save_files()) {
         load_helpers();
+        pending_changed.emit();
         return;
       }
       rebuild_mime_rows();
       refill_mime_view();
+      pending_changed.emit();
     });
   };
   wire(browser_, "WebBrowser", kWebWrapper, &web_mimes_);
@@ -293,6 +299,7 @@ SoftwarePage::SoftwarePage() {
 }
 
 void SoftwarePage::load_helpers() {
+  helpers_.clear();
   std::set<std::string> seen;
   auto consider = [&](const std::string& path) {
     const auto slash = path.find_last_of('/');
@@ -637,10 +644,31 @@ void SoftwarePage::choose_mime_default() {
     mime_text_ = read_optional(mime_path_, &mime_existed_);
     rebuild_mime_rows();
     refill_mime_view();
+    pending_changed.emit();
     return;
   }
   rebuild_mime_rows();
   refill_mime_view();
+  pending_changed.emit();
+}
+
+bool SoftwarePage::has_pending() const {
+  return helpers_text_ != helpers_original_ || mime_text_ != mime_original_;
+}
+
+bool SoftwarePage::commit_pending() {
+  if (!has_pending()) {
+    return true;
+  }
+  if (!save_files()) {
+    return false;
+  }
+  helpers_original_ = helpers_text_;
+  mime_original_ = mime_text_;
+  helpers_existed_ = Glib::file_test(helpers_path_, Glib::FILE_TEST_EXISTS);
+  mime_existed_ = Glib::file_test(mime_path_, Glib::FILE_TEST_EXISTS);
+  pending_changed.emit();
+  return true;
 }
 
 void SoftwarePage::revert_page() {
@@ -659,6 +687,37 @@ void SoftwarePage::revert_page() {
   } else if (Glib::file_test(mime_path_, Glib::FILE_TEST_EXISTS)) {
     std::remove(mime_path_.c_str());
   }
+  load_helpers();
+  rebuild_mime_rows();
+  refill_mime_view();
+  pending_changed.emit();
+}
+
+bool SoftwarePage::discard_pending() {
+  if (!has_pending()) {
+    return false;
+  }
+  revert_page();
+  return true;
+}
+
+std::string SoftwarePage::pending_detail() const {
+  if (!has_pending()) {
+    return {};
+  }
+  return "Default applications have been changed.";
+}
+
+void SoftwarePage::reload_from_store() {
+  helpers_text_ = read_optional(helpers_path_, &helpers_existed_);
+  mime_text_ = read_optional(mime_path_, &mime_existed_);
+  if (!has_pending()) {
+    helpers_original_ = helpers_text_;
+    mime_original_ = mime_text_;
+  }
+  load_helpers();
+  rebuild_mime_rows();
+  refill_mime_view();
 }
 
 void SoftwarePage::prepare_screenshot(int index) {

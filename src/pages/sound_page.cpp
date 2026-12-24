@@ -467,8 +467,8 @@ SoundPage::SoundPage(XfconfStore& store, PulseClient& pulse)
         store_.get_bool("xsettings", "/Net/EnableInputFeedbackSounds", false));
   }
 
-  pulse_.changed.connect(sigc::mem_fun(*this, &SoundPage::refresh));
-  pulse_.peak.connect([this](float level) {
+  pulse_changed_ = pulse_.changed.connect(sigc::mem_fun(*this, &SoundPage::refresh));
+  pulse_peak_ = pulse_.peak.connect([this](float level) {
     if (level < 0) {
       level = 0;
     }
@@ -1004,6 +1004,9 @@ const PaCard* SoundPage::card_for(std::uint32_t index) const {
 }
 
 SoundPage::~SoundPage() {
+  pulse_changed_.disconnect();
+  pulse_peak_.disconnect();
+  pulse_.set_peak_source("");
   if (sound_dirty_) {
     revert_page();
   }
@@ -1204,7 +1207,10 @@ void SoundPage::refresh() {
   for (const auto& device : state.sinks) {
     sink_rows.emplace_back(device.name, device.description);
   }
-  const std::string sink_key = combo_key(sink_rows);
+  // An empty sink list must not match the initial empty cache, or the
+  // combo stays a blank arrow instead of "No output device".
+  const std::string sink_key =
+      sink_rows.empty() ? std::string("no-output") : combo_key(sink_rows);
   if (sink_key != output_rows_) {
     output_rows_ = sink_key;
     const std::string previous_out = output_.get_active_id();
@@ -1212,12 +1218,23 @@ void SoundPage::refresh() {
     for (const auto& row : sink_rows) {
       output_.append(row.first, row.second);
     }
-    if (!state.default_sink.empty()) {
+    if (sink_rows.empty()) {
+      output_.append("", _("No output device"));
+      output_.set_active(0);
+    }
+    const bool default_listed =
+        std::any_of(sink_rows.begin(), sink_rows.end(), [&](const auto& row) {
+          return row.first == state.default_sink;
+        });
+    if (!state.default_sink.empty() && default_listed) {
       output_.set_active_id(state.default_sink);
     } else if (!previous_out.empty()) {
       output_.set_active_id(previous_out);
     }
     if (output_.get_active_id().empty() && !state.sinks.empty()) {
+      output_.set_active(0);
+    }
+    if (sink_rows.empty()) {
       output_.set_active(0);
     }
   }

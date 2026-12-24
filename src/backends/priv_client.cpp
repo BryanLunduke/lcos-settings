@@ -2,7 +2,9 @@
 
 #include "priv_client.hpp"
 
+#include "logic/atomic_file.hpp"
 #include "logic/helper_status.hpp"
+#include "logic/process_io.hpp"
 #include "logic/system_model.hpp"
 
 #include <glib-unix.h>
@@ -189,9 +191,18 @@ PrivResult PrivSession::run_domain(PrivDomain domain, const std::vector<std::str
     return result;
   }
   // Wrappers inject --domain before exec. The bare helper needs it on argv.
-  std::vector<std::string> stored = {"pkexec", helper};
-  if (!wrapper) {
+  // LCOS_PRIV_HELPER is a test/development override and is started directly.
+  const bool direct = g_getenv("LCOS_PRIV_HELPER") != nullptr && g_getenv("LCOS_PRIV_HELPER")[0] != '\0';
+  std::vector<std::string> stored;
+  if (direct) {
+    stored.push_back(helper);
     stored.push_back("--domain=" + domain_name(domain));
+  } else {
+    stored.push_back("pkexec");
+    stored.push_back(helper);
+    if (!wrapper) {
+      stored.push_back("--domain=" + domain_name(domain));
+    }
   }
   stored.push_back(token_);
   stored.insert(stored.end(), args.begin(), args.end());
@@ -222,16 +233,24 @@ PrivResult PrivSession::run_domain(PrivDomain domain, const std::vector<std::str
   }
 
   if (!input.empty()) {
-    std::size_t wrote = 0;
-    while (wrote < input.size()) {
-      const ssize_t n = ::write(standard_in, input.data() + wrote, input.size() - wrote);
-      if (n < 0) {
-        if (errno == EINTR) {
-          continue;
-        }
-        break;
+    if (!write_all_fd(standard_in, input)) {
+      ::close(standard_in);
+      standard_in = -1;
+      ::kill(-pid, SIGTERM);
+      if (standard_out >= 0) {
+        ::close(standard_out);
       }
-      wrote += static_cast<std::size_t>(n);
+      if (standard_err >= 0) {
+        ::close(standard_err);
+      }
+      int status = 0;
+      waitpid_retry(pid, &status, 0);
+      g_spawn_close_pid(pid);
+      result.error = "The privileged helper did not receive the complete request.";
+      if (done) {
+        done(result);
+      }
+      return result;
     }
   }
   // Sync helpers read stdin to EOF. The async locale helper keeps the pipe

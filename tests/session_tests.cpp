@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "backends/pointer_backend.hpp"
+#include "backends/priv_client.hpp"
 #include "backends/pulse_client.hpp"
 #include "logic/volume.hpp"
 #include "backends/xfconf_store.hpp"
@@ -11,9 +12,11 @@
 
 #include <X11/Xlib.h>
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <sigc++/connection.h>
 
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -23,6 +26,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <cstdio>
 
 namespace {
 
@@ -400,6 +404,33 @@ int main() {
   test_xrandr();
   if (g_getenv("LCOS_SKIP_PULSE") == nullptr) {
     test_pulse();
+  }
+  {
+    gchar* dir = g_dir_make_tmp("lcos-priv-XXXXXX", nullptr);
+    const std::string helper = std::string(dir != nullptr ? dir : "/tmp") + "/short-write-helper";
+    const std::string marker = std::string(dir != nullptr ? dir : "/tmp") + "/ran";
+    g_free(dir);
+    {
+      std::ofstream out(helper);
+      out << "#!/bin/sh\n"
+             "exec 0<&-\n"
+             "sleep 1\n"
+             "echo ran > '"
+          << marker << "'\n";
+    }
+    chmod(helper.c_str(), 0755);
+    g_setenv("LCOS_PRIV_HELPER", helper.c_str(), TRUE);
+    lcos::PrivSession session;
+    const lcos::PrivResult result = session.run({"set-hostname", "lcos-test"}, std::string(128 * 1024, 'p'));
+    EXPECT(!result.ok);
+    EXPECT(result.error.find("complete request") != std::string::npos);
+    EXPECT(!g_file_test(marker.c_str(), G_FILE_TEST_EXISTS));
+    g_unsetenv("LCOS_PRIV_HELPER");
+    g_unlink(marker.c_str());
+    g_unlink(helper.c_str());
+    gchar* helper_dir = g_path_get_dirname(helper.c_str());
+    g_rmdir(helper_dir);
+    g_free(helper_dir);
   }
   if (failures != 0) {
     std::cerr << failures << " session check(s) failed\n";

@@ -229,6 +229,10 @@ TerminalPage::TerminalPage() : path_(terminal_settings_path()), preview_dir_(fin
   open_button_.set_label(_("Open a Terminal"));
   open_button_.set_use_underline(false);
   open_button_.set_valign(Gtk::ALIGN_CENTER);
+  open_button_.set_hexpand(false);
+  open_button_.set_halign(Gtk::ALIGN_END);
+  // Keep the full label at scale 2; the header must not shrink this button.
+  open_button_.set_size_request(148, -1);
   open_button_.get_style_context()->add_class("lcos-row-action");
   open_button_.set_tooltip_text(_("Start a new Lunduke Terminal window with these settings."));
   open_button_.signal_clicked().connect([this] {

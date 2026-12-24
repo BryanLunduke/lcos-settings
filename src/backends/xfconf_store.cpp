@@ -154,6 +154,9 @@ bool XfconfStore::init(std::string* error) {
 }
 
 void* XfconfStore::channel_of(const std::string& name) const {
+  if (!ready_) {
+    return nullptr;
+  }
   const auto found = channels_.find(name);
   if (found != channels_.end()) {
     return found->second;
@@ -168,6 +171,9 @@ bool XfconfStore::has(const std::string& channel, const std::string& prop) const
     return false;
   }
   auto* xfchannel = static_cast<XfconfChannel*>(channel_of(channel));
+  if (xfchannel == nullptr) {
+    return false;
+  }
   return xfconf_channel_has_property(xfchannel, prop.c_str()) != FALSE;
 }
 
@@ -178,7 +184,7 @@ PropValue XfconfStore::get(const std::string& channel, const std::string& prop) 
   }
   GValue raw = G_VALUE_INIT;
   auto* xfchannel = static_cast<XfconfChannel*>(channel_of(channel));
-  if (!xfconf_channel_get_property(xfchannel, prop.c_str(), &raw)) {
+  if (xfchannel == nullptr || !xfconf_channel_get_property(xfchannel, prop.c_str(), &raw)) {
     return value;
   }
   value = from_gvalue(&raw);
@@ -335,6 +341,9 @@ bool XfconfStore::write(const std::string& channel, const std::string& prop,
     remember(channel, prop);
   }
   auto* xfchannel = static_cast<XfconfChannel*>(channel_of(channel));
+  if (xfchannel == nullptr) {
+    return false;
+  }
   gboolean ok = FALSE;
   switch (value.type) {
     case PropType::Absent:
@@ -486,6 +495,9 @@ bool XfconfStore::reset(const std::string& channel, const std::string& prop, boo
   }
   remember(channel, prop);
   auto* xfchannel = static_cast<XfconfChannel*>(channel_of(channel));
+  if (xfchannel == nullptr) {
+    return false;
+  }
   xfconf_channel_reset_property(xfchannel, prop.c_str(), recursive ? TRUE : FALSE);
   return true;
 }
@@ -498,6 +510,10 @@ bool XfconfStore::reset_untracked(const std::string& channel, const std::string&
   const bool previous = tracking_;
   tracking_ = false;
   auto* xfchannel = static_cast<XfconfChannel*>(channel_of(channel));
+  if (xfchannel == nullptr) {
+    tracking_ = previous;
+    return false;
+  }
   xfconf_channel_reset_property(xfchannel, prop.c_str(), recursive ? TRUE : FALSE);
   tracking_ = previous;
   return true;
@@ -510,6 +526,9 @@ std::vector<std::pair<std::string, PropValue>> XfconfStore::list(
     return rows;
   }
   auto* xfchannel = static_cast<XfconfChannel*>(channel_of(channel));
+  if (xfchannel == nullptr) {
+    return rows;
+  }
   GHashTable* table = xfconf_channel_get_properties(xfchannel, base.c_str());
   if (table == nullptr) {
     return rows;
@@ -563,7 +582,9 @@ void XfconfStore::revert_channels(const std::vector<std::string>& channels) {
   }
   for (const auto& saved : resets) {
     auto* xfchannel = static_cast<XfconfChannel*>(channel_of(saved.channel));
-    xfconf_channel_reset_property(xfchannel, saved.prop.c_str(), FALSE);
+    if (xfchannel != nullptr) {
+      xfconf_channel_reset_property(xfchannel, saved.prop.c_str(), FALSE);
+    }
   }
   for (const auto& saved : restores) {
     write(saved.channel, saved.prop, saved.value, false);
@@ -620,7 +641,9 @@ void XfconfStore::revert_page(const std::string& page_id) {
   }
   for (const auto& saved : resets) {
     auto* xfchannel = static_cast<XfconfChannel*>(channel_of(saved.channel));
-    xfconf_channel_reset_property(xfchannel, saved.prop.c_str(), FALSE);
+    if (xfchannel != nullptr) {
+      xfconf_channel_reset_property(xfchannel, saved.prop.c_str(), FALSE);
+    }
   }
   for (const auto& saved : restores) {
     write(saved.channel, saved.prop, saved.value, false);

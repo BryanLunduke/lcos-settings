@@ -216,6 +216,12 @@ void LanguagePage::set_busy(bool busy, const std::string& message) {
 }
 
 LanguagePage::~LanguagePage() {
+  if (alive_) {
+    alive_->store(false);
+  }
+  if (busy_) {
+    session_.cancel();
+  }
   load_poll_.disconnect();
   fill_idle_.disconnect();
   if (load_job_) {
@@ -445,7 +451,10 @@ void LanguagePage::apply() {
   const std::vector<std::string> args = {"set-locale", lang, dates, numbers, currency};
   if (!pending.empty()) {
     set_busy(true, "Generating " + pending + "… This can take a minute. Stop cancels it.");
-    session_.run_async(args, "", [this](PrivResult result) {
+    session_.run_async(args, "", [this, alive = alive_](PrivResult result) {
+      if (!alive || !alive->load()) {
+        return;
+      }
       set_busy(false, "");
       if (!result.ok) {
         if (result.error == "Cancelled." || result.error.find("cancelled") != std::string::npos) {
