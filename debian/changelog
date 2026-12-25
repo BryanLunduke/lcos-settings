@@ -1,3 +1,13 @@
+lcos-settings (1.1.0-17) unstable; urgency=medium
+
+  * Command Center: the checked-box fallback used when the SVG pixbuf
+    loader is missing now keeps its check in memory instead of writing
+    ~/.cache/lcos-settings/check-symbolic.png. A symlinked cache file can
+    no longer redirect that write, and a read-only or full home directory
+    no longer aborts startup.
+
+ -- Lunduke Journal <bryan@lunduke.com>  Fri, 25 Dec 2026 10:26:58 -0600
+
 lcos-settings (1.1.0-16) unstable; urgency=medium
 
   * Command Center Round 3 audit: Startup rejects empty or multiline

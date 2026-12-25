@@ -170,6 +170,14 @@ session_tests = executable(
 test('logic', logic_tests, args: [], env: ['LCOS_SOURCE_ROOT=' + meson.current_source_dir()])
 
 run_session = find_program('tests/run-session.sh')
+# Forces the missing-SVG check fallback and checks it never writes to the cache.
+test(
+  'check-fallback',
+  run_session,
+  args: [find_program('tests/run-check-fallback.sh'), lcos_settings],
+  timeout: 120,
+)
+
 test(
   'session',
   run_session,
