@@ -10,12 +10,15 @@
 #include <gdk/gdkx.h>
 #include <glib-unix.h>
 
+#include <string>
 #include <vector>
 
+#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <gdkmm/pixbuf.h>
 #include <gdkmm/screen.h>
 #include <glibmm/main.h>
 #include <glibmm/miscutils.h>
+#include <gtk/gtk.h>
 #include <gtkmm/cssprovider.h>
 #include <gtkmm/stylecontext.h>
 
@@ -43,25 +46,52 @@ void install_check_fallback(const Glib::RefPtr<Gdk::Screen>& screen) {
   if (svg_ok) {
     return;
   }
-  const std::string dir = Glib::get_user_cache_dir() + "/lcos-settings";
-  g_mkdir_with_parents(dir.c_str(), 0700);
-  const std::string path = dir + "/check-symbolic.png";
-  auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, 16, 16);
-  auto cr = Cairo::Context::create(surface);
-  cr->set_source_rgba(0, 0, 0, 0);
-  cr->paint();
-  cr->set_source_rgb(0.15, 0.15, 0.15);
-  cr->set_line_width(2.0);
-  cr->move_to(3.0, 8.5);
-  cr->line_to(6.5, 12.0);
-  cr->line_to(13.0, 4.0);
-  cr->stroke();
-  surface->write_to_png(path);
-  auto css = Gtk::CssProvider::create();
-  const std::string data =
-      "check:checked, check:indeterminate { -gtk-icon-source: url(\"" + path + "\"); }";
-  css->load_from_data(data);
-  Gtk::StyleContext::add_provider_for_screen(screen, css, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  // Keep the check in memory. Nothing is written to disk, so a symlinked
+  // cache file cannot redirect the write and a read-only or full home
+  // directory cannot stop startup. Any failure only loses the fallback
+  // glyph; it never aborts the launch.
+  //
+  // GTK3 CSS parses url("data:...") without complaint but never paints it,
+  // so the PNG is decoded into a pixbuf and registered as a built-in icon,
+  // which -gtk-icontheme() draws the same way the old file URL did.
+  try {
+    auto surface = Cairo::ImageSurface::create(Cairo::FORMAT_ARGB32, 16, 16);
+    auto cr = Cairo::Context::create(surface);
+    cr->set_source_rgba(0, 0, 0, 0);
+    cr->paint();
+    cr->set_source_rgb(0.15, 0.15, 0.15);
+    cr->set_line_width(2.0);
+    cr->move_to(3.0, 8.5);
+    cr->line_to(6.5, 12.0);
+    cr->line_to(13.0, 4.0);
+    cr->stroke();
+    std::string png;
+    surface->write_to_png_stream([&png](const unsigned char* bytes, unsigned int length) {
+      png.append(reinterpret_cast<const char*>(bytes), length);
+      return CAIRO_STATUS_SUCCESS;
+    });
+    if (png.empty() || surface->get_status() != CAIRO_STATUS_SUCCESS) {
+      return;
+    }
+    GInputStream* input = g_memory_input_stream_new_from_data(png.data(), static_cast<gssize>(png.size()), nullptr);
+    GError* error = nullptr;
+    GdkPixbuf* pixbuf = gdk_pixbuf_new_from_stream(input, nullptr, &error);
+    g_object_unref(input);
+    if (pixbuf == nullptr) {
+      g_clear_error(&error);
+      return;
+    }
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    gtk_icon_theme_add_builtin_icon("lcos-settings-check-fallback", 16, pixbuf);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    g_object_unref(pixbuf);
+    auto css = Gtk::CssProvider::create();
+    css->load_from_data(
+        "check:checked, check:indeterminate { -gtk-icon-source: "
+        "-gtk-icontheme(\"lcos-settings-check-fallback\"); }");
+    Gtk::StyleContext::add_provider_for_screen(screen, css, GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  } catch (...) {
+  }
 }
 
 void install_css() {
