@@ -17,6 +17,15 @@ namespace {
 
 int sample_opacity = 80;
 
+// Panel controls its settings area and status banner itself. Automatic
+// show_all() calls leave both alone, so reveal them explicitly when needed.
+void show_panel_container(Gtk::Widget& widget) {
+  if (auto* container = dynamic_cast<Gtk::Container*>(&widget)) {
+    container->foreach ([](Gtk::Widget& child) { child.show_all(); });
+  }
+  widget.show();
+}
+
 }  // namespace
 
 PanelPage::PanelPage(XfconfStore& store)
@@ -37,6 +46,9 @@ PanelPage::PanelPage(XfconfStore& store)
   page->set_margin_bottom(8);
   body_ = make_vbox(8);
   body_->set_no_show_all(true);
+  if (auto* banner = status_->get_parent()) {
+    banner->set_no_show_all(true);
+  }
 
   panel_.append("0", _("Panel 1"));
   position_.append("top", _("Top"));
@@ -286,11 +298,11 @@ void PanelPage::load() {
       banner->hide();
     }
     body_->set_sensitive(true);
-    body_->show_all();
+    show_panel_container(*body_);
   } else if (!store_.available()) {
     status_->set_text(_("Panel settings are not available."));
     if (auto* banner = status_->get_parent()) {
-      banner->show();
+      show_panel_container(*banner);
     }
     body_->set_sensitive(false);
     body_->hide();
@@ -305,7 +317,7 @@ void PanelPage::load() {
     if (panels_.empty()) {
       status_->set_text(_("No panel is configured."));
       if (auto* banner = status_->get_parent()) {
-        banner->show();
+        show_panel_container(*banner);
       }
       body_->set_sensitive(false);
       body_->hide();
@@ -316,7 +328,7 @@ void PanelPage::load() {
       banner->hide();
     }
     body_->set_sensitive(true);
-    body_->show_all();
+    show_panel_container(*body_);
   }
   Freeze freeze(freeze_);
   const std::string previous = panel_.get_active_id();

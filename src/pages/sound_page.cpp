@@ -37,6 +37,16 @@ constexpr const char* kPulsePlayback = "Playback controls need PulseAudio, and i
 // appears.
 constexpr int kSoundTailWidth = 214;
 
+// The Sound card section is excluded from automatic show_all() calls so it
+// stays hidden until card data arrives. Reveal its children and the section
+// itself only when profiles are available (LCOS #223).
+void show_card_group(Gtk::Widget& group) {
+  if (auto* container = dynamic_cast<Gtk::Container*>(&group)) {
+    container->foreach ([](Gtk::Widget& child) { child.show_all(); });
+  }
+  group.show();
+}
+
 void even_value(Gtk::Scale& scale) {
   scale.get_style_context()->add_class("lcos-sound-scale");
 }
@@ -1376,7 +1386,7 @@ void SoundPage::refresh() {
   }
   if (card_group_ != nullptr) {
     if (show_profile) {
-      card_group_->show_all();
+      show_card_group(*card_group_);
     } else {
       card_group_->hide();
     }
@@ -1765,7 +1775,7 @@ void SoundPage::show_sample() {
     profile_label_->show();
   }
   if (card_group_ != nullptr) {
-    card_group_->show_all();
+    show_card_group(*card_group_);
   }
   input_meter_.set_value(0.42);
   if (meter_value_ != nullptr) {
