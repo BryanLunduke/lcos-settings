@@ -2666,6 +2666,190 @@ void test_audit_fixes(lcos::MainWindow& window, lcos::XfconfStore& store, int sc
   }
 }
 
+}  // namespace
+
+// LCOS #223: the Sound card Profile section must appear when card data arrives,
+// but stay hidden during automatic show_all() calls before then.
+namespace lcos {
+struct SoundProfileTestAccess {
+  static void deliver(PulseClient& pulse, PulseState state) {
+    pulse.state_ = std::move(state);
+    pulse.changed.emit();
+  }
+};
+}  // namespace lcos
+
+namespace {
+
+void test_sound_card_profile_visibility(lcos::XfconfStore& store) {
+  class EnvGuard {
+   public:
+    EnvGuard(const char* key, const char* value) : key_(key) {
+      if (const char* old = g_getenv(key)) {
+        had_ = true;
+        old_ = old;
+      }
+      if (value != nullptr) {
+        g_setenv(key, value, TRUE);
+      } else {
+        g_unsetenv(key);
+      }
+    }
+    ~EnvGuard() {
+      if (had_) {
+        g_setenv(key_.c_str(), old_.c_str(), TRUE);
+      } else {
+        g_unsetenv(key_.c_str());
+      }
+    }
+
+   private:
+    std::string key_;
+    std::string old_;
+    bool had_ = false;
+  };
+  // This test supplies its own card data and never connects to a sound server.
+  const std::string server =
+      std::string("unix:") + g_get_user_runtime_dir() + "/lcos-sound-profile-test-no-server";
+  EnvGuard pulse_env("PULSE_SERVER", server.c_str());
+  EnvGuard sample_env("LCOS_SETTINGS_SAMPLE", nullptr);
+
+  lcos::PulseClient pulse;
+  Gtk::Window window;
+  window.set_default_size(1000, 1000);
+  {
+    auto page = std::make_unique<lcos::SoundPage>(store, pulse);
+    window.add(*page);
+    window.show_all();
+    flush_ui();
+
+    Gtk::Widget* heading = find_if(*page, [](Gtk::Widget& widget) {
+      auto* label = dynamic_cast<Gtk::Label*>(&widget);
+      return label != nullptr && label->get_text() == "Sound card";
+    });
+    Gtk::Widget* group = heading != nullptr && heading->get_parent() != nullptr
+                             ? static_cast<Gtk::Widget*>(heading->get_parent()->get_parent())
+                             : nullptr;
+    expect(group != nullptr, "Sound card section was not found");
+    if (group == nullptr) {
+      window.remove();
+      return;
+    }
+
+    Gtk::ComboBoxText* combo = nullptr;
+    Gtk::Label* profile_caption = nullptr;
+    walk(*group, [&](Gtk::Widget& widget) {
+      if (auto* c = dynamic_cast<Gtk::ComboBoxText*>(&widget)) {
+        combo = c;
+      }
+      if (auto* label = dynamic_cast<Gtk::Label*>(&widget)) {
+        if (label->get_text() == "Profile") {
+          profile_caption = label;
+        }
+      }
+    });
+    expect(combo != nullptr && profile_caption != nullptr,
+           "Sound card Profile controls were not found");
+
+    auto hidden = [&](const std::string& when) {
+      expect(!group->get_visible(), "Sound card section should be hidden " + when);
+      expect(combo == nullptr || !combo->get_mapped(),
+             "Sound card Profile should not be displayed " + when);
+    };
+    auto shown = [&](const std::string& when) {
+      expect(group->get_visible(), "Sound card section is not visible " + when);
+      expect(combo != nullptr && combo->get_visible(), "Profile combo is not visible " + when);
+      expect(profile_caption != nullptr && profile_caption->get_visible(),
+             "Profile label is not visible " + when);
+      walk(*group, [&](Gtk::Widget& widget) {
+        expect(widget.get_visible(),
+               "Sound card child " + std::string(widget.get_name()) + " is hidden " + when);
+        expect(widget.get_mapped(),
+               "Sound card child " + std::string(widget.get_name()) + " is not displayed " + when);
+      });
+    };
+
+    page->show_all();
+    flush_ui();
+    hidden("before card data arrives");
+
+    lcos::PulseState analog_hdmi;
+    analog_hdmi.ready = true;
+    lcos::PaDevice sink;
+    sink.index = 0;
+    sink.name = "alsa_output.pci-0000_00_1f.3.analog-stereo";
+    sink.description = "Built-in Audio Analog Stereo";
+    sink.card = 0;
+    analog_hdmi.sinks.push_back(sink);
+    analog_hdmi.default_sink = sink.name;
+    lcos::PaCard card;
+    card.index = 0;
+    card.name = "alsa_card.pci-0000_00_1f.3";
+    card.description = "Built-in Audio";
+    card.active_profile = "output:analog-stereo";
+    card.profiles = {{"output:analog-stereo", "Analog Stereo Output"},
+                     {"output:hdmi-stereo", "Digital Stereo (HDMI) Output"}};
+    analog_hdmi.cards.push_back(card);
+
+    lcos::SoundProfileTestAccess::deliver(pulse, analog_hdmi);
+    flush_ui();
+    shown("with analog and HDMI profiles");
+    if (combo != nullptr) {
+      expect(combo->get_model()->children().size() == 2,
+             "Profile combo does not list both analog and HDMI profiles");
+      expect(combo->get_sensitive(), "Profile combo is disabled with selectable profiles");
+      expect(combo->get_active_id() == "output:analog-stereo",
+             "Profile combo does not show the active analog profile");
+      // This disconnected test client must not send a profile change.
+      combo->set_active_id("output:hdmi-stereo");
+      expect(combo->get_active_id() == "output:hdmi-stereo", "Profile combo cannot select HDMI");
+    }
+
+    page->show_all();
+    flush_ui();
+    shown("after showing the page again");
+
+    lcos::PulseState no_profiles = analog_hdmi;
+    no_profiles.cards.front().active_profile.clear();
+    no_profiles.cards.front().profiles.clear();
+    lcos::SoundProfileTestAccess::deliver(pulse, no_profiles);
+    flush_ui();
+    hidden("when the card has no profiles");
+    expect(combo == nullptr || !combo->get_visible(), "Profile combo should hide without profiles");
+    expect(profile_caption == nullptr || !profile_caption->get_visible(),
+           "Profile label should hide without profiles");
+    page->show_all();
+    flush_ui();
+    hidden("after showing a page whose card has no profiles");
+
+    // A card that is turned off has no sink, but its profiles must still be selectable.
+    lcos::PulseState card_only;
+    card_only.ready = true;
+    card_only.cards.push_back(card);
+    card_only.cards.front().active_profile = "off";
+    card_only.cards.front().profiles.push_back({"off", "Off"});
+    lcos::SoundProfileTestAccess::deliver(pulse, card_only);
+    flush_ui();
+    shown("when a card without active streams has profiles");
+
+    lcos::PulseState empty;
+    empty.ready = true;
+    lcos::SoundProfileTestAccess::deliver(pulse, empty);
+    flush_ui();
+    page->show_all();
+    flush_ui();
+    hidden("when there are no sound cards");
+
+    g_setenv("LCOS_SETTINGS_SAMPLE", "1", TRUE);
+    lcos::SoundProfileTestAccess::deliver(pulse, lcos::PulseState{});
+    flush_ui();
+    shown("in the sample Sound page");
+    g_unsetenv("LCOS_SETTINGS_SAMPLE");
+
+    window.remove();
+  }
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -2696,6 +2880,7 @@ int run_checks(int scale) {
   test_focus(*window);
   test_mnemonics(*window);
   test_names(*window);
+  test_sound_card_profile_visibility(store);
   test_mouse_cards(*window);
   test_overview_text(*window);
   test_page_fit(*window, scale);

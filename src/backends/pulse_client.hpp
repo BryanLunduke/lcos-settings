@@ -137,6 +137,8 @@ class PulseClient {
   void track_op(void* operation);
 
  private:
+  friend struct SoundProfileTestAccess;
+
   void refresh();
   void close_peak_stream();
   void prune_ops();
