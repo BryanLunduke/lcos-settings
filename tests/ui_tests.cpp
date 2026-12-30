@@ -2850,6 +2850,177 @@ void test_sound_card_profile_visibility(lcos::XfconfStore& store) {
   }
 }
 
+// The Panel settings area must appear in both live and sample modes, and stay
+// hidden when there is no panel to configure.
+void test_panel_page_visibility() {
+  const char* previous = g_getenv("LCOS_SETTINGS_SAMPLE");
+  const bool had_previous = previous != nullptr;
+  const std::string previous_sample = previous != nullptr ? previous : "";
+  g_unsetenv("LCOS_SETTINGS_SAMPLE");
+
+  lcos::XfconfStore store;
+  std::string error;
+  if (!store.init(&error)) {
+    expect(false, "Panel visibility test could not initialize Xfconf: " + error);
+    if (had_previous) {
+      g_setenv("LCOS_SETTINGS_SAMPLE", previous_sample.c_str(), TRUE);
+    }
+    return;
+  }
+  store.reset("xfce4-panel", "/panels", true);
+  store.set_string("xfce4-panel", "/plugins/plugin-9901", "clock");
+  store.set_ints("xfce4-panel", "/panels/panel-9901/plugin-ids", {9901});
+
+  auto find_label = [](Gtk::Widget& root, const std::string& text) {
+    return find_if(root, [&](Gtk::Widget& widget) {
+      auto* label = dynamic_cast<Gtk::Label*>(&widget);
+      return label != nullptr && label->get_text() == text;
+    });
+  };
+
+  {
+    Gtk::Window window;
+    window.set_default_size(1100, 1200);
+    auto page = std::make_unique<lcos::PanelPage>(store);
+    window.add(*page);
+
+    Gtk::Widget* body = nullptr;
+    Gtk::Widget* items_heading = find_if(*page, [](Gtk::Widget& widget) {
+      auto* label = dynamic_cast<Gtk::Label*>(&widget);
+      return label != nullptr && label->get_text() == "Items" &&
+             label->get_style_context()->has_class("lcos-group-title");
+    });
+    if (items_heading != nullptr) {
+      // Heading -> heading row -> Items card -> Panel settings body.
+      Gtk::Widget* node = items_heading;
+      for (int i = 0; i < 3 && node != nullptr; ++i) {
+        node = node->get_parent();
+      }
+      body = node;
+    }
+    expect(body != nullptr, "Panel settings area was not found");
+
+    Gtk::ComboBoxText* selector = dynamic_cast<Gtk::ComboBoxText*>(find_if(*page, [](Gtk::Widget& w) {
+      return dynamic_cast<Gtk::ComboBoxText*>(&w) != nullptr && accessible_name(w) == "Panel";
+    }));
+    Gtk::ComboBoxText* background = dynamic_cast<Gtk::ComboBoxText*>(find_if(*page, [](Gtk::Widget& w) {
+      return dynamic_cast<Gtk::ComboBoxText*>(&w) != nullptr && accessible_name(w) == "Background";
+    }));
+
+    auto shown = [&](const std::string& when, bool multiple, bool solid) {
+      window.show_all();
+      page->show_all();
+      flush_ui();
+      expect(body != nullptr && body->get_visible() && body->get_mapped(),
+             "Panel settings area is not displayed " + when);
+      expect(body != nullptr && body->get_sensitive() && body->is_sensitive(),
+             "Panel settings area is disabled " + when);
+      for (const char* name : {"Position", "Size", "Length (%)", "Autohide", "Background", "Opacity"}) {
+        Gtk::Widget* caption = body != nullptr ? find_label(*body, name) : nullptr;
+        expect(caption != nullptr && caption->get_visible() && caption->get_mapped(),
+               std::string("Panel ") + name + " is not displayed " + when);
+      }
+      Gtk::Widget* actions = find_if(*page, [](Gtk::Widget& w) {
+        return accessible_name(w) == "Panel item actions";
+      });
+      expect(actions != nullptr && actions->get_mapped(), "Panel item actions are not displayed " + when);
+      Gtk::Widget* list = find_if(*page, [](Gtk::Widget& w) {
+        return accessible_name(w) == "Panel items";
+      });
+      expect(list != nullptr && list->get_mapped(), "Panel items list is not displayed " + when);
+      if (auto* rows = dynamic_cast<Gtk::ListBox*>(list)) {
+        expect(!rows->get_children().empty(), "Panel items list is empty " + when);
+        for (auto* row : rows->get_children()) {
+          expect(row->get_mapped(), "Panel item is not displayed " + when);
+        }
+      }
+      expect(selector != nullptr && selector->get_mapped() == multiple,
+             "Panel selector has the wrong visibility " + when);
+      Gtk::Widget* color = body != nullptr ? find_label(*body, "Color") : nullptr;
+      expect(color != nullptr && color->get_visible() == solid && color->get_mapped() == solid,
+             "Panel Color setting has the wrong visibility " + when);
+      Gtk::Widget* empty = find_label(*page, "No panel is configured.");
+      expect(empty == nullptr || !empty->get_mapped(), "Panel empty message is displayed " + when);
+    };
+    auto hidden = [&](const std::string& when, const std::string& message) {
+      window.show_all();
+      page->show_all();
+      flush_ui();
+      expect(body != nullptr && !body->get_visible() && !body->get_mapped(),
+             "Panel settings area should be hidden " + when);
+      Gtk::Widget* note = find_label(*page, message);
+      expect(note != nullptr && note->get_mapped(), "Panel status message is missing " + when);
+    };
+
+    hidden("before any live panel is configured", "No panel is configured.");
+
+    store.set_ints("xfce4-panel", "/panels", {9901});
+    page->on_page_shown();
+    shown("with one live panel", false, false);
+
+    store.set_uint("xfce4-panel", "/panels/panel-9901/background-style", 1);
+    page->reload_from_store();
+    shown("with a live panel using a solid background", false, true);
+
+    if (background != nullptr) {
+      background->set_active_id("0");
+      shown("after removing the live panel background", false, false);
+      background->set_active_id("1");
+      shown("after restoring the live panel background", false, true);
+    } else {
+      expect(false, "Panel Background control was not found");
+    }
+
+    store.set_ints("xfce4-panel", "/panels", {9901, 9902});
+    page->reload_from_store();
+    shown("with two live panels", true, true);
+
+    store.reset("xfce4-panel", "/panels", false);
+    page->reload_from_store();
+    hidden("after the live panels are removed", "No panel is configured.");
+
+    g_setenv("LCOS_SETTINGS_SAMPLE", "1", TRUE);
+    page->reload_from_store();
+    shown("in sample mode", true, true);
+    if (selector != nullptr) {
+      selector->set_active_id("1");
+      shown("after switching sample panels", true, true);
+    }
+
+    g_unsetenv("LCOS_SETTINGS_SAMPLE");
+    page->reload_from_store();
+    hidden("after returning to live mode without panels", "No panel is configured.");
+    store.set_ints("xfce4-panel", "/panels", {9901});
+    page->on_page_shown();
+    shown("after recreating a live panel", false, true);
+
+    window.remove();
+  }
+  {
+    lcos::XfconfStore unavailable;
+    Gtk::Window window;
+    auto page = std::make_unique<lcos::PanelPage>(unavailable);
+    window.add(*page);
+    window.show_all();
+    page->on_page_shown();
+    flush_ui();
+    Gtk::Widget* position = find_label(*page, "Position");
+    expect(position != nullptr && !position->get_mapped(),
+           "Panel settings are displayed when Xfconf is unavailable");
+    Gtk::Widget* note = find_label(*page, "Panel settings are not available.");
+    expect(note != nullptr && note->get_mapped(), "Panel unavailable message is missing");
+    window.remove();
+  }
+
+  store.revert_session();
+  flush_ui();
+  if (had_previous) {
+    g_setenv("LCOS_SETTINGS_SAMPLE", previous_sample.c_str(), TRUE);
+  } else {
+    g_unsetenv("LCOS_SETTINGS_SAMPLE");
+  }
+}
+
 int run_checks(int scale) {
   failures = 0;
   int gtk_argc = 1;
@@ -2881,6 +3052,7 @@ int run_checks(int scale) {
   test_mnemonics(*window);
   test_names(*window);
   test_sound_card_profile_visibility(store);
+  test_panel_page_visibility();
   test_mouse_cards(*window);
   test_overview_text(*window);
   test_page_fit(*window, scale);

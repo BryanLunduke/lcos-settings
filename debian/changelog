@@ -3,8 +3,11 @@ lcos-settings (1.1.0-18) unstable; urgency=medium
   * Sound: show the Sound card Profile section when the selected card has
     profiles, so users can switch between outputs such as analog and HDMI.
     The section stays hidden when there are no profiles to choose.
+  * Panel: show the Panel settings area in live and sample modes when a
+    panel is configured, and keep only the status message visible when no
+    panel is available.
 
- -- Lunduke Journal <bryan@lunduke.com>  Wed, 30 Dec 2026 12:15:08 -0600
+ -- Lunduke Journal <bryan@lunduke.com>  Wed, 30 Dec 2026 12:37:41 -0600
 
 lcos-settings (1.1.0-17) unstable; urgency=medium
 
